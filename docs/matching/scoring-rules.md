@@ -57,7 +57,8 @@
 | 요구 r=3, 레벨 1 / 2 | 33.33 → 33 / 66.67 → 67 |
 | 정확한 값 99.5 이상 100 미만 (예: 99.72) | 표시 99 (100 아님) |
 | 레벨 0·5·null, 요구 레벨 0·5 | IllegalArgumentException |
-| 요구 기술 0개 | IllegalArgumentException (등록 시 필수 기술 1개 이상 강제) |
+| 요구 기술 0개 | IllegalArgumentException (등록 시 필수(`mandatory = true`) 기술 1개 이상 강제, 우대 기술만으로는 등록 불가) |
+| 요구 기술 skillId 중복 | IllegalArgumentException (중복이면 가중치가 두 번 반영됨. 예: Java 필수 ×2 + React 필수에서 React만 가진 사람 50 → 33) |
 | 프로젝트 기대 시간 0·null, 시간대 없음 | IllegalArgumentException |
 
 ## 5. 다른 담당에게 요청할 것
@@ -66,7 +67,7 @@
 - **팀 전체**: 예시표의 A 기여도 13은 "12.5를 HALF_UP"한 값임을 기획서에 각주로 추가
 
 ## 6. 테스트
-`backend/src/test/java/com/commitmate/backend/matching/ScoringRulesTest.java` (JUnit 5 `@ParameterizedTest`, AssertJ). 357개 케이스 통과(기여도 0~100 불변식 무작위 300개 포함, seed 고정).
+`backend/src/test/java/com/commitmate/backend/matching/ScoringRulesTest.java` (JUnit 5 `@ParameterizedTest`, AssertJ). 358개 케이스 통과(기여도 0~100 불변식 무작위 300개 포함, seed 고정).
 `MatchingEngineTest.java` (C-1): 표시 최대 99, 가중치 바꿔 끼우기, yml 바인딩·잘못된 값 시작 실패, `MatchingService` 예시표. 23개. 둘 다 DB 없이 `./gradlew test --tests 'com.commitmate.backend.matching.*'`로 실행.
 
 ## 7. Spring에서 쓰는 법 (C-1)
