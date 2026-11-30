@@ -11,7 +11,7 @@ import java.util.*;
 public class InsightCalculator {
 
     /**
-     * 지원자 1명을 팀과 비교한다.
+     * 지원자 1명을 팀과 비교해서 기술별 3색 효과·배지·추천 이유를 만든다.
      *
      * <p>입력은 3묶음
      * <ul>
@@ -21,7 +21,7 @@ public class InsightCalculator {
      * </ul>
      *
      * @param reqs         프로젝트 요구 기술 (1개 이상, 없으면 예외)
-     * @param members      승인된 팀원(팀장 포함, 지원자 제외) 기술 맵 목록. 기술 id → 레벨 1~4
+     * @param members      승인된 팀원(팀장 포함) 기술 맵 목록. 기술 id → 레벨 1~4
      * @param applicant    지원자 기술 맵. 없는 기술은 넣지 않음 (= 0레벨)
      * @param skillNames   기술 id → 화면 이름. 없으면 "#id"로 표시
      * @param project      프로젝트 1인당 기대 시간 H + 시간대
@@ -29,9 +29,10 @@ public class InsightCalculator {
      * @param projectField 프로젝트 분야. TODO(ProjectField): enum 전환 (이슈 #3)
      * @param interests    지원자 관심 분야
      * @param roleFull     지원한 역할 정원이 이미 찼는지 → true면 ROLE_FULL 배지
-     * @return 목록 태그·배지 + 상세 비교표·추가 기술·추천 이유
+     * @return 기술별 비교표 + 배지 + 추천 이유 (ApplicantInsight)
      * @throws IllegalArgumentException 요구 기술이 없거나 레벨이 1~4 밖일 때
      */
+    // 입구. 기술별 비교표를 만들고, 배지·이유는 아래 메서드에 맡김.
     public ApplicantInsight analyze(List<SkillRequirement> reqs, List<Map<Long, Integer>> members,
                                     Map<Long, Integer> applicant, Map<Long, String> skillNames,
                                     Availability project, Availability user,
@@ -43,7 +44,7 @@ public class InsightCalculator {
 
         // ① 요구 기술마다 한 줄: 지원자 레벨, 팀 최고 레벨, 3색 효과
         List<ApplicantInsight.SkillComparison> skills = new ArrayList<>();
-        for (SkillRequirement r : reqs) {
+        for (SkillRequirement r : reqs) {   // 기술: reqs 요구 기술 / members 팀원들 기술 맵 / applicant 지원자 기술 맵 / skillNames id→이름
             int teamMax = members.stream().mapToInt(m -> m.getOrDefault(r.skillId(), 0)).max().orElse(0);
             int mine = applicant.getOrDefault(r.skillId(), 0);
             skills.add(new ApplicantInsight.SkillComparison(r.skillId(), nameOf(names, r.skillId()),
@@ -111,9 +112,9 @@ public class InsightCalculator {
      */
     private List<Reason> reasons(List<ApplicantInsight.SkillComparison> skills, Availability project, Availability user,
                                  String projectField, Set<String> interests) {
-        Map<Reason.Type, List<String>> bySkill = new EnumMap<>(Reason.Type.class);
+        Map<Reason.Type, List<String>> bySkill = new EnumMap<>(Reason.Type.class);  // EnumMap은 꺼낼 때 Type 선언 순서(필수 충족 → 필수 보강 → 우대 충족 → …)대로 나옴. 그래서 따로 정렬 필요 X.
         for (var s : skills) {
-            if (s.effect() != SkillEffect.FILLS) continue;
+            if (s.effect() != SkillEffect.FILLS) continue;      // FILLS가 아니면 건너뛰고 다음 기술로
             boolean reaches = s.applicantLevel() >= s.requiredLevel();
             Reason.Type t = s.mandatory()
                     ? (reaches ? Reason.Type.REQUIRED_FILLED : Reason.Type.REQUIRED_RAISED)

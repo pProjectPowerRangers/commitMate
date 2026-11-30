@@ -13,7 +13,8 @@ package com.commitmate.backend.matching;
  */
 public enum SkillEffect {
     FILLS, ALREADY_COVERED, NO_GAIN;
-
+    // 숫자 3개(요구·팀 최고·지원자 레벨)로 3색 중 하나를 고른다. matching 패키지 안(InsightCalculator)에서만 쓴다.
+    // 자바에서 재료를 받아서 그 타입의 값을 만들어 주는 static 메서드에 관례적으로 of를 붙임.
     static SkillEffect of(int requiredLevel, int teamMaxLevel, int applicantLevel) {
         if (teamMaxLevel >= requiredLevel) return ALREADY_COVERED;
         if (applicantLevel > teamMaxLevel) return FILLS;

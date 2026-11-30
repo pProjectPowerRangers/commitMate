@@ -11,6 +11,8 @@ package com.commitmate.backend.matching;
  *
  * <p>"필수 기술 미보유" 배지(MISSING_REQUIRED)는 11/28 결정으로 삭제. 카드 summary.requiredMissing 태그와 같은 말이 반복돼서.
  */
+// 지원자 카드 배지. 판정은 InsightCalculator.badges().
+// 필수 기술만 보고, MISSING_REQUIRED가 있으면 COVERED_BY_TEAM은 생략
 public enum ApplicantBadge {
     COVERED_BY_TEAM, ROLE_FULL
 }

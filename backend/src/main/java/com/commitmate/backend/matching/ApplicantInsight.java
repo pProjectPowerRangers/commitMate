@@ -52,3 +52,10 @@ public record ApplicantInsight(Summary summary, List<ApplicantBadge> badges, Lis
     /** 요구 기술이 아닌 지원자 보유 기술 (명세 extraSkills[]) */
     public record ExtraSkill(long skillId, String name, int level) {}
 }
+
+/**
+ * 내 이해를 돕기 위한 구조 정리
+ * MatchingService.insight(...)        ← (나중에 C-4 지원자 API가 부를 입구)
+ *    └ InsightCalculator.analyze(...)   ← 계산
+ *         └ new ApplicantInsight(skills, badges, reasons)   ← 결과 상자 만들어서 돌려줌
+ */
