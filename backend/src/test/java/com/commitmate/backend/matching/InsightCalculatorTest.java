@@ -192,7 +192,7 @@ class InsightCalculatorTest {
     }
 
     @Test @DisplayName("입력 검사: 요구 기술 없음·레벨 범위 밖이면 예외")
-    void validation() {
+    void validation() {     // 잘못된 입력이면 에러가 나야 통과
         assertThatIllegalArgumentException().isThrownBy(() ->
                 calc.analyze(List.of(), List.of(LEADER), APPLICANT_A, NAMES, PROJECT_TIME, null, "WEB", Set.of(), false));
         assertThatIllegalArgumentException().isThrownBy(() ->

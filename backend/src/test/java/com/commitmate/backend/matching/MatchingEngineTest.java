@@ -167,15 +167,20 @@ class MatchingEngineTest {
             assertThat(service.contribution(EXAMPLE_REQS, List.of(LEADER, APPLICANT_B), APPLICANT_A)).isEmpty();
         }
 
+        // 서비스 입구(MatchingService.insight)를 통해 부르는 테스트.
+        // 계산 자체는 InsightCalculatorTest에서 확인했고, 여기선 Candidate에 담긴 지원자 정보가
+        // 계산기 analyze()의 제자리(기술·시간·관심 분야)로 제대로 전달되는지까지 확인함.
+        // 나중에 C-4 지원자 API는 이 입구만 씀.
         @Test @DisplayName("insight: A는 배지 없음·미보유 React, B는 팀이 충족 중 + React 이유")
         void insight() {
             var names = Map.of(1L, "Java", 2L, "Spring Boot", 3L, "React", 4L, "Docker");
+            // 지원자 A 정보를 Candidate 한 상자로 묶음
             var a = new MatchingService.Candidate(APPLICANT_A, new Availability(10, slots("WEEKEND")), Set.of("WEB"));
             var b = new MatchingService.Candidate(APPLICANT_B, new Availability(6, slots("WEEKEND")), Set.of("AI"));
-            var ai = service.insight(project, List.of(LEADER), a, names, false);
+            var ai = service.insight(project, List.of(LEADER), a, names, false);     // 정원 여유
             assertThat(ai.badges()).isEmpty();
             assertThat(ai.summary().requiredMissing()).containsExactly("React");
-            var bi = service.insight(project, List.of(LEADER), b, names, true);
+            var bi = service.insight(project, List.of(LEADER), b, names, true);     // 정원 찼음 → ROLE_FULL 붙어야 함
             assertThat(bi.badges()).containsExactly(ApplicantBadge.COVERED_BY_TEAM, ApplicantBadge.ROLE_FULL);
             assertThat(bi.reasons().get(0).sentence()).isEqualTo("팀에 부족한 필수 기술을 채워요: React");
         }
