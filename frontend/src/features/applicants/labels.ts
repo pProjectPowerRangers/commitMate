@@ -1,0 +1,32 @@
+// 서버가 내려준 코드 값(영어 대문자)을 화면 글자로 바꾸는 표. 문구를 바꿀 땐 여기만 고친다.
+import type { ApplicantBadge, ApplicantSort, SkillEffect } from './types'
+
+/** 정렬 버튼 순서와 글자 */
+export const SORT_OPTIONS: { value: ApplicantSort; label: string }[] = [
+  { value: 'contribution', label: '기여도순' },
+  { value: 'match', label: '매칭순' },
+  { value: 'date', label: '지원일순' },
+]
+
+/** 목록 카드 배지 글자 */
+export const BADGE_LABEL: Record<ApplicantBadge, string> = {
+  COVERED_BY_TEAM: '팀이 충족 중',
+  ROLE_FULL: '정원 초과',
+}
+
+/** 상세 3색 막대: 글자 + 색 (색은 와이어프레임과 같음) */
+export const EFFECT_STYLE: Record<SkillEffect, { label: string; color: string }> = {
+  FILLS: { label: '채워 줌', color: '#2563EB' },
+  ALREADY_COVERED: { label: '팀이 이미 충족', color: '#C9CCD1' },
+  NO_GAIN: { label: '둘 다 부족', color: '#EA8A2E' },
+}
+
+/** 레벨 최댓값 (막대 길이 계산용) */
+export const MAX_LEVEL = 4
+
+/** "2026-11-30T14:10:00+09:00" → "11/30 14:10" */
+export function formatAppliedAt(iso: string): string {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}

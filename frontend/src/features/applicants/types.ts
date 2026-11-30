@@ -1,0 +1,83 @@
+// 지원자 API 응답 타입. docs/api/applicants.md 명세와 1:1로 맞춘다.
+// 명세가 바뀌면 이 파일부터 고친다.
+
+/** 지원서 상태 */
+export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+/** 목록 정렬 기준 (서버가 정렬해서 내려줌) */
+export type ApplicantSort = 'contribution' | 'match' | 'date'
+
+/** 목록 카드 배지 */
+export type ApplicantBadge = 'COVERED_BY_TEAM' | 'ROLE_FULL'
+
+/** 상세 3색 역량 막대 색 */
+export type SkillEffect = 'FILLS' | 'ALREADY_COVERED' | 'NO_GAIN'
+
+/** 요구 기술 중요도 */
+export type Importance = 'REQUIRED' | 'PREFERRED'
+
+/** 목록 카드 태그 (필수 보유 · 시간대 일치 · 필수 미보유) */
+export interface SkillSummary {
+  /** 필수 기술 중 지원자 레벨 ≥ 요구 레벨. fills가 true면 화면에서 굵게 */
+  requiredHave: { name: string; fills: boolean }[]
+  /** 필수 기술 중 지원자 레벨 < 요구 레벨 (미보유 포함) */
+  requiredMissing: string[]
+  /** 선호 시간대가 프로젝트와 하나라도 겹치면 true */
+  slotMatch: boolean
+}
+
+/** 목록 카드 한 줄 */
+export interface ApplicantListItem {
+  applicationId: number
+  applicant: { userId: number; nickname: string }
+  role: { roleId: number; name: string }
+  status: ApplicationStatus
+  /** ISO-8601, +09:00 */
+  appliedAt: string
+  matchScore: number
+  /** 팀 커버리지 100이거나 PENDING이 아니면 null */
+  contribution: number | null
+  summary: SkillSummary
+  badges: ApplicantBadge[]
+}
+
+/** GET /api/projects/{projectId}/applicants 응답 */
+export interface ApplicantList {
+  projectId: number
+  sort: ApplicantSort
+  status: ApplicationStatus
+  teamCoverage: { score: number; fullyCovered: boolean }
+  applicants: ApplicantListItem[]
+}
+
+/** 상세 화면 요구 기술 한 줄 (3색 막대) */
+export interface SkillComparison {
+  skillId: number
+  name: string
+  importance: Importance
+  requiredLevel: number
+  /** 0~4, 없으면 0 */
+  applicantLevel: number
+  /** 0~4, 지금 팀 최고 레벨 */
+  teamMaxLevel: number
+  /** PENDING이 아니면 null */
+  effect: SkillEffect | null
+}
+
+/** GET /api/projects/{projectId}/applicants/{applicationId} 응답. 목록 한 줄 + 상세 필드 */
+export interface ApplicantDetail extends Omit<ApplicantListItem, 'applicant' | 'role'> {
+  /** temperature: 협업 온도(B), 기록 없으면 null */
+  applicant: { userId: number; nickname: string; temperature: number | null }
+  /** remaining: 그 역할 남은 자리 */
+  role: { roleId: number; name: string; remaining: number }
+  motivation: string
+  /** 매칭 점수 내역 (각 0~100). 합친 값은 matchScore */
+  scores: { skill: number; interest: number; availability: number }
+  /** PENDING이 아니면 null */
+  coverage: { before: number; after: number } | null
+  skills: SkillComparison[]
+  /** 요구하지 않은 보유 기술. 표시만, 점수 미반영 */
+  extraSkills: { name: string; level: number }[]
+  /** 추천 이유 문장 (상세 전용) */
+  reasons: string[]
+}
