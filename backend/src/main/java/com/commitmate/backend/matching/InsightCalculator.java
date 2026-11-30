@@ -66,14 +66,15 @@ public class InsightCalculator {
 
     /** 목록 카드 태그: 필수 기술을 지원자가 요구 레벨 이상(보유) / 미만(미보유)으로 나눈다. 보유 중 FILLS는 볼드 */
     private ApplicantInsight.Summary summary(List<ApplicantInsight.SkillComparison> skills, boolean slotMatch) {
-        List<ApplicantInsight.Have> have = new ArrayList<>();
-        List<String> missing = new ArrayList<>();
-        for (var s : skills) {
-            if (!s.mandatory()) continue; // 우대 기술은 카드 태그에 안 나옴
+        List<ApplicantInsight.Have> have = new ArrayList<>();   // 가지고 있는 필수 기술
+        List<String> missing = new ArrayList<>();               // 부족한 필수 기술
+        for (var s : skills) {      // 앞서 만든 기술별 비교표를 한 줄씩 꺼냄
+            if (!s.mandatory()) continue; // 우대 기술은 건너뜀 (카드에는 필수 기술만)
+            // 지원자 레벨 >= 요구 레벨: have, 아니면: missing, have에 들어가는 두번째 값 = 이 기술이 팀에 없던걸 채워주는가 (FILLS)
             if (s.applicantLevel() >= s.requiredLevel()) have.add(new ApplicantInsight.Have(s.name(), s.effect() == SkillEffect.FILLS));
             else missing.add(s.name());
         }
-        return new ApplicantInsight.Summary(have, missing, slotMatch);
+        return new ApplicantInsight.Summary(have, missing, slotMatch);  // 두 목록&시간대 일치 여부를 돌려줌.
     }
 
     /**
@@ -82,14 +83,15 @@ public class InsightCalculator {
      */
     private List<ApplicantBadge> badges(List<ApplicantInsight.SkillComparison> skills, boolean roleFull) {
         List<ApplicantBadge> out = new ArrayList<>();
-        boolean shortAny = false, teamCoversAll = true;
+        boolean shortAny = false;       // 지원자가 부족한 필수 기술이 하나라도 있나?
+        boolean teamCoversAll = true;   // 그 부족한 기술을 팀이 전부 채우고 있나? + shortAny가 true일 때만 의미 있음 (부족한 게 없으면 true로 남지만 배지는 안 붙음)
         for (var s : skills) {
-            if (!s.mandatory() || s.applicantLevel() >= s.requiredLevel()) continue; // 우대거나 지원자가 이미 충족 → 배지와 무관
-            shortAny = true;
-            if (s.teamMaxLevel() < s.requiredLevel()) teamCoversAll = false;
+            if (!s.mandatory() || s.applicantLevel() >= s.requiredLevel()) continue; // 우대거나 지원자가 이미 충족 → 배지와 무관 (부족한 필수 기술인 경우)
+            shortAny = true;    // 부족한거 찾음
+            if (s.teamMaxLevel() < s.requiredLevel()) teamCoversAll = false;    // 팀도 그거 충족 못시켜주면 false로
         }
         if (shortAny && teamCoversAll) out.add(ApplicantBadge.COVERED_BY_TEAM);
-        if (roleFull) out.add(ApplicantBadge.ROLE_FULL);
+        if (roleFull) out.add(ApplicantBadge.ROLE_FULL);    // 정원초과
         return out;
     }
 
@@ -97,12 +99,12 @@ public class InsightCalculator {
     private List<ApplicantInsight.ExtraSkill> extraSkills(List<SkillRequirement> reqs, Map<Long, Integer> applicant,
                                                          Map<Long, String> names) {
         Set<Long> required = new HashSet<>();
-        reqs.forEach(r -> required.add(r.skillId()));
+        reqs.forEach(r -> required.add(r.skillId()));   // 요구 기술 하나하나(r)에 대해 화살표 뒤를 실행하라는 뜻
         return applicant.entrySet().stream()
-                .filter(e -> !required.contains(e.getKey()))
+                .filter(e -> !required.contains(e.getKey()))    // 요구 기술에 없는 것만 남김
                 .map(e -> new ApplicantInsight.ExtraSkill(e.getKey(), nameOf(names, e.getKey()), e.getValue()))
                 .sorted(Comparator.comparingInt(ApplicantInsight.ExtraSkill::level).reversed()
-                        .thenComparing(ApplicantInsight.ExtraSkill::name))
+                        .thenComparing(ApplicantInsight.ExtraSkill::name))      // 레벨 높은 순(reversed가 뒤집기), 같으면 이름순으로 정렬
                 .toList();
     }
 
@@ -118,7 +120,7 @@ public class InsightCalculator {
             boolean reaches = s.applicantLevel() >= s.requiredLevel();
             Reason.Type t = s.mandatory()
                     ? (reaches ? Reason.Type.REQUIRED_FILLED : Reason.Type.REQUIRED_RAISED)
-                    : (reaches ? Reason.Type.PREFERRED_FILLED : Reason.Type.PREFERRED_RAISED);
+                    : (reaches ? Reason.Type.PREFERRED_FILLED : Reason.Type.PREFERRED_RAISED);  // 4칸 표로 만듦 (필수/우대, 요구 레벨 도달/못미침(그래도 팀보단 높음))
             bySkill.computeIfAbsent(t, k -> new ArrayList<>()).add(s.name());
         }
         List<Reason> out = new ArrayList<>();

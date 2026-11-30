@@ -51,7 +51,7 @@ public class MatchingService {
 
     private final MatchingCalculator matching;
     private final CoverageCalculator coverage;
-    /** 가중치를 안 쓰는 계산기라 빈으로 따로 등록하지 않고 여기서 만든다. */
+    /** 가중치를 안 쓰는 계산기라 빈으로 따로 등록하지 않고 여기서 만든다.(private, final) */
     private final InsightCalculator insight = new InsightCalculator();
 
     public MatchingService(MatchingCalculator matching, CoverageCalculator coverage) {

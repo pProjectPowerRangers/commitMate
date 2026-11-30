@@ -10,14 +10,17 @@ import static com.commitmate.backend.matching.Fixtures.*;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * C-1 완료 기준 "추천 이유·배지 생성" + 지원자 API 명세(docs/api/applicants.md) 4장 예시.
- * 팀장(Java 3, Spring Boot 3), 요구 Java·Spring Boot·React 필수 r2, Docker 우대 r2.
+ * InsightCalculator 테스트: 계산 결과(기술별 효과·카드 태그·배지·추천 이유)가 기대값과 같은지 확인한다.
+ * 실제 서버 코드엔 포함되지 않고, ./gradlew test 할 때만 컴파일·실행된다 (JUnit 5 + AssertJ).
+ * <p>
+ * 기준: C-1 완료 기준 "추천 이유·배지 생성" + 지원자 API 명세(docs/api/applicants.md) 4장 예시.
+ * 예시 데이터(Fixtures): 팀장(Java 3, Spring Boot 3), 요구 Java·Spring Boot·React 필수 r2, Docker 우대 r2.
  */
 @DisplayName("C-1 카드 태그·배지·기술별 효과·추천 이유")
 class InsightCalculatorTest {
 
     static final Map<Long, String> NAMES = Map.of(1L, "Java", 2L, "Spring Boot", 3L, "React", 4L, "Docker",
-            5L, "AWS", 6L, "Figma");
+            5L, "AWS", 6L, "Figma");        // Long타입으로 기술 번호 씀
     static final Availability PROJECT_TIME = new Availability(10, slots("WEEKDAY_EVENING|WEEKEND"));
 
     final InsightCalculator calc = new InsightCalculator();
@@ -26,10 +29,10 @@ class InsightCalculatorTest {
         return calc.analyze(EXAMPLE_REQS, List.of(LEADER), applicant, NAMES, PROJECT_TIME, user, "WEB", interests, roleFull);
     }
 
-    @Nested @DisplayName("기술별 효과 (상세 3색 막대)")
+    @Nested @DisplayName("기술별 효과 (상세 3색 막대)")       // @Nested는 테스트를 주제별 폴더처럼 묶어줌
     class Effects {
         @ParameterizedTest(name = "요구 {0}, 팀 {1}, 지원자 {2} → {3}")
-        @CsvSource({
+        @CsvSource({    // 같은 테스트를 값만 바꿔 여러 번 돌리는 방법
                 "2, 3, 4, ALREADY_COVERED", // 명세 예시
                 "2, 0, 2, FILLS",
                 "2, 1, 1, NO_GAIN",
@@ -38,7 +41,7 @@ class InsightCalculatorTest {
                 "3, 1, 0, NO_GAIN"
         })
         void rule(int r, int team, int mine, SkillEffect expected) {
-            assertThat(SkillEffect.of(r, team, mine)).isEqualTo(expected);
+            assertThat(SkillEffect.of(r, team, mine)).isEqualTo(expected);  // 실제랑 기대 둘이 같아야 통과.
         }
 
         @Test @DisplayName("지원자 B: 필수 먼저 → 팀이 부족한 것 먼저 → 이름")
@@ -53,7 +56,7 @@ class InsightCalculatorTest {
         }
 
         @Test @DisplayName("지원자 A의 React: 지원자 0, 팀 0 → NO_GAIN")
-        void levels() {
+        void levels() {     // A의 첫 번째 기술(React)을 꺼내서, 지원자 0 · 팀 0이라 NO_GAIN인지 확인
             var react = analyze(APPLICANT_A, null, Set.of(), false).skills().get(0);
             assertThat(react.name()).isEqualTo("React");
             assertThat(react.applicantLevel()).isZero();
