@@ -10,13 +10,14 @@ import static com.commitmate.backend.matching.Fixtures.*;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * C-1 완료 기준 "추천 이유·필수 기술 미보유 배지 생성".
- * 기획서 예시: 팀장(Java 3, Spring Boot 3), 요구 Java·Spring Boot·React 필수 r2, Docker 우대 r2.
+ * C-1 완료 기준 "추천 이유·배지 생성" + 지원자 API 명세(docs/api/applicants.md) 4장 예시.
+ * 팀장(Java 3, Spring Boot 3), 요구 Java·Spring Boot·React 필수 r2, Docker 우대 r2.
  */
-@DisplayName("C-1 추천 이유·배지·기술별 효과")
+@DisplayName("C-1 카드 태그·배지·기술별 효과·추천 이유")
 class InsightCalculatorTest {
 
-    static final Map<Long, String> NAMES = Map.of(1L, "Java", 2L, "Spring Boot", 3L, "React", 4L, "Docker");
+    static final Map<Long, String> NAMES = Map.of(1L, "Java", 2L, "Spring Boot", 3L, "React", 4L, "Docker",
+            5L, "AWS", 6L, "Figma");
     static final Availability PROJECT_TIME = new Availability(10, slots("WEEKDAY_EVENING|WEEKEND"));
 
     final InsightCalculator calc = new InsightCalculator();
@@ -25,7 +26,7 @@ class InsightCalculatorTest {
         return calc.analyze(EXAMPLE_REQS, List.of(LEADER), applicant, NAMES, PROJECT_TIME, user, "WEB", interests, roleFull);
     }
 
-    @Nested @DisplayName("기술별 효과 (3색 막대)")
+    @Nested @DisplayName("기술별 효과 (상세 3색 막대)")
     class Effects {
         @ParameterizedTest(name = "요구 {0}, 팀 {1}, 지원자 {2} → {3}")
         @CsvSource({
@@ -40,18 +41,18 @@ class InsightCalculatorTest {
             assertThat(SkillEffect.of(r, team, mine)).isEqualTo(expected);
         }
 
-        @Test @DisplayName("지원자 B: React·Docker는 FILLS, Java·Spring Boot는 ALREADY_COVERED")
+        @Test @DisplayName("지원자 B: 필수 먼저 → 팀이 부족한 것 먼저 → 이름")
         void applicantB() {
             var skills = analyze(APPLICANT_B, null, Set.of(), false).skills();
             assertThat(skills).extracting(ApplicantInsight.SkillComparison::name, ApplicantInsight.SkillComparison::effect)
                     .containsExactly(
-                            tuple("React", SkillEffect.FILLS),                // 필수 + 팀 부족 → 맨 위
-                            tuple("Java", SkillEffect.ALREADY_COVERED),       // 필수 + 팀 충족 → 이름순
+                            tuple("React", SkillEffect.FILLS),
+                            tuple("Java", SkillEffect.ALREADY_COVERED),
                             tuple("Spring Boot", SkillEffect.ALREADY_COVERED),
-                            tuple("Docker", SkillEffect.FILLS));              // 우대는 맨 뒤
+                            tuple("Docker", SkillEffect.FILLS));
         }
 
-        @Test @DisplayName("레벨 값: 지원자 없음은 0, 팀 최고 레벨")
+        @Test @DisplayName("지원자 A의 React: 지원자 0, 팀 0 → NO_GAIN")
         void levels() {
             var react = analyze(APPLICANT_A, null, Set.of(), false).skills().get(0);
             assertThat(react.name()).isEqualTo("React");
@@ -61,69 +62,104 @@ class InsightCalculatorTest {
         }
     }
 
-    @Nested @DisplayName("배지")
-    class Badges {
-        @Test @DisplayName("지원자 A: React 없음 + 팀도 없음 → 필수 기술 미보유")
-        void missingRequired() {
-            assertThat(analyze(APPLICANT_A, null, Set.of(), false).badges())
-                    .containsExactly(ApplicantBadge.MISSING_REQUIRED);
+    @Nested @DisplayName("목록 카드 태그 (summary) — 명세 4장 예시")
+    class Summary {
+        @Test @DisplayName("B: 보유 React(볼드) · 시간대 일치 · 미보유 Java, Spring Boot")
+        void applicantB() {
+            var s = analyze(APPLICANT_B, new Availability(6, slots("WEEKEND")), Set.of(), false).summary();
+            assertThat(s.requiredHave()).containsExactly(new ApplicantInsight.Have("React", true));
+            assertThat(s.requiredMissing()).containsExactly("Java", "Spring Boot");
+            assertThat(s.slotMatch()).isTrue(); // 6h < 10h여도 시간대만 겹치면 true
         }
 
-        @Test @DisplayName("지원자 B: Java 1·Spring Boot 없음이지만 팀이 충족 → 팀이 충족 중")
+        @Test @DisplayName("A: 보유 Java, Spring Boot(볼드 아님) · 시간대 일치 · 미보유 React")
+        void applicantA() {
+            var s = analyze(APPLICANT_A, new Availability(10, slots("WEEKEND")), Set.of(), false).summary();
+            assertThat(s.requiredHave()).containsExactly(
+                    new ApplicantInsight.Have("Java", false), new ApplicantInsight.Have("Spring Boot", false));
+            assertThat(s.requiredMissing()).containsExactly("React");
+            assertThat(s.slotMatch()).isTrue();
+        }
+
+        @Test @DisplayName("우대 기술(Docker)은 태그에 안 나옴, 시간대 미입력이면 slotMatch false")
+        void preferredAndNoSlot() {
+            var s = analyze(APPLICANT_B, null, Set.of(), false).summary();
+            assertThat(s.requiredHave()).extracting(ApplicantInsight.Have::name).doesNotContain("Docker");
+            assertThat(s.requiredMissing()).doesNotContain("Docker");
+            assertThat(s.slotMatch()).isFalse();
+        }
+    }
+
+    @Nested @DisplayName("배지")
+    class Badges {
+        @Test @DisplayName("B: Java 1·Spring Boot 0이지만 팀이 둘 다 충족 → 팀이 충족 중")
         void coveredByTeam() {
             assertThat(analyze(APPLICANT_B, null, Set.of(), false).badges())
                     .containsExactly(ApplicantBadge.COVERED_BY_TEAM);
         }
 
-        @Test @DisplayName("필수 기술을 전부 요구 레벨 이상 → 배지 없음")
+        @Test @DisplayName("A: React가 팀도 부족 → 배지 없음 (카드의 '필수 미보유' 태그로 보임)")
+        void applicantA() {
+            assertThat(analyze(APPLICANT_A, null, Set.of(), false).badges()).isEmpty();
+        }
+
+        @Test @DisplayName("팀이 채우는 것과 못 채우는 것이 섞이면 배지 없음")
+        void mixed() {
+            // Spring 없음(팀 충족) + React 없음(팀 부족)
+            assertThat(analyze(skills("JAVA:2"), null, Set.of(), false).badges()).isEmpty();
+        }
+
+        @Test @DisplayName("필수 기술을 전부 요구 레벨 이상 → 배지 없음 (우대 Docker 부족은 무관)")
         void none() {
             assertThat(analyze(skills("JAVA:2 SPRING:2 REACT:2"), null, Set.of(), false).badges()).isEmpty();
         }
 
-        @Test @DisplayName("미보유 경고가 있으면 '팀이 충족 중'은 같이 안 붙음")
-        void missingWins() {
-            // Spring 없음(팀 충족) + React 없음(팀 부족)
-            assertThat(analyze(skills("JAVA:2"), null, Set.of(), false).badges())
-                    .containsExactly(ApplicantBadge.MISSING_REQUIRED);
-        }
-
-        @Test @DisplayName("우대 기술만 부족하면 배지 없음")
-        void preferredIgnored() {
-            assertThat(analyze(skills("JAVA:2 SPRING:2 REACT:2"), null, Set.of(), false).badges()).isEmpty();
-        }
-
-        @Test @DisplayName("정원 찬 역할 → ROLE_FULL 추가 (다른 배지와 함께)")
+        @Test @DisplayName("정원 찬 역할 → ROLE_FULL (다른 배지와 함께)")
         void roleFull() {
+            assertThat(analyze(APPLICANT_B, null, Set.of(), true).badges())
+                    .containsExactly(ApplicantBadge.COVERED_BY_TEAM, ApplicantBadge.ROLE_FULL);
             assertThat(analyze(APPLICANT_A, null, Set.of(), true).badges())
-                    .containsExactly(ApplicantBadge.MISSING_REQUIRED, ApplicantBadge.ROLE_FULL);
+                    .containsExactly(ApplicantBadge.ROLE_FULL);
         }
     }
 
-    @Nested @DisplayName("추천 이유")
-    class Reasons {
-        @Test @DisplayName("지원자 B: 필수 React 충족 → 우대 Docker 충족 순서")
-        void applicantB() {
-            var reasons = analyze(APPLICANT_B, new Availability(6, slots("WEEKEND")), Set.of("AI"), false).reasons();
-            assertThat(reasons).extracting(Reason::label)
-                    .containsExactly("필수 기술 충족: React", "우대 기술 충족: Docker");
+    @Nested @DisplayName("추가 보유 기술 (extraSkills)")
+    class Extra {
+        @Test @DisplayName("요구 기술이 아닌 것만, 레벨 높은 순 → 이름")
+        void extra() {
+            var e = analyze(Map.of(3L, 3, 5L, 2, 6L, 4), null, Set.of(), false).extraSkills(); // React는 요구 기술
+            assertThat(e).containsExactly(
+                    new ApplicantInsight.ExtraSkill(6, "Figma", 4), new ApplicantInsight.ExtraSkill(5, "AWS", 2));
         }
 
-        @Test @DisplayName("지원자 A: Docker 1은 요구 2 미만이라 '보강', 시간·관심 분야도 맞음")
+        @Test @DisplayName("예시표 A·B는 요구 기술만 있어서 비어 있음")
+        void empty() {
+            assertThat(analyze(APPLICANT_A, null, Set.of(), false).extraSkills()).isEmpty();
+        }
+    }
+
+    @Nested @DisplayName("추천 이유 (상세 전용)")
+    class Reasons {
+        @Test @DisplayName("B: 필수 React → 우대 Docker 순서, 6h라 시간 이유 없음, 관심 분야 불일치")
+        void applicantB() {
+            var reasons = analyze(APPLICANT_B, new Availability(6, slots("WEEKEND")), Set.of("AI"), false).reasons();
+            assertThat(reasons).extracting(Reason::sentence).containsExactly(
+                    "팀에 부족한 필수 기술을 채워요: React", "팀에 부족한 우대 기술을 채워요: Docker");
+        }
+
+        @Test @DisplayName("A: Docker 1은 요구 2 미만이라 '올려 줘요', 시간·관심 분야도 맞음")
         void applicantA() {
             var reasons = analyze(APPLICANT_A, new Availability(10, slots("WEEKEND")), Set.of("WEB"), false).reasons();
             assertThat(reasons).extracting(Reason::type).containsExactly(
                     Reason.Type.PREFERRED_RAISED, Reason.Type.TIME_FIT, Reason.Type.INTEREST_MATCH);
-            assertThat(reasons.get(0).label()).isEqualTo("우대 기술 보강: Docker");
+            assertThat(reasons.get(0).sentence()).isEqualTo("우대 기술 레벨을 올려 줘요(요구 레벨엔 못 미쳐요): Docker");
         }
 
         @Test @DisplayName("같은 종류 기술은 한 이유로 묶음")
         void grouped() {
-            var reasons = analyze(skills("REACT:2 DOCKER:2"), null, Set.of(), false).reasons();
-            assertThat(reasons).extracting(Reason::label)
-                    .containsExactly("필수 기술 충족: React", "우대 기술 충족: Docker");
             var two = calc.analyze(EXAMPLE_REQS, List.of(skills("JAVA:3")), skills("SPRING:2 REACT:3"), NAMES,
                     PROJECT_TIME, null, "WEB", Set.of(), false).reasons();
-            assertThat(two.get(0).label()).isEqualTo("필수 기술 충족: React·Spring Boot");
+            assertThat(two.get(0).sentence()).isEqualTo("팀에 부족한 필수 기술을 채워요: React·Spring Boot");
         }
 
         @ParameterizedTest(name = "h={0}, 시간대={1} → 시간 이유 {2}")
@@ -143,7 +179,7 @@ class InsightCalculatorTest {
             assertThat(analyze(Map.of(), new Availability(null, slots("WEEKEND")), Set.of(), false).reasons()).isEmpty();
         }
 
-        @Test @DisplayName("팀이 이미 다 채운 프로젝트: 기술 이유 없음")
+        @Test @DisplayName("팀이 이미 다 채운 프로젝트: 기술 이유 없음, 전부 ALREADY_COVERED")
         void fullyCovered() {
             var full = calc.analyze(EXAMPLE_REQS, List.of(skills("JAVA:3 SPRING:3 REACT:3 DOCKER:3")), APPLICANT_A,
                     NAMES, PROJECT_TIME, null, "WEB", Set.of(), false);
@@ -163,6 +199,6 @@ class InsightCalculatorTest {
     @Test @DisplayName("이름이 없는 기술은 #id로 표시")
     void unknownName() {
         var s = calc.analyze(EXAMPLE_REQS, List.of(LEADER), APPLICANT_B, Map.of(), PROJECT_TIME, null, "WEB", Set.of(), false);
-        assertThat(s.reasons().get(0).label()).isEqualTo("필수 기술 충족: #3");
+        assertThat(s.reasons().get(0).sentence()).isEqualTo("팀에 부족한 필수 기술을 채워요: #3");
     }
 }

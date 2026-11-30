@@ -3,26 +3,34 @@ package com.commitmate.backend.matching;
 import java.util.*;
 
 /**
- * 지원자 배지·추천 이유·기술별 효과 계산기 (C-1 완료 기준 "추천 이유·배지 생성"). 순수 자바, DB 없음.
+ * 지원자 카드 태그·배지, 상세 화면 3색 효과·추가 기술·추천 이유 계산기 (C-1 "추천 이유·배지 생성"). 순수 자바, DB 없음.
  *
- * <p>입력은 {@link CoverageCalculator}와 같다: 요구 기술, 팀원(승인된 사람, 팀장 포함) 기술 맵, 지원자 기술 맵.
- * 여기에 화면용 기술 이름, 시간·관심 분야 정보, 역할 정원 여부를 더 받는다.
- *
- * <p>추천 이유 순서 = 팀장에게 중요한 순: 필수 충족 → 필수 보강 → 우대 충족 → 우대 보강 → 시간 → 관심 분야.
- * 같은 종류의 기술은 한 이유로 묶는다 (예: "우대 기술 충족: Docker·AWS").
+ * <p>순서: ① 요구 기술마다 비교표(skills)를 만들고 → ② 그 표를 재료로 summary·badges·reasons를 만든다.
+ * 레벨은 ①에서 한 번만 계산한다.
  */
 public class InsightCalculator {
 
     /**
-     * @param reqs           요구 기술 (1개 이상)
-     * @param members        승인된 팀원 기술 맵들 (팀장 포함)
-     * @param applicant      지원자 기술 맵 (미보유 기술은 없음)
-     * @param skillNames     기술 id → 화면 이름. 없으면 "#id"
-     * @param project        프로젝트 기대 시간 H + 시간대
-     * @param user           지원자 가능 시간 h + 시간대 (미입력이면 weeklyHours null)
-     * @param projectField   프로젝트 분야. TODO(ProjectField): enum 전환 (이슈 #3)
-     * @param interests      지원자 관심 분야
-     * @param roleFull       지원한 역할 정원이 이미 다 찼는지
+     * 지원자 1명을 팀과 비교한다.
+     *
+     * <p>입력은 3묶음
+     * <ul>
+     *   <li>기술: reqs, members, applicant, skillNames</li>
+     *   <li>시간·분야: project, user, projectField, interests</li>
+     *   <li>역할: roleFull</li>
+     * </ul>
+     *
+     * @param reqs         프로젝트 요구 기술 (1개 이상, 없으면 예외)
+     * @param members      승인된 팀원(팀장 포함, 지원자 제외) 기술 맵 목록. 기술 id → 레벨 1~4
+     * @param applicant    지원자 기술 맵. 없는 기술은 넣지 않음 (= 0레벨)
+     * @param skillNames   기술 id → 화면 이름. 없으면 "#id"로 표시
+     * @param project      프로젝트 1인당 기대 시간 H + 시간대
+     * @param user         지원자 가능 시간 h + 시간대 (미입력이면 weeklyHours null)
+     * @param projectField 프로젝트 분야. TODO(ProjectField): enum 전환 (이슈 #3)
+     * @param interests    지원자 관심 분야
+     * @param roleFull     지원한 역할 정원이 이미 찼는지 → true면 ROLE_FULL 배지
+     * @return 목록 태그·배지 + 상세 비교표·추가 기술·추천 이유
+     * @throws IllegalArgumentException 요구 기술이 없거나 레벨이 1~4 밖일 때
      */
     public ApplicantInsight analyze(List<SkillRequirement> reqs, List<Map<Long, Integer>> members,
                                     Map<Long, Integer> applicant, Map<Long, String> skillNames,
@@ -33,17 +41,20 @@ public class InsightCalculator {
         Levels.checkAll(applicant);
         Map<Long, String> names = skillNames == null ? Map.of() : skillNames;
 
+        // ① 요구 기술마다 한 줄: 지원자 레벨, 팀 최고 레벨, 3색 효과
         List<ApplicantInsight.SkillComparison> skills = new ArrayList<>();
         for (SkillRequirement r : reqs) {
             int teamMax = members.stream().mapToInt(m -> m.getOrDefault(r.skillId(), 0)).max().orElse(0);
             int mine = applicant.getOrDefault(r.skillId(), 0);
-            skills.add(new ApplicantInsight.SkillComparison(r.skillId(), names.getOrDefault(r.skillId(), "#" + r.skillId()),
+            skills.add(new ApplicantInsight.SkillComparison(r.skillId(), nameOf(names, r.skillId()),
                     r.mandatory(), r.requiredLevel(), mine, teamMax, SkillEffect.of(r.requiredLevel(), teamMax, mine)));
         }
         skills.sort(SKILL_ORDER);
 
-        return new ApplicantInsight(skills, badges(skills, roleFull),
-                reasons(skills, project, user, projectField, interests));
+        // ② 비교표를 재료로 나머지
+        boolean slotMatch = project != null && user != null && overlaps(project, user);
+        return new ApplicantInsight(summary(skills, slotMatch), badges(skills, roleFull), skills,
+                extraSkills(reqs, applicant, names), reasons(skills, project, user, projectField, interests));
     }
 
     /** 필수 먼저 → 팀 충족도(teamMax / r, 최대 1) 낮은 것 먼저 → 이름. balance API와 같은 순서 */
@@ -52,20 +63,52 @@ public class InsightCalculator {
                     .thenComparingDouble(s -> Math.min(1.0, (double) s.teamMaxLevel() / s.requiredLevel()))
                     .thenComparing(ApplicantInsight.SkillComparison::name);
 
+    /** 목록 카드 태그: 필수 기술을 지원자가 요구 레벨 이상(보유) / 미만(미보유)으로 나눈다. 보유 중 FILLS는 볼드 */
+    private ApplicantInsight.Summary summary(List<ApplicantInsight.SkillComparison> skills, boolean slotMatch) {
+        List<ApplicantInsight.Have> have = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        for (var s : skills) {
+            if (!s.mandatory()) continue; // 우대 기술은 카드 태그에 안 나옴
+            if (s.applicantLevel() >= s.requiredLevel()) have.add(new ApplicantInsight.Have(s.name(), s.effect() == SkillEffect.FILLS));
+            else missing.add(s.name());
+        }
+        return new ApplicantInsight.Summary(have, missing, slotMatch);
+    }
+
+    /**
+     * 필수 기술 중 지원자가 요구 미만인 것만 본다. 그런 기술이 있고 전부 팀이 채우고 있으면 COVERED_BY_TEAM.
+     * 하나라도 팀도 부족하면 배지 없음 (카드의 "필수 미보유" 태그로 보임). 정원이 찼으면 ROLE_FULL 추가
+     */
     private List<ApplicantBadge> badges(List<ApplicantInsight.SkillComparison> skills, boolean roleFull) {
         List<ApplicantBadge> out = new ArrayList<>();
-        boolean missing = false, coveredByTeam = false;
+        boolean shortAny = false, teamCoversAll = true;
         for (var s : skills) {
-            if (!s.mandatory() || s.applicantLevel() >= s.requiredLevel()) continue;
-            if (s.teamMaxLevel() >= s.requiredLevel()) coveredByTeam = true;
-            else missing = true;
+            if (!s.mandatory() || s.applicantLevel() >= s.requiredLevel()) continue; // 우대거나 지원자가 이미 충족 → 배지와 무관
+            shortAny = true;
+            if (s.teamMaxLevel() < s.requiredLevel()) teamCoversAll = false;
         }
-        if (missing) out.add(ApplicantBadge.MISSING_REQUIRED);
-        else if (coveredByTeam) out.add(ApplicantBadge.COVERED_BY_TEAM);
+        if (shortAny && teamCoversAll) out.add(ApplicantBadge.COVERED_BY_TEAM);
         if (roleFull) out.add(ApplicantBadge.ROLE_FULL);
         return out;
     }
 
+    /** 요구 기술이 아닌 지원자 보유 기술. 레벨 높은 순 → 이름 */
+    private List<ApplicantInsight.ExtraSkill> extraSkills(List<SkillRequirement> reqs, Map<Long, Integer> applicant,
+                                                         Map<Long, String> names) {
+        Set<Long> required = new HashSet<>();
+        reqs.forEach(r -> required.add(r.skillId()));
+        return applicant.entrySet().stream()
+                .filter(e -> !required.contains(e.getKey()))
+                .map(e -> new ApplicantInsight.ExtraSkill(e.getKey(), nameOf(names, e.getKey()), e.getValue()))
+                .sorted(Comparator.comparingInt(ApplicantInsight.ExtraSkill::level).reversed()
+                        .thenComparing(ApplicantInsight.ExtraSkill::name))
+                .toList();
+    }
+
+    /**
+     * 상세 화면 추천 이유. FILLS인 기술만 이유로 (필수/우대 × 요구 이상/미만 → 4종류, 같은 종류는 묶음).
+     * 그 뒤 시간·관심 분야가 맞으면 추가. EnumMap이라 Type 선언 순서 = 이유 순서
+     */
     private List<Reason> reasons(List<ApplicantInsight.SkillComparison> skills, Availability project, Availability user,
                                  String projectField, Set<String> interests) {
         Map<Reason.Type, List<String>> bySkill = new EnumMap<>(Reason.Type.class);
@@ -78,7 +121,7 @@ public class InsightCalculator {
             bySkill.computeIfAbsent(t, k -> new ArrayList<>()).add(s.name());
         }
         List<Reason> out = new ArrayList<>();
-        bySkill.forEach((t, names) -> out.add(new Reason(t, names))); // EnumMap → 선언 순서 = 중요한 순
+        bySkill.forEach((t, names) -> out.add(new Reason(t, names)));
 
         if (project != null && user != null && timeFits(project, user)) out.add(new Reason(Reason.Type.TIME_FIT, List.of()));
         if (projectField != null && interests != null && interests.contains(projectField))
@@ -86,10 +129,19 @@ public class InsightCalculator {
         return out;
     }
 
-    /** 주당 시간 h ≥ H 이고 시간대가 하나 이상 겹치면 true */
+    /** 주당 시간 h ≥ H 이고 시간대가 하나 이상 겹칠 때만 true. 미입력이면 false */
     private static boolean timeFits(Availability project, Availability user) {
         Integer H = project.weeklyHours(), h = user.weeklyHours();
         if (H == null || h == null || h < H) return false;
+        return overlaps(project, user);
+    }
+
+    /** 시간대가 하나라도 겹치나 (주당 시간은 안 봄) */
+    private static boolean overlaps(Availability project, Availability user) {
         return user.slots().stream().anyMatch(project.slots()::contains);
+    }
+
+    private static String nameOf(Map<Long, String> names, long id) {
+        return names.getOrDefault(id, "#" + id);
     }
 }

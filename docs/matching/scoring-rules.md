@@ -76,27 +76,32 @@
 - 출력: `MatchBreakdown(skill, interest, availability, total)`, `coverage`, `contribution`(팀 100이면 empty), `rank`(기본 정렬)
 - 회의 뒤로 미룬 것: 분야를 `ProjectField` enum으로 전환(지금은 String, 이슈 #3), 추천 이유·"필수 기술 미보유" 배지
 
-## 8. 배지·추천 이유·기술별 효과 (C-1)
+## 8. 카드 태그·배지·기술별 효과·추천 이유 (C-1)
 
-`InsightCalculator` (서비스에서는 `MatchingService.insight(...)`). 점수는 바꾸지 않고, 화면에 "왜 이 점수인지"를 보여주는 용도.
+`InsightCalculator` (서비스에서는 `MatchingService.insight(...)`). 점수는 바꾸지 않고, 화면에 "왜 이 점수인지"를 보여주는 용도. 필드는 [지원자 API 명세](../api/applicants.md)와 1:1.
 
-**기술별 효과 (상세 화면 3색 막대)**: 팀이 이미 요구 레벨 이상 → `ALREADY_COVERED`, 아니고 지원자가 팀보다 높음 → `FILLS`, 그 외 → `NO_GAIN`. 정렬은 필수 먼저 → 팀이 부족한 것 먼저 → 이름.
+**기술별 효과 (상세 3색 막대)**: 팀이 이미 요구 레벨 이상 → `ALREADY_COVERED`, 아니고 지원자가 팀보다 높음 → `FILLS`, 그 외 → `NO_GAIN`. 정렬은 필수 먼저 → 팀이 부족한 것 먼저 → 이름. 지원서가 `PENDING`이 아니면 API(C-4)에서 `effect`를 null로 내보낸다.
+
+**목록 카드 태그 (`summary`)**: 필수 기술만. 지원자 레벨 ≥ 요구 → `requiredHave`(effect가 FILLS면 `fills`=true, 화면 볼드), 미만 → `requiredMissing`. `slotMatch` = 시간대가 하나라도 겹침(주당 시간은 안 봄).
 
 **배지**
 | 배지 | 조건 |
 |---|---|
-| `MISSING_REQUIRED` | 지원자가 요구 레벨 미만인 필수 기술이 있고, 팀도 그 기술이 부족 |
-| `COVERED_BY_TEAM` | 지원자가 요구 레벨 미만인 필수 기술이 있지만 팀이 전부 채움 (MISSING_REQUIRED가 있으면 안 붙음) |
+| `COVERED_BY_TEAM` | 지원자가 요구 레벨 미만인 필수 기술이 있고, 그 기술들을 팀이 전부 채움 (하나라도 팀도 부족하면 안 붙음) |
 | `ROLE_FULL` | 지원한 역할 정원이 이미 참 |
 
-**추천 이유** (중요한 순, 같은 종류 기술은 하나로 묶음. 회의 전이라 짧은 태그형 문구 + type을 같이 내려줌)
-| type | 문구 예 | 조건 |
-|---|---|---|
-| `REQUIRED_FILLED` | 필수 기술 충족: React | 팀이 부족한 필수 기술을 요구 레벨 이상으로 채움 |
-| `REQUIRED_RAISED` | 필수 기술 보강: Java | 팀 레벨은 올리지만 요구 레벨 미만 |
-| `PREFERRED_FILLED` | 우대 기술 충족: Docker | 우대 기술, 요구 레벨 이상 |
-| `PREFERRED_RAISED` | 우대 기술 보강: Docker | 우대 기술, 요구 레벨 미만 |
-| `TIME_FIT` | 가능 시간·시간대 맞음 | h ≥ H 이고 시간대 하나 이상 겹침 |
-| `INTEREST_MATCH` | 관심 분야 일치 | 관심 분야에 프로젝트 분야가 있음 |
+`MISSING_REQUIRED`는 11/28 결정으로 삭제 (`requiredMissing` 태그와 중복).
 
-예시표: A → 배지 `MISSING_REQUIRED`(React), 이유 "우대 기술 보강: Docker" / B → 배지 `COVERED_BY_TEAM`, 이유 "필수 기술 충족: React", "우대 기술 충족: Docker". 목록 카드에 몇 개 보여줄지는 C-4(API)에서 자른다.
+**추가 보유 기술 (`extraSkills`)**: 요구 기술이 아닌 지원자 기술. 레벨 높은 순 → 이름. 점수 미반영.
+
+**추천 이유 (`reasons`, 상세 전용)**: FILLS인 기술만 이유가 되고, 같은 종류는 한 문장으로 묶음. 순서는 아래 표 순서.
+| type | 문장 예 | 조건 |
+|---|---|---|
+| `REQUIRED_FILLED` | 팀에 부족한 필수 기술을 채워요: React | 필수, 요구 레벨 이상 |
+| `REQUIRED_RAISED` | 필수 기술 레벨을 올려 줘요(요구 레벨엔 못 미쳐요): Java | 필수, 요구 레벨 미만 |
+| `PREFERRED_FILLED` | 팀에 부족한 우대 기술을 채워요: Docker | 우대, 요구 레벨 이상 |
+| `PREFERRED_RAISED` | 우대 기술 레벨을 올려 줘요(요구 레벨엔 못 미쳐요): Docker | 우대, 요구 레벨 미만 |
+| `TIME_FIT` | 가능 시간과 시간대가 프로젝트와 맞아요 | h ≥ H 이고 시간대 하나 이상 겹침 |
+| `INTEREST_MATCH` | 관심 분야가 프로젝트와 같아요 | 관심 분야에 프로젝트 분야가 있음 |
+
+예시표: B → 태그 보유 **React** · 시간대 일치 · 미보유 Java, Spring Boot / 배지 `COVERED_BY_TEAM` / 이유 React(필수), Docker(우대). A → 태그 보유 Java, Spring Boot · 시간대 일치 · 미보유 React / 배지 없음 / 이유 Docker 보강, 시간, 관심 분야.

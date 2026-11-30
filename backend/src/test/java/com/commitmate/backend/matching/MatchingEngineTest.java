@@ -167,16 +167,17 @@ class MatchingEngineTest {
             assertThat(service.contribution(EXAMPLE_REQS, List.of(LEADER, APPLICANT_B), APPLICANT_A)).isEmpty();
         }
 
-        @Test @DisplayName("insight: A는 필수 기술 미보유, B는 팀이 충족 중 + React 충족 이유")
+        @Test @DisplayName("insight: A는 배지 없음·미보유 React, B는 팀이 충족 중 + React 이유")
         void insight() {
             var names = Map.of(1L, "Java", 2L, "Spring Boot", 3L, "React", 4L, "Docker");
             var a = new MatchingService.Candidate(APPLICANT_A, new Availability(10, slots("WEEKEND")), Set.of("WEB"));
             var b = new MatchingService.Candidate(APPLICANT_B, new Availability(6, slots("WEEKEND")), Set.of("AI"));
-            assertThat(service.insight(project, List.of(LEADER), a, names, false).badges())
-                    .containsExactly(ApplicantBadge.MISSING_REQUIRED);
+            var ai = service.insight(project, List.of(LEADER), a, names, false);
+            assertThat(ai.badges()).isEmpty();
+            assertThat(ai.summary().requiredMissing()).containsExactly("React");
             var bi = service.insight(project, List.of(LEADER), b, names, true);
             assertThat(bi.badges()).containsExactly(ApplicantBadge.COVERED_BY_TEAM, ApplicantBadge.ROLE_FULL);
-            assertThat(bi.reasons().get(0).label()).isEqualTo("필수 기술 충족: React");
+            assertThat(bi.reasons().get(0).sentence()).isEqualTo("팀에 부족한 필수 기술을 채워요: React");
         }
 
         @Test @DisplayName("rank: 기여도 → 매칭 점수 → 지원일, 원본 목록은 그대로")
