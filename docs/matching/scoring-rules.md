@@ -75,3 +75,28 @@
 - 입력: `ProjectCriteria(요구 기술, 기대 시간·시간대, 분야)`, `Candidate(기술 맵, 가능 시간·시간대, 관심 분야)`. 엔티티 → record 변환은 C-4에서
 - 출력: `MatchBreakdown(skill, interest, availability, total)`, `coverage`, `contribution`(팀 100이면 empty), `rank`(기본 정렬)
 - 회의 뒤로 미룬 것: 분야를 `ProjectField` enum으로 전환(지금은 String, 이슈 #3), 추천 이유·"필수 기술 미보유" 배지
+
+## 8. 배지·추천 이유·기술별 효과 (C-1)
+
+`InsightCalculator` (서비스에서는 `MatchingService.insight(...)`). 점수는 바꾸지 않고, 화면에 "왜 이 점수인지"를 보여주는 용도.
+
+**기술별 효과 (상세 화면 3색 막대)**: 팀이 이미 요구 레벨 이상 → `ALREADY_COVERED`, 아니고 지원자가 팀보다 높음 → `FILLS`, 그 외 → `NO_GAIN`. 정렬은 필수 먼저 → 팀이 부족한 것 먼저 → 이름.
+
+**배지**
+| 배지 | 조건 |
+|---|---|
+| `MISSING_REQUIRED` | 지원자가 요구 레벨 미만인 필수 기술이 있고, 팀도 그 기술이 부족 |
+| `COVERED_BY_TEAM` | 지원자가 요구 레벨 미만인 필수 기술이 있지만 팀이 전부 채움 (MISSING_REQUIRED가 있으면 안 붙음) |
+| `ROLE_FULL` | 지원한 역할 정원이 이미 참 |
+
+**추천 이유** (중요한 순, 같은 종류 기술은 하나로 묶음. 회의 전이라 짧은 태그형 문구 + type을 같이 내려줌)
+| type | 문구 예 | 조건 |
+|---|---|---|
+| `REQUIRED_FILLED` | 필수 기술 충족: React | 팀이 부족한 필수 기술을 요구 레벨 이상으로 채움 |
+| `REQUIRED_RAISED` | 필수 기술 보강: Java | 팀 레벨은 올리지만 요구 레벨 미만 |
+| `PREFERRED_FILLED` | 우대 기술 충족: Docker | 우대 기술, 요구 레벨 이상 |
+| `PREFERRED_RAISED` | 우대 기술 보강: Docker | 우대 기술, 요구 레벨 미만 |
+| `TIME_FIT` | 가능 시간·시간대 맞음 | h ≥ H 이고 시간대 하나 이상 겹침 |
+| `INTEREST_MATCH` | 관심 분야 일치 | 관심 분야에 프로젝트 분야가 있음 |
+
+예시표: A → 배지 `MISSING_REQUIRED`(React), 이유 "우대 기술 보강: Docker" / B → 배지 `COVERED_BY_TEAM`, 이유 "필수 기술 충족: React", "우대 기술 충족: Docker". 목록 카드에 몇 개 보여줄지는 C-4(API)에서 자른다.

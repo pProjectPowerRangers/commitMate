@@ -51,6 +51,8 @@ public class MatchingService {
 
     private final MatchingCalculator matching;
     private final CoverageCalculator coverage;
+    /** 가중치를 안 쓰는 계산기라 빈으로 따로 등록하지 않고 여기서 만든다. */
+    private final InsightCalculator insight = new InsightCalculator();
 
     public MatchingService(MatchingCalculator matching, CoverageCalculator coverage) {
         this.matching = matching;
@@ -74,6 +76,19 @@ public class MatchingService {
     public Optional<Score> contribution(List<SkillRequirement> requirements, List<Map<Long, Integer>> members,
                                         Map<Long, Integer> applicantSkills) {
         return coverage.contribution(requirements, members, applicantSkills);
+    }
+
+    /**
+     * 배지·추천 이유·기술별 3색 효과 (지원자 카드·상세 화면).
+     *
+     * @param members    승인된 팀원(팀장 포함)의 기술 맵
+     * @param skillNames 기술 id → 화면 이름
+     * @param roleFull   지원한 역할 정원이 이미 다 찼는지 → ROLE_FULL 배지
+     */
+    public ApplicantInsight insight(ProjectCriteria project, List<Map<Long, Integer>> members, Candidate user,
+                                    Map<Long, String> skillNames, boolean roleFull) {
+        return insight.analyze(project.requirements(), members, user.skills(), skillNames,
+                project.availability(), user.availability(), project.field(), user.interests(), roleFull);
     }
 
     /** 기본 정렬(기여도 → 매칭 점수 → 지원일)로 정렬한 새 목록. 원본은 바꾸지 않는다. */
