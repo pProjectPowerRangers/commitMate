@@ -29,6 +29,12 @@
 - `match`: 매칭 점수 desc → 지원일 asc
 - `date`: 지원일 asc (먼저 지원한 사람 위)
 
+**`status`가 `PENDING`이 아닐 때** (PR #50 B 코멘트): 승인된 사람은 이미 팀(T)에 들어가 있어서 "합류하면"을 계산할 수 없고, 거절된 사람도 같은 규칙으로 맞춤.
+- `contribution`·상세 `coverage`·`skills[].effect` = `null`, `summary.requiredHave[].fills` = `false` (화면은 해당 영역 숨김)
+- `matchScore`·`summary`의 보유/미보유·`slotMatch`는 그대로 계산
+- `sort=contribution`이면 `match`와 같은 순서
+- 승인 당시 값 보관은 MVP 제외 (저장 컬럼이 필요함)
+
 ### 응답 200
 
 | 필드 | 타입 | 설명 |
@@ -44,7 +50,7 @@
 | `applicants[].status` | `PENDING` \| `APPROVED` \| `REJECTED` | |
 | `applicants[].appliedAt` | string (ISO-8601, +09:00) | |
 | `applicants[].matchScore` | number (0~100) | |
-| `applicants[].contribution` | number (0~100) \| **null** | 팀 커버리지 100이면 null |
+| `applicants[].contribution` | number (0~100) \| **null** | 팀 커버리지 100이거나 `PENDING`이 아니면 null |
 | `applicants[].summary.requiredHave[]` | array | 필수 기술 중 지원자 레벨 ≥ 요구 레벨인 것. `name`, `fills`(boolean: 상세 `effect`가 `FILLS`면 true → 화면 **볼드**) |
 | `applicants[].summary.requiredMissing[]` | string[] | 필수 기술 중 지원자 레벨 < 요구 레벨인 것 (미보유 포함), 기술 이름 |
 | `applicants[].summary.slotMatch` | boolean | 선호 시간대가 프로젝트와 하나라도 겹치면 true |
@@ -63,19 +69,20 @@
 
 `GET /api/projects/{projectId}/applicants/{applicationId}`
 
-목록 한 줄의 필드에 아래가 추가됨.
+목록 한 줄의 필드(같은 경로, 최상위 `matchScore` 포함)에 아래가 추가됨.
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
 | `role.remaining` | number | 그 역할 남은 자리 |
+| `applicant.temperature` | number \| null | 협업 온도(B). 상세 상단에 **크게** 표시, 매칭 점수엔 안 넣음. 범위·소수점은 B 정의를 따름 (샘플 36.5는 예시), 기록 없으면 null |
 | `motivation` | string | 지원 동기 (500자 이내) |
-| `scores` | object | `matchScore`, `skill`, `interest`, `availability` (모두 0~100) |
-| `coverage.before` · `coverage.after` | number (0~100) | 지금 팀 커버리지 → 이 사람이 합류하면. 팀 100이면 둘 다 100 |
+| `scores` | object | 매칭 점수 내역 `skill`, `interest`, `availability` (모두 0~100). 합친 값은 최상위 `matchScore` |
+| `coverage.before` · `coverage.after` | number (0~100) \| null | 지금 팀 커버리지 → 이 사람이 합류하면. 팀 100이면 둘 다 100, `PENDING`이 아니면 `coverage` 자체가 null |
 | `skills[]` | array | 프로젝트 요구 기술별 비교. 정렬은 balance와 같음(필수 먼저 → 부족한 것 먼저 → 이름) |
 | `skills[].skillId` · `name` · `importance` · `requiredLevel` | | balance와 같은 뜻 |
 | `skills[].applicantLevel` | number (0~4) | 지원자 레벨, 없으면 0 |
 | `skills[].teamMaxLevel` | number (0~4) | 지금 팀 최고 레벨 |
-| `skills[].effect` | `FILLS` \| `ALREADY_COVERED` \| `NO_GAIN` | **3색 역량 막대 색**. 아래 규칙 |
+| `skills[].effect` | `FILLS` \| `ALREADY_COVERED` \| `NO_GAIN` \| null | **3색 역량 막대 색**. 아래 규칙, `PENDING`이 아니면 null |
 | `extraSkills[]` | array | 프로젝트가 요구하지 않은 지원자 보유 기술 (`name`, `level`). 표시만, 점수 미반영 |
 | `reasons[]` | string[] | 추천 이유 문장 전부 (상세에서만). 나중에 Bedrock 추천 이유로 바꿀 자리 |
 
@@ -111,8 +118,8 @@
 ## 5. D에게 확인받을 것 ❓
 
 1. ~~목록 카드 추천 이유를 최대 2개로 자를지~~ → **결정(11/28)**: 목록은 문장 대신 `summary` 태그, 문장 이유는 상세로 이동, `MISSING_REQUIRED` 배지는 `requiredMissing`과 겹쳐서 삭제
-2. 지원자가 많아질 때 페이지네이션이 필요한지 (MVP는 프로젝트당 지원자가 적어서 없이 시작 제안)
-3. 상세 화면에 협업 온도(B)도 같이 보여줄지. 보여주면 `applicant.temperature` 추가 (매칭 점수엔 안 넣음)
+2. ~~페이지네이션이 필요한지~~ → **결정(11/30)**: MVP는 없음. 프로젝트당 지원자가 적고 팀장이 아래까지 잘 안 내려감(D 의견)
+3. ~~상세 화면에 협업 온도(B)도 보여줄지~~ → **결정(11/30)**: 상세 상단에 크게, `applicant.temperature` 추가 (매칭 점수엔 안 넣음)
 
 ## 6. 다음 단계 (Sprint 2, P1) — D 인터뷰 의견
 

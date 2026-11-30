@@ -37,7 +37,7 @@
 | `suggestions[].type` | `SKILL_MISSING` \| `SKILL_PARTIAL` \| `ROLE_OPEN` \| `ALL_COVERED` | |
 | `suggestions[].targetId` | number \| null | skillId 또는 roleId. ALL_COVERED면 null |
 | `suggestions[].message` | string | 서버가 만든 한국어 문구, 화면은 그대로 표시 |
-| `pendingApplicantCount` | number | 검토 중 지원자 수 ("지원자 3명 검토하기" 버튼용) |
+| `pendingApplicantCount` | number | 검토 중 지원자 수 ("지원자 2명 검토하기" 버튼용) |
 | `calculatedAt` | string (ISO-8601, +09:00) | |
 > 역량 막대 그리는 법: 막대 길이 = `teamMaxLevel`(0~4), 요구 레벨 선 = `requiredLevel`. `status`가 FULFILLED면 초록색으로 칠하고 선은 생략. (11/27 D 의견 반영)
 

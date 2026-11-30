@@ -1,11 +1,12 @@
 {
   "applicationId": 301,
-  "applicant": { "userId": 41, "nickname": "지원자B" },
+  "applicant": { "userId": 41, "nickname": "지원자B", "temperature": 36.5 },
   "role": { "roleId": 22, "name": "프론트엔드", "remaining": 1 },
   "status": "PENDING",
   "appliedAt": "2026-11-30T14:10:00+09:00",
   "motivation": "React로 사이드 프로젝트 두 번 해봤어요. 주말에 집중해서 참여할 수 있어요.",
-  "scores": { "matchScore": 47, "skill": 55, "interest": 0, "availability": 72 },
+  "matchScore": 47,
+  "scores": { "skill": 55, "interest": 0, "availability": 72 },
   "contribution": 100,
   "coverage": { "before": 60, "after": 100 },
   "skills": [
@@ -14,6 +15,7 @@
     { "skillId": 2, "name": "Spring Boot", "importance": "REQUIRED", "requiredLevel": 2, "applicantLevel": 0, "teamMaxLevel": 3, "effect": "ALREADY_COVERED" },
     { "skillId": 4, "name": "Docker", "importance": "PREFERRED", "requiredLevel": 2, "applicantLevel": 2, "teamMaxLevel": 0, "effect": "FILLS" }
   ],
+  "extraSkills": [{ "name": "Kotlin", "level": 2 }],
   "summary": {
     "requiredHave": [{ "name": "React", "fills": true }],
     "requiredMissing": ["Java", "Spring Boot"],
