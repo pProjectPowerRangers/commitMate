@@ -11,7 +11,7 @@ function delay<T>(value: T): Promise<T> {
 }
 
 /**
- * 목 데이터 전용 정렬. 진짜 서버는 정렬해서 내려주므로 C-4 연결 후엔 지운다.
+ * 목 데이터 전용 정렬. 진짜 서버는 정렬해서 내려주므로 C-4 연결 후엔 지울 부분.
  * 규칙은 docs/api/applicants.md 1장과 같다.
  */
 function sortLikeServer(list: ApplicantListItem[], sort: ApplicantSort): ApplicantListItem[] {
@@ -24,7 +24,9 @@ function sortLikeServer(list: ApplicantListItem[], sort: ApplicantSort): Applica
   return [...list].sort(compare)
 }
 
-/** GET /api/projects/{projectId}/applicants?sort=…&status=PENDING */
+/** GET /api/projects/{projectId}/applicants?sort=…&status=PENDING
+ *  목록 가져오기!
+ * */
 export async function fetchApplicants(projectId: number, sort: ApplicantSort): Promise<ApplicantList> {
   // TODO(C-4): return apiClient.get(`/api/projects/${projectId}/applicants`, { params: { sort, status: 'PENDING' } })
   return delay({ ...MOCK_LIST, projectId, sort, applicants: sortLikeServer(MOCK_LIST.applicants, sort) })

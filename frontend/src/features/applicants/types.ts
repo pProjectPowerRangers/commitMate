@@ -8,7 +8,7 @@ export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 export type ApplicantSort = 'contribution' | 'match' | 'date'
 
 /** 목록 카드 배지 */
-export type ApplicantBadge = 'COVERED_BY_TEAM' | 'ROLE_FULL'
+export type ApplicantBadge = 'COVERED_BY_TEAM' | 'ROLE_FULL'    // 배지는 둘 중 하나
 
 /** 상세 3색 역량 막대 색 */
 export type SkillEffect = 'FILLS' | 'ALREADY_COVERED' | 'NO_GAIN'
@@ -29,7 +29,7 @@ export interface SkillSummary {
 /** 목록 카드 한 줄 */
 export interface ApplicantListItem {
   applicationId: number
-  applicant: { userId: number; nickname: string }
+  applicant: { userId: number; nickname: string }   // 객체 안에 객체
   role: { roleId: number; name: string }
   status: ApplicationStatus
   /** ISO-8601, +09:00 */
@@ -54,7 +54,7 @@ export interface ApplicantList {
 export interface SkillComparison {
   skillId: number
   name: string
-  importance: Importance
+  importance: Importance      // 'REQUIRED' 또는 'PREFERRED'
   requiredLevel: number
   /** 0~4, 없으면 0 */
   applicantLevel: number
@@ -65,6 +65,9 @@ export interface SkillComparison {
 }
 
 /** GET /api/projects/{projectId}/applicants/{applicationId} 응답. 목록 한 줄 + 상세 필드 */
+// Omit<ApplicantListItem, 'applicant' | 'role'>: ApplicantListItem 카드 모양에서 applicant, role 두 칸만 빼고 나머지를 그대로 가져옴.
+// extends: 그걸 물려받음.
+// 뺀 두 칸을 칸이 더 많은 버전으로 다시 넣음 + 상세에만 있는 칸을 더함
 export interface ApplicantDetail extends Omit<ApplicantListItem, 'applicant' | 'role'> {
   /** temperature: 협업 온도(B), 기록 없으면 null */
   applicant: { userId: number; nickname: string; temperature: number | null }

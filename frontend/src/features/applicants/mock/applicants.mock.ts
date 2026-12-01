@@ -1,8 +1,8 @@
 // 목 데이터. docs/api/mock/applicants-sample.json, applicant-detail-sample.json 을 그대로 옮김.
 // C-4 백엔드 API가 생기면 api.ts가 이 파일 대신 서버를 부른다.
-import type { ApplicantDetail, ApplicantList } from '../types'
+import type { ApplicantDetail, ApplicantList } from '../types'   // 타입 가져오기
 
-export const MOCK_LIST: ApplicantList = {
+export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모양이어야 해!
   projectId: 12,
   sort: 'contribution',
   status: 'PENDING',
