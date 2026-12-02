@@ -34,7 +34,7 @@ public class ProjectSkill {
     @JoinColumn(name = "project_id", nullable = false)
     private Project project;
 
-    // TODO(A-1 머지 후): @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "skill_id") Skill skill 로 교체
+    // TODO(#54 반영, 다음 PR에서 교체): @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "skill_id") Skill skill
     @Column(name = "skill_id", nullable = false)
     private Long skillId;
 
