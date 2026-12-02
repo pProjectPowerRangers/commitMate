@@ -1,5 +1,6 @@
 package com.commitmate.backend.project;
 
+import com.commitmate.backend.global.exception.ErrorResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -9,22 +10,14 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * 프로젝트 API 전용 임시 예외 처리. 공통 에러 형식 { "code", "message" }를 따른다.
+ * 프로젝트 API 전용 임시 입력값 예외 처리 (COMMON_001).
+ * ProjectException·TeamException은 global/exception/DomainExceptionHandler가 처리한다.
  *
- * <p>TODO(현서 공통 @RestControllerAdvice 머지 후): 이 클래스와 ErrorResponse를 삭제하고 공통 처리로 옮긴다.
- * basePackageClasses로 범위를 project 패키지로 좁혀서, 공통 처리와 동시에 있어도 다른 모듈에 영향이 없다.
+ * <p>TODO(현서 공통 @RestControllerAdvice 머지 후): 공통 처리로 옮기고 이 클래스는 삭제.
+ * basePackageClasses로 범위를 project 패키지로 좁혀서, 다른 모듈의 입력값 예외 처리에는 영향이 없다.
  */
 @RestControllerAdvice(basePackageClasses = ProjectController.class)
 public class ProjectExceptionHandler {
-
-    public record ErrorResponse(String code, String message) {
-    }
-
-    @ExceptionHandler(ProjectException.class)
-    public ResponseEntity<ErrorResponse> handleProject(ProjectException e) {
-        ProjectErrorCode code = e.getErrorCode();
-        return ResponseEntity.status(code.getStatus()).body(new ErrorResponse(code.getCode(), code.getMessage()));
-    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException e) {
