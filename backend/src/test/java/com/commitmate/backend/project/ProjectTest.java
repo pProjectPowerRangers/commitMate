@@ -176,4 +176,56 @@ class ProjectTest {
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.ROLE_FULL);
         }
     }
+
+    @Nested
+    @DisplayName("모집 마감")
+    class Close {
+
+        @Test
+        @DisplayName("한 역할이라도 자리가 남으면 isAllRolesFull은 false")
+        void notAllFull() {
+            Project project = validProject().build();
+            project.addRole(SkillCategory.BACKEND, 1).increaseFilled();
+            project.addRole(SkillCategory.FRONTEND, 1);
+
+            assertThat(project.isAllRolesFull()).isFalse();
+        }
+
+        @Test
+        @DisplayName("모든 역할 정원이 차면 isAllRolesFull은 true")
+        void allFull() {
+            Project project = validProject().build();
+            project.addRole(SkillCategory.BACKEND, 1).increaseFilled();
+            project.addRole(SkillCategory.FRONTEND, 1).increaseFilled();
+
+            assertThat(project.isAllRolesFull()).isTrue();
+        }
+
+        @Test
+        @DisplayName("모집 역할이 없으면 isAllRolesFull은 false")
+        void noRoles() {
+            assertThat(validProject().build().isAllRolesFull()).isFalse();
+        }
+
+        @Test
+        @DisplayName("모집 중이면 close()로 CLOSED가 된다")
+        void close() {
+            Project project = validProject().build();
+
+            project.close();
+
+            assertThat(project.getStatus()).isEqualTo(ProjectStatus.CLOSED);
+        }
+
+        @Test
+        @DisplayName("이미 마감된 프로젝트를 다시 close()하면 PROJECT_011")
+        void closeTwice() {
+            Project project = validProject().build();
+            project.close();
+
+            assertThatThrownBy(project::close)
+                    .isInstanceOf(ProjectException.class)
+                    .extracting("errorCode").isEqualTo(ProjectErrorCode.NOT_RECRUITING);
+        }
+    }
 }

@@ -22,7 +22,8 @@ public enum ProjectErrorCode {
     ROLE_FULL("PROJECT_008", HttpStatus.CONFLICT, "이 역할은 정원이 찼습니다."),
     INVALID_REQUIRED_LEVEL("PROJECT_009", HttpStatus.BAD_REQUEST, "요구 레벨은 1~4 사이여야 합니다."),
     /** PR #52 합의: 우대 기술만으로는 등록 불가 (추천 이유·배지가 필수 기술 기준이라서) */
-    NO_MANDATORY_SKILL("PROJECT_010", HttpStatus.BAD_REQUEST, "필수 기술을 1개 이상 지정해야 합니다.");
+    NO_MANDATORY_SKILL("PROJECT_010", HttpStatus.BAD_REQUEST, "필수 기술을 1개 이상 지정해야 합니다."),
+    NOT_RECRUITING("PROJECT_011", HttpStatus.CONFLICT, "모집 중인 프로젝트가 아닙니다.");
 
     private final String code;
     private final HttpStatus status;

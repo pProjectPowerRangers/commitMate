@@ -157,6 +157,26 @@ public class Project extends BaseEntity {
         return roles.stream().filter(r -> r.getRole() == role).findFirst();
     }
 
+    /**
+     * 모든 모집 역할의 정원이 찼는지. C-3 승인 직후 이 값이 true면 close()를 부른다.
+     * 모집 역할이 하나도 없으면 false (등록 시 1개 이상이라 실제로는 생기지 않음).
+     */
+    public boolean isAllRolesFull() {
+        return !roles.isEmpty() && roles.stream().allMatch(ProjectRole::isFull);
+    }
+
+    /**
+     * 모집을 마감한다: RECRUITING → CLOSED (상세 설계 5장).
+     * 정원 충족(C-3 승인)과 마감일 경과(2주차 @Scheduled) 두 곳이 같이 쓴다.
+     * 모집 중이 아니면 409 NOT_RECRUITING.
+     */
+    public void close() {
+        if (status != ProjectStatus.RECRUITING) {
+            throw new ProjectException(ProjectErrorCode.NOT_RECRUITING);
+        }
+        this.status = ProjectStatus.CLOSED;
+    }
+
     public boolean isLeader(Long userId) {
         return leaderId.equals(userId);
     }
