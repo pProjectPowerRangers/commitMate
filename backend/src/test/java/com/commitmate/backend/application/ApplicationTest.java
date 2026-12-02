@@ -16,9 +16,10 @@ import static org.assertj.core.api.Assertions.*;
 /**
  * 지원서 엔티티 단위 테스트. 스프링·DB 없이 돈다 (MySQL 꺼져 있어도 통과).
  */
-@DisplayName("지원서 엔티티 (C-2)")
+@DisplayName("지원서 엔티티 (C-2)")   // 테스트 결과 창에 클래스 이름 대신 이 한글 이름이 보임.
 class ApplicationTest {
 
+    // 고정시간
     static final LocalDateTime T1 = LocalDateTime.of(2026, 12, 2, 10, 0);
     static final LocalDateTime T2 = LocalDateTime.of(2026, 12, 3, 15, 30);
 
@@ -27,7 +28,7 @@ class ApplicationTest {
         return Application.submit(1L, 10L, 100L, "백엔드 하고 싶어요", T1);
     }
 
-    /** 원하는 상태의 지원서를 공개 메서드만으로 만든다 */
+    /** 원하는 상태의 지원서를 공개 메서드만으로 만든다 (setter가 없으니까) */
     static Application inStatus(ApplicationStatus status) {
         Application a = pending();
         switch (status) {
@@ -39,12 +40,13 @@ class ApplicationTest {
         return a;
     }
 
+    // @Nested: 주제별 묶음
     @Nested @DisplayName("지원하기")
     class Submit {
         @Test @DisplayName("새 지원서는 PENDING, 입력값이 그대로 들어간다")
         void startsPending() {
             Application a = pending();
-            assertThat(a.getStatus()).isEqualTo(ApplicationStatus.PENDING);
+            assertThat(a.getStatus()).isEqualTo(ApplicationStatus.PENDING); // AssertJ 문법."a의 상태가 PENDING과 같다고 단언한다.".
             assertThat(a.isPending()).isTrue();
             assertThat(a.getProjectId()).isEqualTo(1L);
             assertThat(a.getRoleId()).isEqualTo(10L);
@@ -54,7 +56,7 @@ class ApplicationTest {
         }
 
         @Test @DisplayName("프로젝트·역할·지원자·시간 중 하나라도 null이면 예외")
-        void requiresIds() {
+        void requiresIds() {    // () -> ...는 람다. "이 코드를 지금 실행하지 말고 들고 있어"라는 뜻.
             assertThatNullPointerException().isThrownBy(() -> Application.submit(null, 10L, 100L, "동기", T1));
             assertThatNullPointerException().isThrownBy(() -> Application.submit(1L, null, 100L, "동기", T1));
             assertThatNullPointerException().isThrownBy(() -> Application.submit(1L, 10L, null, "동기", T1));
@@ -87,7 +89,7 @@ class ApplicationTest {
 
         @Test @DisplayName("null·빈 문자열·공백만 있으면 예외")
         void blankNotAllowed() {
-            for (String blank : new String[]{null, "", "   ", "\n\t"}) {
+            for (String blank : new String[]{null, "", "   ", "\n\t"}) {    // null, 빈 문자열, 공백, 줄바꿈·탭 네 가지를 반복문으로 한 번에 확인.
                 assertThatIllegalArgumentException()
                         .isThrownBy(() -> Application.submit(1L, 10L, 100L, blank, T1));
             }
@@ -97,7 +99,7 @@ class ApplicationTest {
     @Nested @DisplayName("허용된 상태 전이")
     class AllowedTransitions {
         @Test @DisplayName("PENDING → 취소 → CANCELED")
-        void cancel() {
+        void cancel() { // 테스트의 기본 모양인 준비(given) → 실행(when) → 확인(then) 3단계.
             Application a = pending();
             a.cancel();
             assertThat(a.getStatus()).isEqualTo(ApplicationStatus.CANCELED);
@@ -118,7 +120,7 @@ class ApplicationTest {
         }
 
         @Test @DisplayName("CANCELED → 재지원 → PENDING, 역할·동기·지원일은 새 값으로 덮어씀")
-        void reapply() {
+        void reapply() {    // 바뀌어야 하는 것과 안 바뀌어야 하는 것을 둘 다 확인.
             Application a = pending();
             a.cancel();
 

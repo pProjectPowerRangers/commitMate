@@ -22,22 +22,21 @@ import java.util.Objects;
  *
  * <p>참고: ERD 초안 결정 2(재지원), 결정 3(version)
  */
-@Entity
-@Table(
-        name = "application",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uk_application_project_applicant",
+@Entity     // 이 클래스 하나가 DB 테이블 하나라고 JPA에 알려줌
+@Table(name = "application",    // 테이블 이름
+        uniqueConstraints = @UniqueConstraint(      // 한 사람은 한 프로젝트에 한장의 지원서만 제출 가능
+                name = "uk_application_project_applicant",  // 이름을 정해 둬서 중복 지원이 들어왔을 때 에러 로그로 알 수 있게
                 columnNames = {"project_id", "applicant_id"}))
-@Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED) // JPA용 기본 생성자. 밖에서는 submit()으로만 만들게 막음
+@Getter     // Lombok이 getXxx()를 만들어줌
+@NoArgsConstructor(access = AccessLevel.PROTECTED)  // JPA용 기본 생성자. 밖에서는 submit()으로만 만들게 막음.
 public class Application {
 
     /** 지원 동기 최대 글자 수. 요청 DTO의 @Size도 이 값을 쓰면 숫자가 한 곳에서 관리됨 */
     public static final int MOTIVATION_MAX_LENGTH = 500;
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY) // MySQL AUTO_INCREMENT
-    private Long id;
+    @Id     // 이 필드가 기본키(PK)라는 뜻.
+    @GeneratedValue(strategy = GenerationType.IDENTITY) // MySQL AUTO_INCREMENT가 번호 매김. INSERT를 해야 id가 생김.
+    private Long id;        // long과 다르게 null 담을 수 있음.
 
     // TODO(B-1 머지 후): @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "project_id") Project project 로 교체
     @Column(name = "project_id", nullable = false)
@@ -51,6 +50,7 @@ public class Application {
     @Column(name = "applicant_id", nullable = false)
     private Long applicantId;
 
+    // DB 쪽 최후의 방어선: 자바 검증을 빼먹고 저장해도 VARCHAR(500)이 막는다 (이때는 500 서버 에러)
     @Column(nullable = false, length = MOTIVATION_MAX_LENGTH)
     private String motivation;
 
@@ -62,9 +62,11 @@ public class Application {
     @Column(name = "applied_at", nullable = false)
     private LocalDateTime appliedAt;
 
-    @Version
+    @Version    // version은 "내가 읽었을 때랑 지금이 같을 때만 저장해"라는 확인 번호.
     private Long version;
 
+    // 프라이빗 생성자: 이 클래스 안에서만 부를 수 있음. 밖에서는 아래의 submit()을 통해서만 만들 수 있음.
+    // projectId와 applicantId는 재지원해도 안 바뀌는 값이라 여기서 넣음.
     private Application(Long projectId, Long roleId, Long applicantId, String motivation, LocalDateTime now) {
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.applicantId = Objects.requireNonNull(applicantId, "applicantId");
@@ -84,8 +86,8 @@ public class Application {
 
     /** 지원자가 취소: PENDING → CANCELED */
     public void cancel() {
-        requireStatus(ApplicationStatus.PENDING, "cancel");
-        this.status = ApplicationStatus.CANCELED;
+        requireStatus(ApplicationStatus.PENDING, "cancel"); // 지금 PENDING인지 확인.
+        this.status = ApplicationStatus.CANCELED;   // 통과하면 변경.
     }
 
     /** 팀장이 승인: PENDING → APPROVED. 정원 확인·TeamMember 생성은 C-3 서비스에서 */
@@ -111,7 +113,7 @@ public class Application {
 
     public boolean isPending() {
         return status == ApplicationStatus.PENDING;
-    }
+    }   // 밖에서 app.getStatus() == ApplicationStatus.PENDING이라고 길게 쓰는 대신 쓰는 편의 메서드
 
     /** 생성과 재지원이 같이 쓰는 부분: 값 검증 후 PENDING으로 */
     private void fill(Long roleId, String motivation, LocalDateTime now) {
@@ -121,8 +123,9 @@ public class Application {
         this.status = ApplicationStatus.PENDING;
     }
 
+    // 공통 검사기.
     private void requireStatus(ApplicationStatus expected, String action) {
-        if (this.status != expected) {
+        if (this.status != expected) {      // enum은 ==, !=로 비교해도 안전. (문자열은 equals()를 써야 하는 것과 달리)
             throw new InvalidApplicationStateException(this.status, action);
         }
     }
@@ -130,10 +133,12 @@ public class Application {
     /**
      * 동기: 비어 있으면 안 되고, 앞뒤 공백을 뺀 뒤 500자 이내.
      *
+     * <p>DB(VARCHAR(500))에 가기 전에 먼저 막아서, 사용자에게 500 서버 에러 대신
+     * "500자 이내로 입력해 주세요" 메시지와 400을 돌려주려고 둔다.
      * <p>글자 수는 length()가 아니라 codePointCount()로 센다.
      * length()는 이모지(😀)를 2로 세지만, MySQL utf8mb4 VARCHAR(500)는 1글자로 센다 → DB 기준과 맞춤.
      */
-    static String validateMotivation(String motivation) {
+    static String validateMotivation(String motivation) {   // 검사만 하는게 아니라 다듬은 값 돌려줌
         if (motivation == null || motivation.isBlank()) {
             throw new IllegalArgumentException("지원 동기를 입력해 주세요");
         }

@@ -12,7 +12,7 @@ package com.commitmate.backend.application;
  *
  * <p>참고: ERD 초안 결정 2 "지원서 상태 전이" 표
  */
-public enum ApplicationStatus {
+public enum ApplicationStatus {     // enum은 정해진 값만 쓸 수 있는 타입
     PENDING,   // 검토 중 (팀장이 아직 결정 안 함)
     APPROVED,  // 승인 → 팀원이 됨 (C-3에서 TeamMember 생성)
     REJECTED,  // 거절 → 같은 프로젝트에 재지원 불가
