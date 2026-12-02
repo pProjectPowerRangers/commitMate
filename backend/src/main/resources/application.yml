@@ -11,3 +11,12 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health   # 배포 헬스체크용. 다른 엔드포인트는 열지 않음
+  endpoint:
+    health:
+      show-details: never
