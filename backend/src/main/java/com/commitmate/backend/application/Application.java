@@ -31,7 +31,11 @@ import java.util.Objects;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)  // JPA용 기본 생성자. 밖에서는 submit()으로만 만들게 막음.
 public class Application {
 
-    /** 지원 동기 최대 글자 수. 요청 DTO의 @Size도 이 값을 쓰면 숫자가 한 곳에서 관리됨 */
+    /**
+     * 지원 동기 최대 글자 수 (codePoint 기준, 이모지도 1자).
+     * 요청 DTO에는 @Size를 쓰지 않는다: @Size는 String.length()(UTF-16)로 세서 이모지를 2자로 본다
+     * → 이모지 500개가 DTO에서 1000자로 계산돼 400이 난다. DTO는 @NotBlank만, 길이는 validateMotivation()이 검사
+     */
     public static final int MOTIVATION_MAX_LENGTH = 500;
 
     @Id     // 이 필드가 기본키(PK)라는 뜻.
@@ -43,6 +47,7 @@ public class Application {
     private Long projectId;
 
     // TODO(B-1 머지 후): @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "role_id") ProjectRole role 로 교체
+    // TODO(B-1 머지 후): submit()·reapply() 때 역할이 이 프로젝트 소속인지도 확인 (지금은 다른 프로젝트 역할 id도 들어감)
     @Column(name = "role_id", nullable = false)
     private Long roleId;
 
