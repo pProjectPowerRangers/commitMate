@@ -16,8 +16,9 @@ services:
     # 최초 초기화 중 임시 서버는 소켓만 열려 있어서(--skip-networking) 소켓 ping은 너무 일찍 통과함.
     # 그래서 app과 같은 방식(TCP + 앱 계정 + commitmate DB)으로 SELECT 1이 될 때를 준비 완료로 봄.
     # $$는 compose가 아닌 컨테이너 안에서 변수를 풀게 해서 docker inspect에 비밀번호가 찍히지 않게 함.
+    # 변수는 큰따옴표로 감쌈: 비밀번호에 공백·*가 있어도 셸이 인자를 쪼개거나 글롭으로 풀지 않게.
     healthcheck:
-      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -P 3306 -u $$MYSQL_USER -p$$MYSQL_PASSWORD -D $$MYSQL_DATABASE -e 'SELECT 1' > /dev/null 2>&1"]
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -P 3306 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" -D \"$$MYSQL_DATABASE\" -e 'SELECT 1' > /dev/null 2>&1"]
       interval: 5s
       timeout: 5s
       retries: 20
