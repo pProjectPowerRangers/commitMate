@@ -43,8 +43,22 @@ public class MatchingCalculator {
         return Score.of((long) p.hours() * Math.min(h, H) + (overlap ? (long) p.slot() * H : 0), H);
     }
 
-    public Score interestMatch(String projectField, Set<String> userInterests) {
-        return userInterests.contains(projectField) ? Score.HUNDRED : Score.ZERO;
+    /**
+     * interestMatch = 100 × (프로젝트 분야 중 지원자 관심 분야와 겹친 개수) / (프로젝트 분야 개수)
+     *
+     * <p>분모가 "프로젝트 분야 개수"라서 지원자가 관심 분야를 많이 골라도 점수가 깎이지 않는다.
+     * <br>예: 프로젝트 AI·WEB → 지원자 AI·WEB·GAME 100, AI 50, GAME 0
+     * <p>1/3처럼 나누어떨어지지 않아도 정확한 분수로 들고 있고, 표시할 때만 반올림 (33.33… → 33)
+     *
+     * @param projectFields 프로젝트 분야 1~3개 (개수 검사는 B-1 등록 API). 비어 있으면 예외.
+     *                      TODO(ProjectField): enum 전환 (이슈 #3, B-1 머지 후)
+     * @param userInterests 지원자 관심 분야. null이면 미입력 → 0점
+     */
+    public Score interestMatch(Set<String> projectFields, Set<String> userInterests) {
+        if (projectFields == null || projectFields.isEmpty()) throw new IllegalArgumentException("at least one project field");
+        if (userInterests == null) return Score.ZERO;
+        long overlap = projectFields.stream().filter(userInterests::contains).count();
+        return Score.of(100 * overlap, projectFields.size());
     }
 
     /** matchScore = 0.6 skill + 0.2 interest + 0.2 availability. 60/20/20은 yml match-ratio */

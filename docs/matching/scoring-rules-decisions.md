@@ -29,3 +29,12 @@
 - matchScore = 0.6 skill + 0.2 interest + 0.2 availability, 필수 3 / 우대 1 (기획서 그대로).
 - 초기값. application.yml 등 설정으로 빼고 Sprint 2 시드 데이터로 조정.
 - 정렬 동점: 기여도 desc -> 매칭 점수 desc -> 지원일 asc. 팀 커버리지 100이면 매칭 점수 desc -> 지원일 asc.
+
+## 6. 관심 분야 다중 선택 (2026-12-02 확정, 태준 동의)
+- ProjectField 값: WEB / MOBILE / AI / DATA / GAME / INFRA / IOT (기타 없음). enum은 B-1에서 생성, 그 전까지 계산기는 문자열 Set.
+- 프로젝트 분야는 1~3개 다중 선택(fields). 개수 검사는 등록 API(B-1).
+- interestMatch = 겹친 개수 / 프로젝트 분야 개수 x 100. 분모가 프로젝트 쪽이라 지원자가 관심 분야를 많이 골라도 손해 없음.
+- 예: 프로젝트 AI·WEB -> 지원자 AI·WEB·GAME 100, AI 50, GAME 0.
+- 반올림은 결정 1 그대로(정확값 유지, 표시만 HALF_UP): 1/3 -> 33, 2/3 -> 67.
+- 프로젝트 분야 0개: 계산기 IllegalArgumentException (요구 기술 0개와 같은 방식). 관심 분야 미입력: 0점.
+- 추천 이유 INTEREST_MATCH는 하나라도 겹치면 표시, 문구 "관심 분야가 프로젝트와 겹쳐요".

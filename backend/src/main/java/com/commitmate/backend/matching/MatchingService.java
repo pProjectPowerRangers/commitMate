@@ -22,11 +22,13 @@ public class MatchingService {
      *
      * @param requirements 요구 기술 (1개 이상)
      * @param availability 1인당 기대 시간 H + 시간대 (1개 이상)
-     * @param field        프로젝트 분야. TODO(ProjectField): 값 목록이 팀에서 정해지면 enum으로 바꾼다 (이슈 #3)
+     * @param fields       프로젝트 분야 1~3개 (WEB/MOBILE/AI/DATA/GAME/INFRA/IOT).
+     *                     TODO(ProjectField): B-1에서 enum이 생기면 Set&lt;ProjectField&gt;로 바꾼다 (이슈 #3)
      */
-    public record ProjectCriteria(List<SkillRequirement> requirements, Availability availability, String field) {
+    public record ProjectCriteria(List<SkillRequirement> requirements, Availability availability, Set<String> fields) {
         public ProjectCriteria {
             requirements = List.copyOf(requirements);
+            fields = Set.copyOf(fields);
             Objects.requireNonNull(availability, "availability");
         }
     }
@@ -62,7 +64,7 @@ public class MatchingService {
     /** matchScore = 0.6 skill + 0.2 interest + 0.2 availability (비율은 yml) */
     public MatchBreakdown match(ProjectCriteria project, Candidate user) {
         Score skill = matching.skillMatch(project.requirements(), user.skills());
-        Score interest = matching.interestMatch(project.field(), user.interests());
+        Score interest = matching.interestMatch(project.fields(), user.interests());
         Score availability = matching.availabilityMatch(project.availability(), user.availability());
         return new MatchBreakdown(skill, interest, availability, matching.matchScore(skill, interest, availability));
     }
@@ -88,7 +90,7 @@ public class MatchingService {
     public ApplicantInsight insight(ProjectCriteria project, List<Map<Long, Integer>> members, Candidate user,
                                     Map<Long, String> skillNames, boolean roleFull) {
         return insight.analyze(project.requirements(), members, user.skills(), skillNames,
-                project.availability(), user.availability(), project.field(), user.interests(), roleFull);
+                project.availability(), user.availability(), project.fields(), user.interests(), roleFull);
     }
 
     /** 기본 정렬(기여도 → 매칭 점수 → 지원일)로 정렬한 새 목록. 원본은 바꾸지 않는다. */
