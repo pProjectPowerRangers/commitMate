@@ -47,10 +47,21 @@ public class Team extends BaseEntity {
         return team;
     }
 
-    /** 승인된 지원자를 팀원으로 추가한다 (서연 C-3에서 사용) */
+    /**
+     * 승인된 지원자를 팀원으로 추가한다 (서연 C-3에서 사용).
+     * 이미 팀원(팀장 포함)이면 409 ALREADY_MEMBER. 먼저 막지 않으면 (team_id, user_id) 유니크 제약에 걸려 500이 난다.
+     */
     public TeamMember addMember(Long userId, SkillCategory role, LocalDateTime now) {
+        if (hasMember(userId)) {
+            throw new TeamException(TeamErrorCode.ALREADY_MEMBER);
+        }
         TeamMember member = TeamMember.member(this, userId, role, now);
         members.add(member);
         return member;
+    }
+
+    /** 이미 이 팀의 팀원(팀장 포함)인지 */
+    public boolean hasMember(Long userId) {
+        return members.stream().anyMatch(m -> m.getUserId().equals(userId));
     }
 }
