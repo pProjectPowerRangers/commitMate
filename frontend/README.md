@@ -1,32 +1,122 @@
-# React + TypeScript + Vite
+# CommitMate 프론트엔드
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + TypeScript + Vite · React Router · TanStack Query · Mantine · axios
 
-Currently, two official plugins are available:
+## 실행
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+npm run dev      # http://localhost:5173, /api 요청은 localhost:8080 백엔드로 프록시
+npm run lint
+npm run build
+```
 
-## React Compiler
+백엔드는 루트 README대로 띄워 두세요. `/api` 프록시는 **로컬 개발 전용**이고 빌드 결과물에는 들어가지 않아요.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 폴더
 
-## Expanding the Oxlint configuration
+```
+src/
+  main.tsx              Provider 설정 + 앱 시작 시 세션 복원
+  app/router.tsx        경로 목록 (화면 추가는 여기에 한 줄)
+  layouts/AppLayout.tsx 상단 바 + 본문
+  pages/                화면 하나 = 파일 하나 ← 각자 자기 파일만 채우면 됨
+  api/client.ts         공통 axios 클라이언트 (토큰, 401 재발급, 에러 변환)
+  api/auth.ts           재발급·로그아웃 API (A 인증 구현과 맞출 곳)
+  api/errors.ts         ApiError
+  auth/                 로그인 상태(session), RequireAuth, useSession
+  lib/queryClient.ts    재시도·토스트 공통 정책
+  dev/                  개발 모드 전용 임시 사용자 (X-User-Id)
+```
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## 화면 (MVP 8화면 = 10경로)
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+| 경로 | 화면 | 로그인 | 담당 | 파일 |
+|---|---|---|---|---|
+| `/` | 프로젝트 찾기 (홈) | | 태준 | `ProjectListPage` |
+| `/login` | 로그인 | | 현서 | `LoginPage` |
+| `/signup` | 회원가입 | | 현서 | `SignupPage` |
+| `/profile/edit` | 프로필 편집 | 필요 | 현서 | `ProfileEditPage` |
+| `/users/:userId` | 프로필 보기 | | 현서 | `UserProfilePage` |
+| `/projects/new` | 프로젝트 등록 | 필요 | 태준 | `ProjectFormPage` |
+| `/projects/:projectId/edit` | 프로젝트 수정 | 필요 | 태준 | `ProjectFormPage` |
+| `/projects/:projectId` | 프로젝트 상세 | | 태준, 서연 | `ProjectDetailPage` |
+| `/projects/:projectId/manage?tab=applicants\|balance` | 프로젝트 관리 (지원자 / 팀 밸런스) | 필요 | 서연 | `ProjectManagePage` |
+| `/mypage` | 마이페이지 | 필요 | 우주, 태준 | `MyPage` |
+
+## API 함수 쓰는 법
+
+기능별로 `src/api/<기능>.ts`에 함수를 만들고, 화면에서는 TanStack Query로 부르세요.
+
+```ts
+// src/api/projects.ts
+import { api } from './client'
+
+export type Project = { projectId: number; title: string }
+
+// signal을 넘겨야 화면 이동·사용자 전환 때 진행 중인 요청이 취소돼요
+export async function fetchProject(projectId: number, signal?: AbortSignal) {
+  const { data } = await api.get<Project>(`/projects/${projectId}`, { signal })
+  return data // 성공 응답은 감싸지 않은 데이터 그대로
+}
+
+export async function createProject(body: { title: string }) {
+  const { data } = await api.post<Project>('/projects', body)
+  return data
 }
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+```tsx
+// 화면
+const { data, isPending } = useQuery({
+  queryKey: ['projects', projectId],
+  queryFn: ({ signal }) => fetchProject(projectId, signal),
+})
+
+const create = useMutation({ mutationFn: createProject })
+```
+
+- `queryKey`는 `['기능', ...식별자]` 형태로 맞춰 주세요 (예: `['projects', id]`, `['applications', 'mine']`)
+- 토큰 헤더, 401 재발급, 에러 변환은 클라이언트가 해요. 화면에서 따로 처리하지 않아도 돼요
+
+## 에러 처리
+
+실패하면 항상 `ApiError { status, code, message }`가 와요 (서버 공통 형식 `{ code, message }` 그대로, 서버에 못 닿으면 `NETWORK_ERROR`).
+
+| 구분 | 공통 정책 |
+|---|---|
+| 조회 (`useQuery`) | 네트워크 오류·5xx만 1회 재시도. 401·403·404 등 4xx는 재시도 안 함 |
+| 변경 (`useMutation`: 등록·지원·승인 등) | 자동 재시도 없음 |
+| 토스트 | 실패하면 전역 토스트로 `message` 표시 (401 제외) |
+
+화면에서 에러를 직접 보여줄 때는 `meta: { handlesError: true }`를 줘서 토스트가 두 번 뜨지 않게 하세요.
+
+```tsx
+const apply = useMutation({
+  mutationFn: applyToProject,
+  meta: { handlesError: true },
+  onError: (error) => {
+    if (error.code === 'ALREADY_APPLIED') setFormError('이미 지원한 프로젝트예요')
+  },
+})
+```
+
+## 로그인 상태
+
+- Access Token은 **메모리**, Refresh Token은 **httpOnly 쿠키** (12/2 합의)
+- 새로고침하면 Access Token이 사라지므로 앱 시작 시 재발급으로 복원해요. 그동안 상태는 `checking`
+- `useSession()`의 `status`: `checking` | `authenticated` | `anonymous`
+- 로그인이 필요한 화면은 `router.tsx`에서 `RequireAuth` 아래에 두세요. 복원 중이면 로딩, 비로그인이면 `/login`으로 보내요. 공개 화면은 재발급이 실패해도 이동하지 않아요
+- 로그인 성공 시: `setAccessToken(accessToken)` 후 `location.state?.from?.pathname ?? '/'`로 이동
+- 로그아웃: `logout()` (서버 호출 + 로컬 상태·캐시 정리)
+
+재발급 API는 `POST /api/auth/refresh` → `{ accessToken }`으로 **가정**했어요. 실제 경로·응답이 정해지면 `src/api/auth.ts`만 고치면 돼요.
+
+## 개발용 임시 사용자 (X-User-Id)
+
+인증이 완성되기 전까지 `npm run dev`에서만 상단 바에 사용자 ID 입력칸이 나와요.
+
+- 적용하면 모든 요청에 `X-User-Id` 헤더가 붙고, 로그인이 필요한 화면도 들어갈 수 있어요
+- 사용자를 바꾸면 진행 중인 조회를 취소하고 Query 캐시를 비워요 (이전 사용자 데이터가 남지 않게)
+- **백엔드가 이 헤더를 읽어야 의미가 있어요.** 어디서 해석할지는 팀 합의가 필요해요
+- 빌드 결과물에는 입력칸도 헤더도 들어가지 않아요

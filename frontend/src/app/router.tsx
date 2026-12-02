@@ -1,0 +1,43 @@
+import { createBrowserRouter } from 'react-router'
+import { RequireAuth } from '../auth/RequireAuth'
+import { AppLayout } from '../layouts/AppLayout'
+import LoginPage from '../pages/LoginPage'
+import MyPage from '../pages/MyPage'
+import NotFoundPage from '../pages/NotFoundPage'
+import ProfileEditPage from '../pages/ProfileEditPage'
+import ProjectDetailPage from '../pages/ProjectDetailPage'
+import ProjectFormPage from '../pages/ProjectFormPage'
+import ProjectListPage from '../pages/ProjectListPage'
+import ProjectManagePage from '../pages/ProjectManagePage'
+import SignupPage from '../pages/SignupPage'
+import UserProfilePage from '../pages/UserProfilePage'
+
+// MVP 8화면 = 10경로 (로그인/회원가입, 등록/수정이 각각 경로 2개)
+// 공개 화면은 비로그인도 볼 수 있고, RequireAuth 아래는 로그인이 필요하다.
+export const router = createBrowserRouter([
+  {
+    element: <AppLayout />,
+    children: [
+      // 공개
+      { index: true, element: <ProjectListPage /> },
+      { path: 'login', element: <LoginPage /> },
+      { path: 'signup', element: <SignupPage /> },
+      { path: 'users/:userId', element: <UserProfilePage /> },
+      { path: 'projects/:projectId', element: <ProjectDetailPage /> },
+
+      // 로그인 필요
+      {
+        element: <RequireAuth />,
+        children: [
+          { path: 'profile/edit', element: <ProfileEditPage /> },
+          { path: 'projects/new', element: <ProjectFormPage /> },
+          { path: 'projects/:projectId/edit', element: <ProjectFormPage /> },
+          { path: 'projects/:projectId/manage', element: <ProjectManagePage /> },
+          { path: 'mypage', element: <MyPage /> },
+        ],
+      },
+
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+])
