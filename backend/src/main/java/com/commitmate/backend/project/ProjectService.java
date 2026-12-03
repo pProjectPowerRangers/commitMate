@@ -1,0 +1,62 @@
+package com.commitmate.backend.project;
+
+import com.commitmate.backend.project.dto.ProjectCreateRequest;
+import com.commitmate.backend.project.dto.ProjectDetailResponse;
+import com.commitmate.backend.team.TeamService;
+import com.commitmate.backend.team.dto.TeamMemberResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ProjectService {
+
+    private final ProjectRepository projectRepository;
+    private final TeamService teamService;
+
+    /**
+     * 프로젝트를 등록한다.
+     *
+     * <p>한 트랜잭션 안에서: 프로젝트(+ 요구 기술·모집 역할 cascade) 저장 → 팀장 자리 1 채움 → 팀 생성 + 팀장 등록.
+     * 중간에 하나라도 실패하면 전부 롤백되어 "팀 없는 프로젝트"가 남지 않는다.
+     */
+    @Transactional
+    public Long create(Long leaderId, ProjectCreateRequest request) {
+        Project project = Project.builder()
+                .leaderId(leaderId)
+                .title(request.title())
+                .description(request.description())
+                .fields(request.fields())
+                .deadline(request.deadline())
+                .startDate(request.startDate())
+                .endDate(request.endDate())
+                .weeklyHours(request.weeklyHours())
+                .timeSlots(request.timeSlots())
+                .build();
+
+        request.roles().forEach(r -> project.addRole(r.role(), r.capacity()));
+        request.skills().forEach(s -> project.addSkill(s.skillId(), s.required(), s.requiredLevelOrDefault()));
+        project.validateHasMandatorySkill(); // PR #52 합의: 필수 기술 1개 이상
+        project.assignLeaderRole(request.leaderRole());
+
+        projectRepository.save(project); // skills·roles는 cascade로 같이 저장
+        teamService.createTeam(project, leaderId, request.leaderRole());
+        return project.getId();
+    }
+
+    public ProjectDetailResponse getDetail(Long projectId) {
+        Project project = getProject(projectId);
+        List<TeamMemberResponse> members = teamService.getMembers(projectId);
+        return ProjectDetailResponse.of(project, members);
+    }
+
+    /** 다른 모듈(지원·매칭)이 프로젝트가 필요할 때 쓰는 입구 */
+    public Project getProject(Long projectId) {
+        return projectRepository.findById(projectId)
+                .orElseThrow(() -> new ProjectException(ProjectErrorCode.PROJECT_NOT_FOUND));
+    }
+}
