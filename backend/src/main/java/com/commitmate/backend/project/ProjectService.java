@@ -1,10 +1,14 @@
 package com.commitmate.backend.project;
 
+import com.commitmate.backend.common.PageResponse;
 import com.commitmate.backend.project.dto.ProjectCreateRequest;
 import com.commitmate.backend.project.dto.ProjectDetailResponse;
+import com.commitmate.backend.project.dto.ProjectSearchCondition;
+import com.commitmate.backend.project.dto.ProjectSummaryResponse;
 import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.team.dto.TeamMemberResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +56,13 @@ public class ProjectService {
         Project project = getProject(projectId);
         List<TeamMemberResponse> members = teamService.getMembers(projectId);
         return ProjectDetailResponse.of(project, members);
+    }
+
+    /**
+     * 프로젝트 목록·검색 (B-2). 응답 DTO 변환을 트랜잭션 안에서 해야 roles·skills 지연 로딩이 된다.
+     */
+    public PageResponse<ProjectSummaryResponse> search(ProjectSearchCondition condition, Pageable pageable) {
+        return PageResponse.of(projectRepository.search(condition, pageable), ProjectSummaryResponse::from);
     }
 
     /** 다른 모듈(지원·매칭)이 프로젝트가 필요할 때 쓰는 입구 */
