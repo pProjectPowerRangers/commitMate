@@ -15,7 +15,7 @@ import java.net.URI;
 import static com.commitmate.backend.project.ProjectController.TEMP_USER_HEADER;
 
 @Tag(name = "Application", description = "프로젝트 지원")
-@RestController
+@RestController // "이 클래스는 HTTP 요청을 받고, 돌려주는 값을 JSON으로 바꿔서 응답한다"는 뜻
 @RequiredArgsConstructor
 public class ApplicationController {
 

@@ -15,10 +15,10 @@ public record ApplicationCreateRequest(
 
         @Schema(description = "지원할 역할. 프로젝트가 모집하는 역할 중 하나", example = "BACKEND")
         @NotNull
-        SkillCategory role,
+        SkillCategory role,     // "BACKEND"
 
         @Schema(description = "지원 동기 (500자 이내)", example = "Spring으로 CRUD API를 만들어 봤고 JPA를 더 깊게 써 보고 싶어요.")
         @NotBlank
-        String motivation
+        String motivation       // "Spring으로..."
 ) {
 }

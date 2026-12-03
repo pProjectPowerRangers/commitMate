@@ -20,7 +20,7 @@ public record ApplicationResponse(
         return new ApplicationResponse(
                 application.getId(),
                 application.getProject().getId(),
-                application.getRole().getRole(),
+                application.getRole().getRole(),    // ProjectRole → "BACKEND"
                 application.getStatus(),
                 application.getMotivation(),
                 application.getAppliedAt());

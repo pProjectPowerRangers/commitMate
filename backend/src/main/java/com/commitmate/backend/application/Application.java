@@ -45,8 +45,8 @@ public class Application {
     private Long id;        // long과 다르게 null 담을 수 있음.
 
     // LAZY: 지원서를 읽을 때 프로젝트까지 바로 SELECT하지 않고, 실제로 쓸 때 가져온다
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "project_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)    // "지원서 여러 개가 프로젝트 하나에 속한다(N:1)"는 뜻
+    @JoinColumn(name = "project_id", nullable = false)      // 테이블 모양은 그대로고, 자바에서 객체로 다룰 수 있게 됨ㅂ
     private Project project;
 
     /** 지원한 역할 (예: 이 프로젝트의 BACKEND 모집 행). 반드시 project 소속이어야 한다 */
@@ -130,10 +130,10 @@ public class Application {
     private void fill(ProjectRole role, String motivation, LocalDateTime now) {
         Objects.requireNonNull(role, "role");
         Objects.requireNonNull(now, "now");
-        requireRoleOfThisProject(role);
-        String validMotivation = validateMotivation(motivation);
+        requireRoleOfThisProject(role);     // 검사 1: 역할 소속
+        String validMotivation = validateMotivation(motivation);    // 검사 2: 동기
 
-        this.role = role;
+        this.role = role;       // ↓ 여기부터는 검사를 다 통과한 뒤에만 실행
         this.motivation = validMotivation;
         this.appliedAt = now;
         this.status = ApplicationStatus.PENDING;
@@ -145,8 +145,8 @@ public class Application {
      */
     private void requireRoleOfThisProject(ProjectRole role) {
         Project roleProject = role.getProject();
-        boolean same = roleProject == project
-                || (project.getId() != null && project.getId().equals(roleProject.getId()));
+        boolean same = roleProject == project       // 아직 저장 전(id가 null)이면 같은 객체인지로 비교
+                || (project.getId() != null && project.getId().equals(roleProject.getId()));    // 저장된 뒤에는 id로 비교
         if (!same) {
             throw new ApplyException(ApplyErrorCode.ROLE_NOT_IN_PROJECT);
         }

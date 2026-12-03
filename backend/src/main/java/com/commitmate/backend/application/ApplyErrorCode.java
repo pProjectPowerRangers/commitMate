@@ -38,7 +38,7 @@ public enum ApplyErrorCode {
     /** X-User-Id(임시 로그인)로 받은 사용자가 DB에 없음 */
     APPLICANT_NOT_FOUND("APPLY_013", HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.");
 
-    private final String code;
-    private final HttpStatus status;
-    private final String message;
+    private final String code;          // 프론트가 구분할 때 쓰는 값 "APPLY_005"
+    private final HttpStatus status;    // 409, 400 같은 HTTP 상태
+    private final String message;       // 사용자에게 보여 줄 문장
 }

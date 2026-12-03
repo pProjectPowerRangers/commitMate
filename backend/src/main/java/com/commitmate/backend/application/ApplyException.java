@@ -12,13 +12,13 @@ public class ApplyException extends RuntimeException {
     private final ApplyErrorCode errorCode;
 
     public ApplyException(ApplyErrorCode errorCode) {
-        super(errorCode.getMessage());
+        super(errorCode.getMessage());  // 기본 메시지 사용
         this.errorCode = errorCode;
     }
 
     /** 같은 코드지만 메시지를 상황에 맞게 바꿀 때 (예: "지금 501자") */
     public ApplyException(ApplyErrorCode errorCode, String message) {
-        super(message);
+        super(message);     // 상황에 맞게 바꾼 메시지 
         this.errorCode = errorCode;
     }
 }

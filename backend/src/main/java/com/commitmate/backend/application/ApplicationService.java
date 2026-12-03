@@ -24,10 +24,10 @@ import java.time.LocalDateTime;
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true) // 클래스의 모든 메서드 기본값을 "읽기 전용 트랜잭션"으로
 public class ApplicationService {
 
-    private final ApplicationRepository applicationRepository;
+    private final ApplicationRepository applicationRepository;  // 지원서 조회&저장
     private final ProjectService projectService; // B-1의 "다른 모듈이 프로젝트가 필요할 때 쓰는 입구"
     private final UserRepository userRepository;  // A의 사용자 (#59). 보유 기술 확인용
 
@@ -38,16 +38,16 @@ public class ApplicationService {
      * @throws ApplyException 내 프로젝트 400, 마감 409, 모집 안 하는 역할 400, 기술 0개 400, 사용자 없음 404,
      *                        이미 지원 409, 거절 이력 409, 동기 오류 400
      */
-    @Transactional
+    @Transactional  // 이 메서드 전체가 하나의 트랜잭션 (중간에 예외가 나면 이 안에서 바꾼 건 전부 롤백됨)
     public ApplicationResponse apply(Long userId, Long projectId, ApplicationCreateRequest request) {
-        Project project = projectService.getProject(projectId);
-        validateApplicable(project, userId);
-        ProjectRole role = project.findRole(request.role())
+        Project project = projectService.getProject(projectId); // 프로젝트를 가져와. 없으면 ProjectService가 PROJECT_001(404)을 던져.
+        validateApplicable(project, userId);                    // 내 프로젝트인지, 마감됐는지 검사
+        ProjectRole role = project.findRole(request.role())     // 요청한 역할("BACKEND")을 이 프로젝트의 모집 역할 중에서 찾음
                 .orElseThrow(() -> new ApplyException(ApplyErrorCode.ROLE_NOT_RECRUITED));
         // 정원이 찬 역할에도 지원은 받는다 (계산 규칙 결정 3: 점수 계산하고 "정원 초과" 배지만 붙임)
-        validateHasSkills(userId);
+        validateHasSkills(userId);  // 보유 기술이 0개인지 검사
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();    // now를 한 번만 구해서 같이 사용
         Application application = applicationRepository.findByProject_IdAndApplicantId(projectId, userId)
                 .map(existing -> reapply(existing, role, request.motivation(), now))
                 .orElseGet(() -> Application.submit(project, role, userId, request.motivation(), now));
@@ -59,7 +59,7 @@ public class ApplicationService {
             // 같은 사람이 동시에 두 번 눌러서 둘 다 "기존 지원서 없음"을 보고 INSERT한 경우 → DB 유니크가 막음
             throw new ApplyException(ApplyErrorCode.ALREADY_APPLIED);
         }
-        return ApplicationResponse.from(application);
+        return ApplicationResponse.from(application);   // 트랜잭션 안에서 DTO를 만들어서 돌려줌
     }
 
     /**
@@ -71,21 +71,21 @@ public class ApplicationService {
     @Transactional
     public void cancel(Long userId, Long applicationId) {
         Application application = applicationRepository.findById(applicationId)
-                .orElseThrow(() -> new ApplyException(ApplyErrorCode.APPLICATION_NOT_FOUND));
+                .orElseThrow(() -> new ApplyException(ApplyErrorCode.APPLICATION_NOT_FOUND));   // 1. 없으면 404
         if (!application.getApplicantId().equals(userId)) {
-            throw new ApplyException(ApplyErrorCode.NOT_APPLICANT);
+            throw new ApplyException(ApplyErrorCode.NOT_APPLICANT);     // // 2. 남의 것이면 403
         }
-        application.cancel(); // save 호출 없음: 트랜잭션이 끝날 때 변경 감지(dirty checking)로 UPDATE
+        application.cancel(); // 3. 상태 변경, save 호출 없음: 트랜잭션이 끝날 때 변경 감지(dirty checking)로 UPDATE
     }
 
     private void validateApplicable(Project project, Long userId) {
         if (project.isLeader(userId)) {
-            throw new ApplyException(ApplyErrorCode.OWN_PROJECT);
+            throw new ApplyException(ApplyErrorCode.OWN_PROJECT);   // 내 프로젝트 → 400
         }
         // 마감일이 지났는데 자정 마감 작업(2주차)이 아직 안 돈 경우도 막는다. 마감일 당일까지는 지원 가능
         boolean deadlinePassed = project.getDeadline().isBefore(LocalDate.now());
         if (project.getStatus() != ProjectStatus.RECRUITING || deadlinePassed) {
-            throw new ApplyException(ApplyErrorCode.PROJECT_NOT_RECRUITING);
+            throw new ApplyException(ApplyErrorCode.PROJECT_NOT_RECRUITING);    // // 마감 → 409
         }
     }
 
@@ -101,9 +101,9 @@ public class ApplicationService {
     /** 같은 프로젝트에 지원서가 이미 있을 때: 취소했던 것만 재지원 가능 */
     private Application reapply(Application existing, ProjectRole role, String motivation, LocalDateTime now) {
         switch (existing.getStatus()) {
-            case PENDING, APPROVED -> throw new ApplyException(ApplyErrorCode.ALREADY_APPLIED);
-            case REJECTED -> throw new ApplyException(ApplyErrorCode.REJECTED_BEFORE);
-            case CANCELED -> existing.reapply(role, motivation, now);
+            case PENDING, APPROVED -> throw new ApplyException(ApplyErrorCode.ALREADY_APPLIED); // 검토 중·승인됨 → 409
+            case REJECTED -> throw new ApplyException(ApplyErrorCode.REJECTED_BEFORE);  // 거절됨 → 재지원 불가 409
+            case CANCELED -> existing.reapply(role, motivation, now);   // 취소했던 것만 재지원
         }
         return existing;
     }

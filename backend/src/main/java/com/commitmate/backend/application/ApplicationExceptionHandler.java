@@ -35,6 +35,8 @@ public class ApplicationExceptionHandler {
     }
 
     /** @Version 충돌. 커밋 시점에 나서 서비스 밖으로 던져진다 → 409 */
+    // 이 예외는 서비스 메서드가 끝나고 커밋할 때 남.
+    // 그래서 서비스 안에서는 try-catch로 못 잡고, 서비스 밖(컨트롤러를 거쳐 나오는 길)에서 이 핸들러가 받음. 그냥 두면 500이 남.
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleOptimisticLock(ObjectOptimisticLockingFailureException e) {
         return toResponse(ApplyErrorCode.CONCURRENT_UPDATE);
