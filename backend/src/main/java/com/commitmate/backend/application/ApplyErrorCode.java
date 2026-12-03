@@ -32,7 +32,11 @@ public enum ApplyErrorCode {
     /** 엔티티 안전장치: 다른 프로젝트의 역할로 지원서를 만들려고 함 (#57 리뷰 47번 줄) */
     ROLE_NOT_IN_PROJECT("APPLY_010", HttpStatus.BAD_REQUEST, "이 프로젝트의 역할이 아닙니다."),
     /** 동기 비었음·500자 초과. 실제 응답 메시지는 엔티티가 상황에 맞게 바꿔 넣는다 */
-    INVALID_MOTIVATION("APPLY_011", HttpStatus.BAD_REQUEST, "지원 동기를 확인해 주세요.");
+    INVALID_MOTIVATION("APPLY_011", HttpStatus.BAD_REQUEST, "지원 동기를 확인해 주세요."),
+    /** C-2 완료 기준 "기술 0개 400": 보유 기술이 없으면 매칭 점수를 계산할 수 없다 */
+    NO_SKILLS("APPLY_012", HttpStatus.BAD_REQUEST, "보유 기술을 1개 이상 등록해야 지원할 수 있습니다."),
+    /** X-User-Id(임시 로그인)로 받은 사용자가 DB에 없음 */
+    APPLICANT_NOT_FOUND("APPLY_013", HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.");
 
     private final String code;
     private final HttpStatus status;

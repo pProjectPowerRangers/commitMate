@@ -6,6 +6,8 @@ import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectRole;
 import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.project.ProjectStatus;
+import com.commitmate.backend.user.User;
+import com.commitmate.backend.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -27,12 +29,14 @@ public class ApplicationService {
 
     private final ApplicationRepository applicationRepository;
     private final ProjectService projectService; // B-1의 "다른 모듈이 프로젝트가 필요할 때 쓰는 입구"
+    private final UserRepository userRepository;  // A의 사용자 (#59). 보유 기술 확인용
 
     /**
      * 프로젝트에 지원한다. 예전에 취소한 지원서가 있으면 새로 만들지 않고 그 행을 다시 PENDING으로 쓴다.
      *
      * @throws com.commitmate.backend.project.ProjectException 프로젝트가 없으면 404
-     * @throws ApplyException 내 프로젝트 400, 마감 409, 모집 안 하는 역할 400, 이미 지원 409, 거절 이력 409, 동기 오류 400
+     * @throws ApplyException 내 프로젝트 400, 마감 409, 모집 안 하는 역할 400, 기술 0개 400, 사용자 없음 404,
+     *                        이미 지원 409, 거절 이력 409, 동기 오류 400
      */
     @Transactional
     public ApplicationResponse apply(Long userId, Long projectId, ApplicationCreateRequest request) {
@@ -41,7 +45,7 @@ public class ApplicationService {
         ProjectRole role = project.findRole(request.role())
                 .orElseThrow(() -> new ApplyException(ApplyErrorCode.ROLE_NOT_RECRUITED));
         // 정원이 찬 역할에도 지원은 받는다 (계산 규칙 결정 3: 점수 계산하고 "정원 초과" 배지만 붙임)
-        // TODO(A 프로필 기술 머지 후): 지원자 보유 기술이 0개면 400 (C-2 완료 기준 "기술 0개 400")
+        validateHasSkills(userId);
 
         LocalDateTime now = LocalDateTime.now();
         Application application = applicationRepository.findByProject_IdAndApplicantId(projectId, userId)
@@ -82,6 +86,15 @@ public class ApplicationService {
         boolean deadlinePassed = project.getDeadline().isBefore(LocalDate.now());
         if (project.getStatus() != ProjectStatus.RECRUITING || deadlinePassed) {
             throw new ApplyException(ApplyErrorCode.PROJECT_NOT_RECRUITING);
+        }
+    }
+
+    /** 보유 기술이 하나도 없으면 매칭 점수를 낼 수 없어서 지원을 막는다 (C-2 완료 기준 "기술 0개 400") */
+    private void validateHasSkills(Long userId) {
+        User applicant = userRepository.findById(userId)
+                .orElseThrow(() -> new ApplyException(ApplyErrorCode.APPLICANT_NOT_FOUND));
+        if (applicant.getSkills().isEmpty()) { // skills는 LAZY라 여기서 SELECT 한 번 더 나감 (트랜잭션 안이라 OK)
+            throw new ApplyException(ApplyErrorCode.NO_SKILLS);
         }
     }
 
