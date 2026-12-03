@@ -27,8 +27,8 @@ public class GlobalExceptionHandler {
     // 1) 우리가 일부러 던진 예외 (ProjectException, TeamException 등 전부)
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
-        ErrorCode errorCode = e.getErrorCode();
-        return toResponse(errorCode, errorCode.getMessage());
+        // e.getMessage(): 기본 메시지 또는 상황에 맞게 바꾼 메시지 (생성자에서 정한 것)
+        return toResponse(e.getErrorCode(), e.getMessage());
     }
 
     // 2) @Valid 검사 실패 (예: @NotBlank인 제목이 비어 있음) → 400
