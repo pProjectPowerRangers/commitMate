@@ -9,6 +9,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 
 /**
  * 지원 API 전용 임시 예외 처리. B-1의 ProjectExceptionHandler와 같은 방식, 같은 응답 모양.
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  *
  * <p>TODO(현서 공통 @RestControllerAdvice 머지 후): 이 클래스를 삭제하고 공통 처리로 옮긴다.
  */
+@Order(Ordered.HIGHEST_PRECEDENCE)  // 공통 핸들러(#62)보다 먼저 검사
 @RestControllerAdvice(basePackageClasses = ApplicationController.class)
 public class ApplicationExceptionHandler {
 
