@@ -4,6 +4,7 @@ import com.commitmate.backend.application.dto.ApplicationCreateRequest;
 import com.commitmate.backend.application.dto.ApplicationResponse;
 import com.commitmate.backend.common.JpaAuditingConfig;
 import com.commitmate.backend.common.ProjectField;
+import com.commitmate.backend.global.config.TimeConfig;
 import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.project.*;
 import com.commitmate.backend.skill.SkillCategory;
@@ -20,6 +21,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -31,7 +33,7 @@ import static org.assertj.core.api.Assertions.*;
  * 실제 DB 유니크 제약까지 확인하려고 Mockito 대신 진짜 저장소를 쓴다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, ProjectService.class, TeamService.class, ApplicationService.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class})
 @DisplayName("지원하기·취소 서비스 (C-2)")
 class ApplicationServiceTest {
 
@@ -41,6 +43,7 @@ class ApplicationServiceTest {
     @Autowired ProjectRepository projectRepository;
     @Autowired ApplicationRepository applicationRepository;
     @Autowired ApplicationService applicationService;
+    @Autowired Clock clock;  // 서비스와 같은 서울 시간 Clock. "오늘"을 서비스와 똑같이 계산하려고
 
     Long projectId;
     Long applicant;  // 기술 1개 가진 지원자
@@ -49,7 +52,7 @@ class ApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        projectId = saveProject(LocalDate.now().plusDays(7));
+        projectId = saveProject(LocalDate.now(clock).plusDays(7));
         Skill java = new Skill("Java", SkillCategory.BACKEND);
         em.persist(java);
         applicant = saveUser("applicant@test.com", java);
@@ -138,13 +141,13 @@ class ApplicationServiceTest {
 
         @Test @DisplayName("마감일이 지난 프로젝트 → PROJECT_NOT_RECRUITING (409)")
         void deadlinePassed() {
-            Long closedId = saveProject(LocalDate.now().minusDays(1));
+            Long closedId = saveProject(LocalDate.now(clock).minusDays(1));
             assertApplyFails(applicant, closedId, SkillCategory.BACKEND, ApplyErrorCode.PROJECT_NOT_RECRUITING);
         }
 
         @Test @DisplayName("마감일 당일은 지원 가능")
         void deadlineToday() {
-            Long todayId = saveProject(LocalDate.now());
+            Long todayId = saveProject(LocalDate.now(clock));
             assertThatCode(() -> applicationService.apply(applicant, todayId, request(SkillCategory.BACKEND, "동기")))
                     .doesNotThrowAnyException();
         }

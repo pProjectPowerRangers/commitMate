@@ -84,7 +84,7 @@ public class Application {
     /**
      * 새 지원서를 만든다 (상태 PENDING).
      *
-     * <p>now를 밖에서 받는 이유: 테스트에서 시간을 고정할 수 있게. 서비스에서는 LocalDateTime.now()를 넘긴다.
+     * <p>now를 밖에서 받는 이유: 테스트에서 시간을 고정할 수 있게. 서비스에서는 LocalDateTime.now(clock)을 넘긴다 (서울 시간, TimeConfig).
      * 중복 지원·내 프로젝트·마감 검사는 다른 지원서·프로젝트 상태를 봐야 해서 ApplicationService에서 한다.
      */
     public static Application submit(Project project, ProjectRole role, Long applicantId,
