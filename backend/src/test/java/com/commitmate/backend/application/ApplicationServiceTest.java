@@ -259,6 +259,20 @@ class ApplicationServiceTest {
 
         assertThatThrownBy(() ->
                 applicationRepository.saveAndFlush(Application.submit(project, role, applicant, "둘째", now)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class)
+                // 진짜 DB(H2)가 던진 예외도 "중복 지원"으로 알아보는지 확인
+                .satisfies(e -> assertThat(ApplicationService.isDuplicateApplication((DataIntegrityViolationException) e)).isTrue());
+    }
+
+    @Test
+    @DisplayName("유니크가 아닌 무결성 오류(FK 위반 등)는 중복 지원으로 보지 않는다")
+    void otherIntegrityErrorIsNotDuplicate() {
+        // 서비스 흐름으로는 FK 위반을 만들기 어려워서 예외를 직접 만들어 넣는다
+        var fkViolation = new DataIntegrityViolationException("FK 위반",
+                new org.hibernate.exception.ConstraintViolationException("FK 위반", null, "fk_application_project"));
+        var noConstraintName = new DataIntegrityViolationException("이름 없는 오류");
+
+        assertThat(ApplicationService.isDuplicateApplication(fkViolation)).isFalse();
+        assertThat(ApplicationService.isDuplicateApplication(noConstraintName)).isFalse();
     }
 }
