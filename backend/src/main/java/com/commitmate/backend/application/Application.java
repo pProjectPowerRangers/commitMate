@@ -27,11 +27,16 @@ import java.util.Objects;
 @Entity     // 이 클래스 하나가 DB 테이블 하나라고 JPA에 알려줌
 @Table(name = "application",    // 테이블 이름
         uniqueConstraints = @UniqueConstraint(      // 한 사람은 한 프로젝트에 한장의 지원서만 제출 가능
-                name = "uk_application_project_applicant",  // 이름을 정해 둬서 중복 지원이 들어왔을 때 에러 로그로 알 수 있게
+                name = Application.UNIQUE_APPLICANT,  // 문자열 대신 상수. 서비스의 중복 지원 판별과 같은 값을 씀
                 columnNames = {"project_id", "applicant_id"}))
 @Getter     // Lombok이 getXxx()를 만들어줌
 @NoArgsConstructor(access = AccessLevel.PROTECTED)  // JPA용 기본 생성자. 밖에서는 submit()으로만 만들게 막음.
 public class Application {
+
+    // 유니크 제약 이름. 정해 두면 에러 로그로 알 수 있고, 서비스가 이 이름으로 중복 지원을 판별한다
+    // (테이블 설정과 서비스가 같은 상수를 써서, 이름을 바꿔도 판별이 조용히 깨지지 않음)
+    public static final String UNIQUE_APPLICANT = "uk_application_project_applicant";
+
 
     /**
      * 지원 동기 최대 글자 수.

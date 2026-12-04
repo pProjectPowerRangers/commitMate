@@ -9,6 +9,7 @@ import com.commitmate.backend.project.ProjectStatus;
 import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,7 +60,11 @@ public class ApplicationService {
             applicationRepository.saveAndFlush(application);
         } catch (DataIntegrityViolationException e) {
             // 같은 사람이 동시에 두 번 눌러서 둘 다 "기존 지원서 없음"을 보고 INSERT한 경우 → DB 유니크가 막음
-            throw new ApplyException(ApplyErrorCode.ALREADY_APPLIED);
+            // 무결성 오류 중 "같은 사람이 같은 프로젝트에 두 번 지원"(유니크 위반)일 때만 409로 바꾼다
+            if (isDuplicateApplication(e)) {
+                throw new ApplyException(ApplyErrorCode.ALREADY_APPLIED);
+            }
+            throw e;  // FK 위반·길이 초과 같은 다른 오류는 원인이 가려지지 않게 그대로 던짐
         }
         return ApplicationResponse.from(application);   // 트랜잭션 안에서 DTO를 만들어서 돌려줌
     }
@@ -108,5 +113,23 @@ public class ApplicationService {
             case CANCELED -> existing.reapply(role, motivation, now);   // 취소했던 것만 재지원
         }
         return existing;
+    }
+
+    /**
+     * 무결성 오류가 중복 지원(유니크 제약 위반)인지 판별한다.
+     * static + private 아님: 테스트에서 예외를 직접 만들어 넣어 확인하려고 (같은 패키지에서만 보임)
+     */
+    static boolean isDuplicateApplication(DataIntegrityViolationException e) {
+        Throwable cause = e;
+        while (cause != null) {  // 스프링 예외 → Hibernate 예외 → DB 예외처럼 겹겹이 감싸져 있어서 끝까지 따라감
+            if (cause instanceof ConstraintViolationException cve  // Hibernate 예외면 cve라는 이름으로 바로 꺼내 씀 (패턴 매칭)
+                    && cve.getConstraintName() != null             // 어떤 제약인지 모를 때도 있음
+                    && cve.getConstraintName().toLowerCase().contains(Application.UNIQUE_APPLICANT)) {
+                // MySQL은 "application.uk_..."처럼 테이블명을 붙이고, H2는 대문자로 줄 수 있어서 소문자 + contains로 비교
+                return true;
+            }
+            cause = cause.getCause();  // 한 겹 벗겨서 안쪽 원인으로
+        }
+        return false;  // 끝까지 봤는데 우리 유니크 제약이 아님
     }
 }
