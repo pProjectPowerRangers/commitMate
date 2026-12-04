@@ -13,6 +13,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -30,6 +31,7 @@ public class ApplicationService {
     private final ApplicationRepository applicationRepository;  // 지원서 조회&저장
     private final ProjectService projectService; // B-1의 "다른 모듈이 프로젝트가 필요할 때 쓰는 입구"
     private final UserRepository userRepository;  // A의 사용자 (#59). 보유 기술 확인용
+    private final Clock clock;  // 서울 시간 기준 현재 시각 (TimeConfig). 서버가 UTC여도 날짜가 안 밀림
 
     /**
      * 프로젝트에 지원한다. 예전에 취소한 지원서가 있으면 새로 만들지 않고 그 행을 다시 PENDING으로 쓴다.
@@ -47,7 +49,7 @@ public class ApplicationService {
         // 정원이 찬 역할에도 지원은 받는다 (계산 규칙 결정 3: 점수 계산하고 "정원 초과" 배지만 붙임)
         validateHasSkills(userId);  // 보유 기술이 0개인지 검사
 
-        LocalDateTime now = LocalDateTime.now();    // now를 한 번만 구해서 같이 사용
+        LocalDateTime now = LocalDateTime.now(clock);    // now를 한 번만 구해서 같이 사용
         Application application = applicationRepository.findByProject_IdAndApplicantId(projectId, userId)
                 .map(existing -> reapply(existing, role, request.motivation(), now))
                 .orElseGet(() -> Application.submit(project, role, userId, request.motivation(), now));
@@ -83,7 +85,7 @@ public class ApplicationService {
             throw new ApplyException(ApplyErrorCode.OWN_PROJECT);   // 내 프로젝트 → 400
         }
         // 마감일이 지났는데 자정 마감 작업(2주차)이 아직 안 돈 경우도 막는다. 마감일 당일까지는 지원 가능
-        boolean deadlinePassed = project.getDeadline().isBefore(LocalDate.now());
+        boolean deadlinePassed = project.getDeadline().isBefore(LocalDate.now(clock));
         if (project.getStatus() != ProjectStatus.RECRUITING || deadlinePassed) {
             throw new ApplyException(ApplyErrorCode.PROJECT_NOT_RECRUITING);    // // 마감 → 409
         }
