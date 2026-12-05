@@ -1,0 +1,153 @@
+package com.commitmate.backend.application;
+
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.Objects;
+
+/**
+ * 지원서 엔티티 (C-2).
+ *
+ * <ul>
+ *   <li>상태는 setter 없이 메서드(cancel, approve, reject, reapply)로만 바꾼다.
+ *       잘못된 전이는 엔티티가 직접 막는다 → 서비스가 상태 검사를 빼먹어도 안전</li>
+ *   <li>(project_id, applicant_id) 유니크: 한 사람은 한 프로젝트에 지원서 한 장.
+ *       동시에 두 번 눌러도 DB가 두 번째를 막는다 (C-6 동시성)</li>
+ *   <li>취소는 행 삭제가 아니라 상태만 CANCELED. 재지원하면 같은 행을 PENDING으로 되돌린다</li>
+ *   <li>version: 낙관적 락. "팀장 승인"과 "지원자 취소"가 동시에 들어오면 하나만 성공</li>
+ * </ul>
+ *
+ * <p>참고: ERD 초안 결정 2(재지원), 결정 3(version)
+ */
+@Entity     // 이 클래스 하나가 DB 테이블 하나라고 JPA에 알려줌
+@Table(name = "application",    // 테이블 이름
+        uniqueConstraints = @UniqueConstraint(      // 한 사람은 한 프로젝트에 한장의 지원서만 제출 가능
+                name = "uk_application_project_applicant",  // 이름을 정해 둬서 중복 지원이 들어왔을 때 에러 로그로 알 수 있게
+                columnNames = {"project_id", "applicant_id"}))
+@Getter     // Lombok이 getXxx()를 만들어줌
+@NoArgsConstructor(access = AccessLevel.PROTECTED)  // JPA용 기본 생성자. 밖에서는 submit()으로만 만들게 막음.
+public class Application {
+
+    /** 지원 동기 최대 글자 수. 요청 DTO의 @Size도 이 값을 쓰면 숫자가 한 곳에서 관리됨 */
+    public static final int MOTIVATION_MAX_LENGTH = 500;
+
+    @Id     // 이 필드가 기본키(PK)라는 뜻.
+    @GeneratedValue(strategy = GenerationType.IDENTITY) // MySQL AUTO_INCREMENT가 번호 매김. INSERT를 해야 id가 생김.
+    private Long id;        // long과 다르게 null 담을 수 있음.
+
+    // TODO(B-1 머지 후): @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "project_id") Project project 로 교체
+    @Column(name = "project_id", nullable = false)
+    private Long projectId;
+
+    // TODO(B-1 머지 후): @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "role_id") ProjectRole role 로 교체
+    @Column(name = "role_id", nullable = false)
+    private Long roleId;
+
+    // TODO(A-1 머지 후): @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "applicant_id") User applicant 로 교체
+    @Column(name = "applicant_id", nullable = false)
+    private Long applicantId;
+
+    // DB 쪽 최후의 방어선: 자바 검증을 빼먹고 저장해도 VARCHAR(500)이 막는다 (이때는 500 서버 에러)
+    @Column(nullable = false, length = MOTIVATION_MAX_LENGTH)
+    private String motivation;
+
+    @Enumerated(EnumType.STRING) // 숫자(ORDINAL)로 저장하면 enum 순서를 바꿀 때 데이터가 꼬임
+    @Column(nullable = false, length = 20)
+    private ApplicationStatus status;
+
+    /** 지원일. 지원자 목록 정렬 동점일 때 3순위(먼저 지원한 사람 위). 재지원하면 새로 찍힘 */
+    @Column(name = "applied_at", nullable = false)
+    private LocalDateTime appliedAt;
+
+    @Version    // version은 "내가 읽었을 때랑 지금이 같을 때만 저장해"라는 확인 번호.
+    private Long version;
+
+    // 프라이빗 생성자: 이 클래스 안에서만 부를 수 있음. 밖에서는 아래의 submit()을 통해서만 만들 수 있음.
+    // projectId와 applicantId는 재지원해도 안 바뀌는 값이라 여기서 넣음.
+    private Application(Long projectId, Long roleId, Long applicantId, String motivation, LocalDateTime now) {
+        this.projectId = Objects.requireNonNull(projectId, "projectId");
+        this.applicantId = Objects.requireNonNull(applicantId, "applicantId");
+        fill(roleId, motivation, now);
+    }
+
+    /**
+     * 새 지원서를 만든다 (상태 PENDING).
+     *
+     * <p>now를 밖에서 받는 이유: 테스트에서 시간을 고정할 수 있게. 서비스에서는 LocalDateTime.now()를 넘긴다.
+     * 중복 지원·내 프로젝트·마감·기술 0개 검사는 프로젝트 정보가 필요해서 서비스(B-1 이후)에서 한다.
+     */
+    public static Application submit(Long projectId, Long roleId, Long applicantId,
+                                     String motivation, LocalDateTime now) {
+        return new Application(projectId, roleId, applicantId, motivation, now);
+    }
+
+    /** 지원자가 취소: PENDING → CANCELED */
+    public void cancel() {
+        requireStatus(ApplicationStatus.PENDING, "cancel"); // 지금 PENDING인지 확인.
+        this.status = ApplicationStatus.CANCELED;   // 통과하면 변경.
+    }
+
+    /** 팀장이 승인: PENDING → APPROVED. 정원 확인·TeamMember 생성은 C-3 서비스에서 */
+    public void approve() {
+        requireStatus(ApplicationStatus.PENDING, "approve");
+        this.status = ApplicationStatus.APPROVED;
+    }
+
+    /** 팀장이 거절: PENDING → REJECTED */
+    public void reject() {
+        requireStatus(ApplicationStatus.PENDING, "reject");
+        this.status = ApplicationStatus.REJECTED;
+    }
+
+    /**
+     * 취소했던 지원서로 다시 지원: CANCELED → PENDING.
+     * 역할·동기·지원일을 새 값으로 덮어쓴다 (예전 내용은 남지 않음).
+     */
+    public void reapply(Long roleId, String motivation, LocalDateTime now) {
+        requireStatus(ApplicationStatus.CANCELED, "reapply");
+        fill(roleId, motivation, now);
+    }
+
+    public boolean isPending() {
+        return status == ApplicationStatus.PENDING;
+    }   // 밖에서 app.getStatus() == ApplicationStatus.PENDING이라고 길게 쓰는 대신 쓰는 편의 메서드
+
+    /** 생성과 재지원이 같이 쓰는 부분: 값 검증 후 PENDING으로 */
+    private void fill(Long roleId, String motivation, LocalDateTime now) {
+        this.roleId = Objects.requireNonNull(roleId, "roleId");
+        this.motivation = validateMotivation(motivation);
+        this.appliedAt = Objects.requireNonNull(now, "now");
+        this.status = ApplicationStatus.PENDING;
+    }
+
+    // 공통 검사기.
+    private void requireStatus(ApplicationStatus expected, String action) {
+        if (this.status != expected) {      // enum은 ==, !=로 비교해도 안전. (문자열은 equals()를 써야 하는 것과 달리)
+            throw new InvalidApplicationStateException(this.status, action);
+        }
+    }
+
+    /**
+     * 동기: 비어 있으면 안 되고, 앞뒤 공백을 뺀 뒤 500자 이내.
+     *
+     * <p>DB(VARCHAR(500))에 가기 전에 먼저 막아서, 사용자에게 500 서버 에러 대신
+     * "500자 이내로 입력해 주세요" 메시지와 400을 돌려주려고 둔다.
+     * <p>글자 수는 length()가 아니라 codePointCount()로 센다.
+     * length()는 이모지(😀)를 2로 세지만, MySQL utf8mb4 VARCHAR(500)는 1글자로 센다 → DB 기준과 맞춤.
+     */
+    static String validateMotivation(String motivation) {   // 검사만 하는게 아니라 다듬은 값 돌려줌
+        if (motivation == null || motivation.isBlank()) {
+            throw new IllegalArgumentException("지원 동기를 입력해 주세요");
+        }
+        String trimmed = motivation.strip();
+        int length = trimmed.codePointCount(0, trimmed.length());
+        if (length > MOTIVATION_MAX_LENGTH) {
+            throw new IllegalArgumentException(
+                    "지원 동기는 " + MOTIVATION_MAX_LENGTH + "자 이내로 입력해 주세요 (지금 " + length + "자)");
+        }
+        return trimmed;
+    }
+}

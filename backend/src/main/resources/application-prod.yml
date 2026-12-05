@@ -6,3 +6,5 @@ spring:
     password: ${DB_PASSWORD}
   jpa:
     show-sql: false
+    hibernate:
+      ddl-auto: update   # 초기 개발 단계라 update 사용. 추후 Flyway 도입 시 validate로 변경 예정

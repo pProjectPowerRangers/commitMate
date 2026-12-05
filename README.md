@@ -27,5 +27,5 @@ npm run dev
 
 - 앱은 `prod` 프로필로 뜨고, DB 접속 정보는 `.env`의 값을 환경 변수로 받아요 (`backend/src/main/resources/application-prod.yml`)
 - 헬스체크: `curl http://<서버 주소>:8080/actuator/health` → `{"status":"UP"}`
-- 보안 그룹 인바운드는 22(SSH, 내 IP만)와 8080만 열고, 3307(MySQL)은 열지 마세요
+- 보안 그룹 인바운드는 22(SSH, 내 IP만)와 8080만 열고, 3307(MySQL)은 열지 마세요 (compose에서 127.0.0.1에만 열어 두어 실수로 열어도 외부에서 접속되지 않지만, 보안 그룹에서도 막아 두세요)
 

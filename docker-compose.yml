@@ -8,7 +8,9 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     ports:
-      - "3307:3306"   # 로컬 개발(IntelliJ)에서 localhost:3307로 접속
+      # 로컬 개발(IntelliJ)에서 localhost:3307로 접속.
+      # 127.0.0.1에만 열어서 EC2 보안 그룹이 실수로 열려도 DB가 외부에 노출되지 않게 함
+      - "127.0.0.1:3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     restart: unless-stopped   # EC2 재부팅 후 app만 살고 DB가 멈춰 있는 상황 방지
