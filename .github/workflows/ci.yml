@@ -8,10 +8,11 @@ on:
   push:
     branches: [main]
 
-# 같은 PR에 새 커밋이 오면 이전 실행은 취소 (러너 시간 절약)
+# 같은 PR에 새 커밋이 오면 이전 실행은 취소 (러너 시간 절약).
+# main push는 취소하지 않음: 머지가 연달아 들어와도 커밋마다 결과가 남아야 어디서 깨졌는지 추적 가능
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
