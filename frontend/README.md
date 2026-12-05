@@ -41,7 +41,7 @@ src/
 | `/projects/new` | 프로젝트 등록 | 필요 | 태준 | `ProjectFormPage` |
 | `/projects/:projectId/edit` | 프로젝트 수정 | 필요 | 태준 | `ProjectFormPage` |
 | `/projects/:projectId` | 프로젝트 상세 | | 태준, 서연 | `ProjectDetailPage` |
-| `/projects/:projectId/manage?tab=applicants\|balance` | 프로젝트 관리 (지원자 / 팀 밸런스) | 필요 | 서연 | `ProjectManagePage` |
+| `/projects/:projectId/manage?tab=applicants\|balance` | 프로젝트 관리 (지원자 / 팀 밸런스) | 필요 | 서연(지원자), 우주(팀 밸런스) | `ProjectManagePage` |
 | `/mypage` | 마이페이지 | 필요 | 우주, 태준 | `MyPage` |
 
 ## API 함수 쓰는 법
