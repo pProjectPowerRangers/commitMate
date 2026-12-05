@@ -26,14 +26,15 @@ function NavButton({ to, label }: { to: string; label: string }) {
 }
 
 function AuthArea() {
-  const { status } = useSession()
+  const { status, restoreRetrying } = useSession()
 
   if (status === 'checking') return <Loader size="xs" aria-label="로그인 확인 중" />
   if (status === 'unavailable') {
-    // 서버에 닿지 못해 로그인 여부를 모름. 공개 화면에서도 다시 시도할 수 있게 상단 바에 둔다
+    // 서버에 닿지 못해 세션을 확인하지 못함. 공개 화면에서도 다시 시도할 수 있게 상단 바에 둔다.
+    // 로딩은 보호 화면의 "다시 시도"와 같은 공통 값(restoreRetrying)
     return (
       <Tooltip label="서버에 연결할 수 없어요" withArrow>
-        <Button variant="default" size="sm" onClick={() => void retryRestoreSession()}>
+        <Button variant="default" size="sm" loading={restoreRetrying} onClick={() => void retryRestoreSession()}>
           다시 연결
         </Button>
       </Tooltip>
