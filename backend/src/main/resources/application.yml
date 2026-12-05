@@ -26,3 +26,10 @@ commitmate:
     availability-points:   # 가능 시간 점수 배분, 합 100
       hours: 70            # 주당 시간 충족
       slot: 30             # 시간대 하나라도 겹침
+
+# JWT 설정
+# 비밀 키는 여기에 적지 않음!
+# - 내 컴퓨터 : application-local.yml,
+# -서버, CI : 환경 변수 JWT_SECRET (스프링이 jwt.secret으로 자동 연결)
+jwt:
+  access-token-expiration-minutes: 30

@@ -2,6 +2,7 @@ package com.commitmate.backend.auth;
 
 import com.commitmate.backend.auth.dto.SignupRequest;
 import com.commitmate.backend.auth.dto.SignupResponse;
+import com.commitmate.backend.auth.jwt.JwtProvider;
 import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserErrorCode;
 import com.commitmate.backend.user.UserException;
@@ -10,6 +11,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.commitmate.backend.auth.dto.LoginRequest;
+import com.commitmate.backend.auth.dto.LoginResponse;
+import com.commitmate.backend.auth.jwt.JwtProvider;
 
 // 회원가입·로그인 로직 (로그인은 다음 PR에서 추가)
 @Service
@@ -17,11 +21,13 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtProvider jwtProvider;
 
     // 생성자 주입: 스프링이 보관 중인 UserRepository, PasswordEncoder를 넣어 준다
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtProvider = jwtProvider;
     }
 
     // 회원가입
@@ -50,5 +56,29 @@ public class AuthService {
         }
 
         return new SignupResponse(user.getId(), user.getEmail(), user.getName());
+    }
+
+    /**
+     * 로그인: 이메일·비밀번호 확인 → Access Token 발급
+     * readOnly = true: 조회만 하는 작업이라고 알려줌 (DB를 바꾸지 않음)
+     */
+    @Transactional(readOnly = true)
+    public LoginResponse login(LoginRequest request) {
+        // 1) 가입할 때와 똑같이 정리해서 찾는다 (A@b.com → a@b.com)
+        String email = request.email().strip().toLowerCase();
+
+        // 2) 이메일로 회원 찾기. 없으면 401 (메시지는 비밀번호 틀릴 때와 같게)
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new AuthException(AuthErrorCode.LOGIN_FAILED));
+
+        // 3) 비밀번호 확인: 입력한 원래 비밀번호 vs DB의 암호화된 값
+        //    (equals로 비교하면 안 됨! BCrypt는 matches로만 비교할 수 있다)
+        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
+            throw new AuthException(AuthErrorCode.LOGIN_FAILED);
+        }
+
+        // 4) 출입증 발급
+        String accessToken = jwtProvider.createAccessToken(user.getId());
+        return new LoginResponse(accessToken, user.getId(), user.getName());
     }
 }

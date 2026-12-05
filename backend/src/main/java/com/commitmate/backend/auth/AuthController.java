@@ -1,5 +1,7 @@
 package com.commitmate.backend.auth;
 
+import com.commitmate.backend.auth.dto.LoginRequest;
+import com.commitmate.backend.auth.dto.LoginResponse;
 import com.commitmate.backend.auth.dto.SignupRequest;
 import com.commitmate.backend.auth.dto.SignupResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,5 +34,11 @@ public class AuthController {
         // @Valid: SignupRequest에 붙인 검사(@NotBlank 등) 실행
         SignupResponse response = authService.signup(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response); // 201 Created
+    }
+
+    @Operation(summary = "로그인", description = "성공하면 Access Token(30분)을 돌려준다.")
+    @PostMapping("/login")       // POST /api/auth/login
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+        return authService.login(request); // 200 OK (ResponseEntity 없이 돌려주면 기본이 200)
     }
 }
