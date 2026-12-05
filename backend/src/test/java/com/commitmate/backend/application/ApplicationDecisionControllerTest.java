@@ -33,11 +33,11 @@ class ApplicationDecisionControllerTest {
     @MockitoBean ApplicationService applicationService;
 
     @Test @DisplayName("승인 성공 → 200 + 새 상태·프로젝트 상태·자동 거절 수")
-    void acceptOk() throws Exception {
+    void approveOk() throws Exception {
         given(applicationService.approve(1L, 5L))
                 .willReturn(new ApplicationDecisionResponse(5L, ApplicationStatus.APPROVED, ProjectStatus.CLOSED, 2));
 
-        mvc.perform(post("/api/applications/5/accept").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.applicationId").value(5))
                 .andExpect(jsonPath("$.status").value("APPROVED"))
@@ -59,7 +59,7 @@ class ApplicationDecisionControllerTest {
     void notLeader() throws Exception {
         given(applicationService.approve(any(), any())).willThrow(new ApplyException(ApplyErrorCode.NOT_LEADER));
 
-        mvc.perform(post("/api/applications/5/accept").header("X-User-Id", 2))
+        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 2))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("APPLY_014"));
     }
@@ -68,7 +68,7 @@ class ApplicationDecisionControllerTest {
     void roleFull() throws Exception {
         given(applicationService.approve(any(), any())).willThrow(new ProjectException(ProjectErrorCode.ROLE_FULL));
 
-        mvc.perform(post("/api/applications/5/accept").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 1))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PROJECT_008"));
     }
@@ -87,7 +87,7 @@ class ApplicationDecisionControllerTest {
     void alreadyMember() throws Exception {
         given(applicationService.approve(any(), any())).willThrow(new TeamException(TeamErrorCode.ALREADY_MEMBER));
 
-        mvc.perform(post("/api/applications/5/accept").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 1))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("TEAM_001"));
     }
@@ -97,14 +97,14 @@ class ApplicationDecisionControllerTest {
         given(applicationService.approve(any(), any()))
                 .willThrow(new ObjectOptimisticLockingFailureException("ProjectRole", 1L));
 
-        mvc.perform(post("/api/applications/5/accept").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 1))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("APPLY_009"));
     }
 
     @Test @DisplayName("X-User-Id 헤더 없음 → 400")
     void missingHeader() throws Exception {
-        mvc.perform(post("/api/applications/5/accept"))
+        mvc.perform(post("/api/applications/5/approve"))
                 .andExpect(status().isBadRequest());
     }
 }
