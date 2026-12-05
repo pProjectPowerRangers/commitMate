@@ -1,0 +1,10 @@
+# 배포(EC2, Docker) 전용 설정. 값은 전부 환경 변수(.env)에서 받는다. 비밀값을 이 파일에 쓰지 마세요!
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    show-sql: false
+    hibernate:
+      ddl-auto: update   # 초기 개발 단계라 update 사용. 추후 Flyway 도입 시 validate로 변경 예정
