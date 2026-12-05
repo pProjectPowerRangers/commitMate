@@ -21,7 +21,7 @@ public record ProjectSearchCondition(
         @Schema(description = "요구 기술 ID. 여러 개면 하나라도 요구하는 프로젝트")
         List<Long> skillIds,
 
-        @Schema(description = "true면 모집 중(RECRUITING)인 프로젝트만")
+        @Schema(description = "true면 모집 중(RECRUITING)이고 마감일이 지나지 않은 프로젝트만. false거나 생략하면 상태 상관없이 전체")
         Boolean recruiting
 ) {
     public static ProjectSearchCondition empty() {

@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static com.commitmate.backend.project.QProject.project;
@@ -105,8 +106,16 @@ public class ProjectRepositoryCustomImpl implements ProjectRepositoryCustom {
                 .exists();
     }
 
-    /** true일 때만 모집 중으로 거른다. false·null이면 상태 무관 */
+    /**
+     * true일 때만 모집 중으로 거른다. false·null이면 상태 무관.
+     * 마감일이 지났는데 자정 마감 작업(2주차 @Scheduled)이 아직 안 돈 프로젝트도 빼야 해서 마감일도 같이 본다.
+     * 마감일 당일은 모집 중으로 본다 (#61 지원 API와 같은 기준).
+     */
     private BooleanExpression recruitingOnly(Boolean recruiting) {
-        return Boolean.TRUE.equals(recruiting) ? project.status.eq(ProjectStatus.RECRUITING) : null;
+        if (!Boolean.TRUE.equals(recruiting)) {
+            return null;
+        }
+        return project.status.eq(ProjectStatus.RECRUITING)
+                .and(project.deadline.goe(LocalDate.now()));
     }
 }

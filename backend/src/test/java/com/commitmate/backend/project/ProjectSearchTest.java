@@ -138,6 +138,24 @@ class ProjectSearchTest {
     }
 
     @Test
+    @DisplayName("recruiting=true면 상태가 RECRUITING이어도 마감일이 지난 프로젝트는 빠지고, 마감일 당일은 나온다")
+    void recruitingExcludesDeadlinePassed() {
+        LocalDate today = LocalDate.now();
+        Project dueToday = save("오늘 마감", "설명", Set.of(ProjectField.WEB), today, SPRING);
+        Project open = save("모집 중", "설명", Set.of(ProjectField.WEB), SPRING);
+        Project passed = save("어제 마감", "설명", Set.of(ProjectField.WEB), today.minusDays(1), SPRING);
+        flushAndClear();
+
+        assertThat(projectRepository.findById(passed.getId()).orElseThrow().getStatus())
+                .isEqualTo(ProjectStatus.RECRUITING); // 자정 마감 작업이 아직 안 돈 상태
+
+        assertThat(search(new ProjectSearchCondition(null, null, null, true)).getContent())
+                .extracting(Project::getId)
+                .containsExactlyInAnyOrder(dueToday.getId(), open.getId());
+        assertThat(search(new ProjectSearchCondition(null, null, null, null)).getTotalElements()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("여러 조건을 같이 주면 모두 만족하는 프로젝트만 나온다 (AND)")
     void combined() {
         Project target = save("CommitMate", "팀 빌딩", Set.of(ProjectField.WEB), SPRING);
@@ -200,14 +218,18 @@ class ProjectSearchTest {
 
     /** 첫 번째 기술은 필수, 나머지는 우대로 넣는다 */
     private Project save(String title, String description, Set<ProjectField> fields, long... skillIds) {
+        return save(title, description, fields, DEADLINE, skillIds);
+    }
+
+    private Project save(String title, String description, Set<ProjectField> fields, LocalDate deadline, long... skillIds) {
         Project project = Project.builder()
                 .leaderId(1L)
                 .title(title)
                 .description(description)
                 .fields(fields)
-                .deadline(DEADLINE)
-                .startDate(DEADLINE.plusDays(3))
-                .endDate(DEADLINE.plusDays(40))
+                .deadline(deadline)
+                .startDate(deadline.plusDays(3))
+                .endDate(deadline.plusDays(40))
                 .weeklyHours(10)
                 .timeSlots(Set.of(TimeSlot.WEEKEND))
                 .build();
