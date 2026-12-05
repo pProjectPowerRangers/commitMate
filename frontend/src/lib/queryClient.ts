@@ -67,8 +67,13 @@ export const queryClient = new QueryClient({
   },
 })
 
-// 세션 복원 중(checking)이나 비로그인일 때 토큰 없이 받아 둔 응답(예: 프로젝트 상세의 "내 매칭 미리보기")이
-// 로그인 뒤에도 남지 않게, 로그인 상태가 되는 순간 전부 다시 불러온다
+// 세션 복원 중(checking)이나 비로그인일 때 토큰 없이 받은 응답(예: 프로젝트 상세의 "내 매칭 미리보기")이
+// 로그인 뒤에도 남지 않게, 로그인 상태가 되는 순간 전부 다시 불러온다.
+// 먼저 진행 중인 조회를 취소한다: invalidateQueries는 데이터가 이미 있는 조회만 취소하고 다시 부르고,
+// 아직 데이터가 없는 첫 조회는 진행 중인 (토큰 없는) 요청을 그대로 기다려서 비로그인 응답이 남기 때문이다.
 onSignedIn(() => {
-  void queryClient.invalidateQueries()
+  void (async () => {
+    await queryClient.cancelQueries()
+    await queryClient.invalidateQueries()
+  })()
 })
