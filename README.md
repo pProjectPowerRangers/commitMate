@@ -21,6 +21,8 @@ npm run dev
 # commitMate
 
 ## 배포 (EC2)
+전체 절차(처음 배포, 업데이트, 롤백, IP가 바뀌었을 때)는 [docs/deploy.md](docs/deploy.md), 시연 전 확인은 [docs/demo-checklist.md](docs/demo-checklist.md)
+
 서버에서 레포를 받고 `.env`를 만든 뒤:
 
     docker compose up -d --build
