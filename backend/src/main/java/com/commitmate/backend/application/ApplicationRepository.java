@@ -25,5 +25,29 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     // C-3: 정원이 다 차서 모집을 마감할 때, 아직 검토 중(PENDING)인 지원서를 한꺼번에 거절하려고 찾는다
     //   → SELECT * FROM application WHERE project_id = ? AND status = ?
+    // 이건 한 프로젝트에 PENDING이 여러 개일 수 있어서 Optional말고 List
     List<Application> findByProject_IdAndStatus(Long projectId, ApplicationStatus status);
+
+    // ───────────────────────────────────────────────────────────────
+    // [공부 메모] Optional vs List: 둘 다 "결과 없음"을 null 없이 돌려주는 그릇
+    //
+    // Optional<T> : 0개 또는 1개 (칸 하나짜리 상자)
+    //   - "없음"이 의미 있는 사건일 때. 예) 지원서가 없으면 404
+    //   - orElseThrow / map / orElseGet으로 "없을 때 처리"를 강제한다
+    //   - 위 findByProject_IdAndApplicantId: (project, applicant) 유니크라 최대 1개 → Optional
+    //
+    // List<T> : 0개 이상 (바구니)
+    //   - "없음"이 그냥 0개일 때. 예) PENDING이 없으면 거절할 게 없을 뿐, 에러 아님
+    //   - 없으면 빈 리스트(null 아님) → forEach가 0번 돌고 size()는 0
+    //   - 위 findByProject_IdAndStatus: PENDING이 여러 개일 수 있음 → List
+    //
+    // 왜 null로 안 돌려주나?
+    //   null이면 쓰는 쪽이 if (x != null)을 깜빡할 때 NullPointerException.
+    //   Spring Data JPA는 단건은 Optional, 여러 건은 빈 List로 돌려줘서 이걸 막는다.
+    //
+    // 반대로 쓰면?
+    //   - 여러 건인데 Optional → 결과가 2개 이상이면 실행 중 IncorrectResultSizeDataAccessException
+    //   - 단건인데 List → 에러는 안 나지만 매번 get(0)/isEmpty()로 꺼내야 하고 "최대 1개" 의도가 안 보임
+    // ───────────────────────────────────────────────────────────────
 }
+

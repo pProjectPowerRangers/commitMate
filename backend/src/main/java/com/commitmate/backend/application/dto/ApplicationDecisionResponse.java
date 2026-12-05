@@ -14,13 +14,17 @@ import com.commitmate.backend.application.ApplicationStatus;
  *   <li>autoRejectedCount: 마감되면서 자동으로 거절된 남은 지원서 수 → "검토 중 N명이 자동 거절됐어요" 안내</li>
  * </ul>
  */
-public record ApplicationDecisionResponse(
-        Long applicationId,
-        ApplicationStatus status,
-        ProjectStatus projectStatus,
-        int autoRejectedCount
+public record ApplicationDecisionResponse(  // 지원자 탭 화면이 이 응답 하나만 보고 바로 화면을 바꿀 수 있게.
+        Long applicationId,         // 어떤 카드 바꿀지?
+        ApplicationStatus status,   // 승인된/거절된 중에 뭐?
+        ProjectStatus projectStatus,    // CLOSED면 상단에 '모집 마감' 표시
+        int autoRejectedCount       // 값이 2면 '검토 중이던 2명이 자동 거절 됐어요'라고 안내
 ) {
-    /** 트랜잭션 안에서 불러야 한다 (project가 LAZY라서) */
+    /** 트랜잭션 안에서 불러야 한다 (application.getProject()는 LAZY라서, 실제로 쓸 때 DB에서 가져옴. 트랜잭션 끝난 뒤에 부르면 가져올 수 없기 때문.) */
+    // 왜 ApplicationResponse를 안 쓰고 새로 만들었나?
+    // ApplicationResponse는 "지원서 내용"(역할, 동기, 지원일)을 보여 주는 용도.
+    // 승인 직후엔 동기를 다시 보여 줄 필요가 없고, 대신 "프로젝트에 무슨 일이 생겼나"가 필요.
+    // 용도가 다르면 응답도 나누는 게, 한쪽을 고칠 때 다른 화면이 깨지지 않아서 좋음.
     public static ApplicationDecisionResponse of(Application application, int autoRejectedCount) {
         return new ApplicationDecisionResponse(
                 application.getId(),
