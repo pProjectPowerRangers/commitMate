@@ -1,14 +1,18 @@
-// 재발급·로그아웃 API. 경로와 응답 모양은 A(현서)의 인증 구현과 맞춰서 이 파일만 고치면 된다.
-// 현재 가정: POST /api/auth/refresh → { accessToken }, POST /api/auth/logout
-// Refresh Token은 httpOnly 쿠키라 프론트는 읽지 않고, withCredentials로 브라우저가 보내게 한다.
+// 재발급·로그아웃 API. A(현서)의 인증 구현과 맞춘다 (PR #60에서 확인).
+// - POST /api/auth/refresh → { accessToken, userId, name } (여기서는 accessToken만 씀)
+// - POST /api/auth/logout → 204
+// - Refresh Token은 httpOnly 쿠키(Path=/api/auth, 14일)라 프론트는 읽지 않고, withCredentials로 브라우저가 보내게 한다
 import axios from 'axios'
 import {
   applyRefreshedToken,
   clearSession,
   expireSessionIfCurrent,
   getSessionGeneration,
+  markCheckingIfUnavailable,
+  markUnavailableIfChecking,
 } from '../auth/session'
 import { queryClient } from '../lib/queryClient'
+import { toApiError } from './errors'
 
 // 401 → 재발급 → 401 … 무한 반복을 막기 위해 재발급은 인터셉터가 없는 별도 인스턴스로 부른다
 const authClient = axios.create({
@@ -25,8 +29,22 @@ type InflightRefresh = {
 
 let inflight: InflightRefresh | null = null
 
+class MissingTokenError extends Error {}
+
 /**
- * Access Token을 재발급한다. 성공하면 새 토큰, 실패하면 null.
+ * 재발급 실패가 "로그인이 끝났다"는 뜻인지. 401·403, 또는 2xx인데 토큰이 없는 응답(로그인 HTML 등)이면 true.
+ * 서버에 닿지 못함·5xx는 false → 세션을 유지한다 (백엔드 재시작 중에 로그아웃되지 않게).
+ */
+function isAuthFailure(error: unknown): boolean {
+  if (error instanceof MissingTokenError) return true
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined
+  return status === 401 || status === 403
+}
+
+/**
+ * Access Token을 재발급한다.
+ * - 성공하면 새 토큰, 인증 실패(401·403)면 null (로그인 상태였다면 비로그인으로 바뀜)
+ * - 서버에 닿지 못하거나 5xx면 ApiError로 reject. 세션은 그대로 둔다 (앱 시작 중이었으면 unavailable)
  * - 같은 세션에서 동시에 여러 번 불려도 서버 호출은 한 번만 한다
  * - 응답이 오기 전에 로그아웃·새 로그인으로 세션이 바뀌면 결과를 버리고 null (session.ts의 generation 참고)
  */
@@ -39,14 +57,22 @@ export function refreshAccessToken(): Promise<string | null> {
     .post('/auth/refresh', null, { signal: controller.signal })
     .then((response) => {
       const token: unknown = response.data?.accessToken
-      // Security 기본 설정은 로그인 HTML로 리다이렉트할 수 있어서, 토큰이 실제로 왔는지 확인한다
-      if (typeof token !== 'string' || token === '') throw new Error('accessToken 없음')
+      // 리다이렉트된 HTML 등 토큰 없는 2xx 응답을 성공으로 착각하지 않게 확인한다
+      if (typeof token !== 'string' || token === '') throw new MissingTokenError('accessToken 없음')
       return applyRefreshedToken(generation, token) ? token : null
     })
-    .catch(() => {
-      // 로그인 중이던 사람의 세션이 끊겼으면 그 사람의 데이터가 화면에 남지 않게 캐시를 비운다
-      if (expireSessionIfCurrent(generation)) queryClient.clear()
-      return null
+    .catch((error: unknown) => {
+      // 로그아웃으로 취소됐거나 그사이 세션이 바뀌었으면 이 결과는 버린다
+      if (axios.isCancel(error) || generation !== getSessionGeneration()) return null
+
+      if (isAuthFailure(error)) {
+        // 로그인 중이던 사람의 세션이 끊겼으면 그 사람의 데이터가 화면에 남지 않게 캐시를 비운다
+        if (expireSessionIfCurrent(generation)) queryClient.clear()
+        return null
+      }
+
+      markUnavailableIfChecking(generation)
+      throw toApiError(error)
     })
     .finally(() => {
       if (inflight?.promise === promise) inflight = null
@@ -56,9 +82,22 @@ export function refreshAccessToken(): Promise<string | null> {
   return promise
 }
 
-/** 앱 시작 시 한 번: 새로고침으로 사라진 Access Token을 Refresh 쿠키로 복원한다. */
+/**
+ * 앱 시작 시 한 번: 새로고침으로 사라진 Access Token을 Refresh 쿠키로 복원한다.
+ * 서버에 닿지 못하면 상태가 unavailable이 되고, 화면의 "다시 시도"가 retryRestoreSession()을 부른다.
+ */
 export async function restoreSession(): Promise<void> {
-  await refreshAccessToken()
+  try {
+    await refreshAccessToken()
+  } catch {
+    // unavailable 상태로 바뀌었고, 화면이 다시 시도 버튼을 보여준다
+  }
+}
+
+/** unavailable 상태에서 세션 복원을 다시 시도한다. */
+export async function retryRestoreSession(): Promise<void> {
+  markCheckingIfUnavailable()
+  await restoreSession()
 }
 
 /**

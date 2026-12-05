@@ -1,6 +1,6 @@
 import { ActionIcon, Anchor, AppShell, Button, Container, Group, Loader, Tooltip } from '@mantine/core'
 import { Link, NavLink, Outlet } from 'react-router'
-import { logout } from '../api/auth'
+import { logout, retryRestoreSession } from '../api/auth'
 import { useSession } from '../auth/useSession'
 import { DevUserSwitcher } from '../dev/DevUserSwitcher'
 
@@ -29,6 +29,16 @@ function AuthArea() {
   const { status } = useSession()
 
   if (status === 'checking') return <Loader size="xs" aria-label="로그인 확인 중" />
+  if (status === 'unavailable') {
+    // 서버에 닿지 못해 로그인 여부를 모름. 공개 화면에서도 다시 시도할 수 있게 상단 바에 둔다
+    return (
+      <Tooltip label="서버에 연결할 수 없어요" withArrow>
+        <Button variant="default" size="sm" onClick={() => void retryRestoreSession()}>
+          다시 연결
+        </Button>
+      </Tooltip>
+    )
+  }
   if (status === 'authenticated') {
     return (
       <Button variant="default" size="sm" onClick={() => void logout()}>

@@ -88,8 +88,12 @@ const create = useMutation({ mutationFn: createProject })
 | 조회 (`useQuery`) | 네트워크 오류·5xx만 1회 재시도. 401·403·404 등 4xx는 재시도 안 함 |
 | 변경 (`useMutation`: 등록·지원·승인 등) | 자동 재시도 없음 |
 | 토스트 | 실패하면 전역 토스트로 `message` 표시 (401 제외) |
+| 조회의 401 | 아무것도 안 함. 공개 화면은 비로그인용으로 보여주고, 보호 화면은 `RequireAuth`가 `/login`으로 보내요 |
+| 변경의 401 (비로그인일 때) | "로그인이 필요해요" 토스트 + `/login`으로 이동, 로그인하면 보던 화면으로 돌아와요 (예: 공개 화면의 "지원하기") |
+| 로그인 상태가 될 때 | 로그인·세션 복원 성공 순간 캐시를 무효화해서 비로그인 기준으로 받은 조회를 다시 불러와요 |
 
-화면에서 에러를 직접 보여줄 때는 `meta: { handlesError: true }`를 줘서 토스트가 두 번 뜨지 않게 하세요.
+화면에서 에러를 직접 보여줄 때는 `meta: { handlesError: true }`를 줘서 토스트·로그인 이동이 일어나지 않게 하세요.
+로그인 화면의 "비밀번호가 틀렸어요"(401 `AUTH_002`)도 이렇게 직접 처리해요.
 
 ```tsx
 const apply = useMutation({
@@ -105,12 +109,15 @@ const apply = useMutation({
 
 - Access Token은 **메모리**, Refresh Token은 **httpOnly 쿠키** (12/2 합의)
 - 새로고침하면 Access Token이 사라지므로 앱 시작 시 재발급으로 복원해요. 그동안 상태는 `checking`
-- `useSession()`의 `status`: `checking` | `authenticated` | `anonymous`
+- `useSession()`의 `status`: `checking` | `authenticated` | `anonymous` | `unavailable`
+  - `unavailable`: 앱 시작 때 서버에 닿지 못해 로그인 여부를 모름. 보호 화면은 "서버에 연결할 수 없어요 + 다시 시도", 상단 바는 "다시 연결" 버튼
 - 로그인이 필요한 화면은 `router.tsx`에서 `RequireAuth` 아래에 두세요. 복원 중이면 로딩, 비로그인이면 `/login`으로 보내요. 공개 화면은 재발급이 실패해도 이동하지 않아요
+- 세션은 재발급이 **인증 실패(401·403)일 때만** 끝나요. 서버 재시작 중의 네트워크 오류·5xx로는 로그아웃되지 않아요
+- 토큰 없이 보낸 요청의 401은 재발급하지 않아요 (비로그인 사용자의 요청, 비밀번호가 틀린 로그인)
 - 로그인 성공 시: `setAccessToken(accessToken)` 후 `location.state?.from?.pathname ?? '/'`로 이동
 - 로그아웃: `logout()` (서버 호출 + 로컬 상태·캐시 정리)
 
-재발급 API는 `POST /api/auth/refresh` → `{ accessToken }`으로 **가정**했어요. 실제 경로·응답이 정해지면 `src/api/auth.ts`만 고치면 돼요.
+인증 API는 A(현서) 구현과 맞췄어요: 재발급 `POST /api/auth/refresh` → `{ accessToken, userId, name }`, 로그아웃 `POST /api/auth/logout` → 204, Refresh Token 쿠키 `Path=/api/auth`.
 
 ## 개발용 임시 사용자 (X-User-Id)
 

@@ -1,13 +1,18 @@
 import { notifications } from '@mantine/notifications'
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/errors'
+import { getSession, onSignedIn } from '../auth/session'
 
 /**
  * 재시도·토스트 공통 정책
  * - 조회: 네트워크 오류·5xx만 최대 1회 재시도. 401·403·404 등 4xx는 재시도하지 않음
  * - 변경(등록·지원·승인 등): 자동 재시도 없음
- * - 실패하면 전역 토스트로 message 표시. 단, 401(재발급·로그인 이동으로 처리)은 제외
- * - 화면이 에러를 직접 보여주면 useQuery/useMutation에 meta: { handlesError: true }를 줘서 토스트 중복을 막는다
+ * - 실패하면 전역 토스트로 message 표시. 단, 401은 아래처럼 따로 처리
+ *   · 조회의 401: 아무것도 안 함 (공개 화면은 비로그인용으로 보여주고, 보호 화면은 RequireAuth가 /login으로 보냄)
+ *   · 변경의 401을 비로그인 상태에서 받으면(예: 공개 화면의 "지원하기"): 안내 토스트 + /login으로 이동, 로그인 후 원래 화면으로
+ * - 화면이 에러를 직접 보여주면 useQuery/useMutation에 meta: { handlesError: true }를 줘서 토스트·이동을 막는다
+ *   (예: 로그인 화면의 "비밀번호가 틀렸어요"는 401이지만 로그인 화면이 직접 보여줌)
+ * - 로그인 상태가 되면(로그인, 세션 복원 성공) 캐시를 무효화해서 비로그인 기준으로 받아 둔 조회를 다시 불러온다
  */
 type AppMeta = { handlesError?: boolean }
 
@@ -19,23 +24,38 @@ declare module '@tanstack/react-query' {
   }
 }
 
+let loginRequiredHandler: (() => void) | null = null
+
+/** 비로그인 사용자의 변경 요청이 401을 받았을 때 할 일 (main.tsx에서 /login 이동을 등록). */
+export function setLoginRequiredHandler(handler: () => void) {
+  loginRequiredHandler = handler
+}
+
 function isRetryable(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 0 || error.status >= 500)
 }
 
-function notifyError(error: unknown, meta: AppMeta | undefined) {
+function handleError(error: unknown, meta: AppMeta | undefined, kind: 'query' | 'mutation') {
   if (meta?.handlesError) return
   if (!(error instanceof ApiError)) return // 취소 등
-  if (error.status === 401) return
+
+  if (error.status === 401) {
+    if (kind === 'mutation' && getSession().status !== 'authenticated') {
+      notifications.show({ color: 'blue', title: '로그인이 필요해요', message: '로그인하면 보던 화면으로 돌아와요.' })
+      loginRequiredHandler?.()
+    }
+    return
+  }
+
   notifications.show({ color: 'red', title: '요청 실패', message: error.message })
 }
 
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
-    onError: (error, query) => notifyError(error, query.meta),
+    onError: (error, query) => handleError(error, query.meta, 'query'),
   }),
   mutationCache: new MutationCache({
-    onError: (error, _variables, _onMutateResult, mutation) => notifyError(error, mutation.meta),
+    onError: (error, _variables, _onMutateResult, mutation) => handleError(error, mutation.meta, 'mutation'),
   }),
   defaultOptions: {
     queries: {
@@ -45,4 +65,10 @@ export const queryClient = new QueryClient({
       retry: false,
     },
   },
+})
+
+// 세션 복원 중(checking)이나 비로그인일 때 토큰 없이 받아 둔 응답(예: 프로젝트 상세의 "내 매칭 미리보기")이
+// 로그인 뒤에도 남지 않게, 로그인 상태가 되는 순간 전부 다시 불러온다
+onSignedIn(() => {
+  void queryClient.invalidateQueries()
 })
