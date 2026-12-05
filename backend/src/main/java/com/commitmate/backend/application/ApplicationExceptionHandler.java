@@ -20,7 +20,10 @@ import org.springframework.core.annotation.Order;
  *
  * <p>TODO(현서 공통 @RestControllerAdvice 머지 후): 이 클래스를 삭제하고 공통 처리로 옮긴다.
  */
-@Order(Ordered.HIGHEST_PRECEDENCE)  // 공통 핸들러(#62)보다 먼저 검사
+// #62의 공통 핸들러에는 모든 예외를 500으로 받는 그물(Exception.class)이 있음.
+// 순서를 안 정하면 그쪽이 먼저 잡아서 ApplyException이 500이 될 수 있어서, 이 핸들러를 제일 먼저 검사.
+// TODO(#62 머지 후): ApplyException을 BusinessException으로 옮기고 이 클래스는 삭제
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(basePackageClasses = ApplicationController.class)
 public class ApplicationExceptionHandler {
 
