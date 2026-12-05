@@ -1,5 +1,10 @@
 package com.commitmate.backend.application;
 
+import com.commitmate.backend.common.ProjectField;
+import com.commitmate.backend.matching.TimeSlot;
+import com.commitmate.backend.project.Project;
+import com.commitmate.backend.project.ProjectRole;
+import com.commitmate.backend.skill.SkillCategory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -7,7 +12,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -23,9 +30,34 @@ class ApplicationTest {
     static final LocalDateTime T1 = LocalDateTime.of(2026, 12, 2, 10, 0);
     static final LocalDateTime T2 = LocalDateTime.of(2026, 12, 3, 15, 30);
 
+    /** DB 없이 쓰는 프로젝트 (id 없음). BACKEND·FRONTEND를 모집한다 */
+    static Project newProject() {
+        LocalDate deadline = LocalDate.of(2026, 12, 20);
+        Project project = Project.builder()
+                .leaderId(1L)
+                .title("CommitMate")
+                .description("팀 빌딩 서비스")
+                .fields(Set.of(ProjectField.WEB))
+                .deadline(deadline)
+                .startDate(deadline.plusDays(1))
+                .endDate(deadline.plusDays(30))
+                .weeklyHours(10)
+                .timeSlots(Set.of(TimeSlot.WEEKEND))
+                .build();
+        project.addRole(SkillCategory.BACKEND, 2);
+        project.addRole(SkillCategory.FRONTEND, 1);
+        return project;
+    }
+
+    static final Project PROJECT = newProject();
+    static final ProjectRole BACKEND = PROJECT.findRole(SkillCategory.BACKEND).orElseThrow();
+    static final ProjectRole FRONTEND = PROJECT.findRole(SkillCategory.FRONTEND).orElseThrow();
+    /** 다른 프로젝트의 BACKEND 역할 (소속 검사용) */
+    static final ProjectRole OTHER_PROJECT_ROLE = newProject().findRole(SkillCategory.BACKEND).orElseThrow();
+
     /** 프로젝트 1번, 역할 10번에 사용자 100번이 지원한 지원서 (PENDING) */
     static Application pending() {
-        return Application.submit(1L, 10L, 100L, "백엔드 하고 싶어요", T1);
+        return Application.submit(PROJECT, BACKEND, 100L, "백엔드 하고 싶어요", T1);
     }
 
     /** 원하는 상태의 지원서를 공개 메서드만으로 만든다 (setter가 없으니까) */
@@ -48,8 +80,8 @@ class ApplicationTest {
             Application a = pending();
             assertThat(a.getStatus()).isEqualTo(ApplicationStatus.PENDING); // AssertJ 문법."a의 상태가 PENDING과 같다고 단언한다.".
             assertThat(a.isPending()).isTrue();
-            assertThat(a.getProjectId()).isEqualTo(1L);
-            assertThat(a.getRoleId()).isEqualTo(10L);
+            assertThat(a.getProject()).isSameAs(PROJECT);
+            assertThat(a.getRole()).isSameAs(BACKEND);
             assertThat(a.getApplicantId()).isEqualTo(100L);
             assertThat(a.getMotivation()).isEqualTo("백엔드 하고 싶어요");
             assertThat(a.getAppliedAt()).isEqualTo(T1);
@@ -57,10 +89,10 @@ class ApplicationTest {
 
         @Test @DisplayName("프로젝트·역할·지원자·시간 중 하나라도 null이면 예외")
         void requiresIds() {    // () -> ...는 람다. "이 코드를 지금 실행하지 말고 들고 있어"라는 뜻.
-            assertThatNullPointerException().isThrownBy(() -> Application.submit(null, 10L, 100L, "동기", T1));
-            assertThatNullPointerException().isThrownBy(() -> Application.submit(1L, null, 100L, "동기", T1));
-            assertThatNullPointerException().isThrownBy(() -> Application.submit(1L, 10L, null, "동기", T1));
-            assertThatNullPointerException().isThrownBy(() -> Application.submit(1L, 10L, 100L, "동기", null));
+            assertThatNullPointerException().isThrownBy(() -> Application.submit(null, BACKEND, 100L, "동기", T1));
+            assertThatNullPointerException().isThrownBy(() -> Application.submit(PROJECT, null, 100L, "동기", T1));
+            assertThatNullPointerException().isThrownBy(() -> Application.submit(PROJECT, BACKEND, null, "동기", T1));
+            assertThatNullPointerException().isThrownBy(() -> Application.submit(PROJECT, BACKEND, 100L, "동기", null));
         }
     }
 
@@ -68,31 +100,53 @@ class ApplicationTest {
     class Motivation {
         @Test @DisplayName("500자는 통과, 501자는 예외")
         void max500() {
-            assertThatCode(() -> Application.submit(1L, 10L, 100L, "가".repeat(500), T1)).doesNotThrowAnyException();
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> Application.submit(1L, 10L, 100L, "가".repeat(501), T1))
-                    .withMessageContaining("500자");
+            assertThatCode(() -> Application.submit(PROJECT, BACKEND, 100L, "가".repeat(500), T1)).doesNotThrowAnyException();
+            assertThatThrownBy(() -> Application.submit(PROJECT, BACKEND, 100L, "가".repeat(501), T1))
+                    .isInstanceOf(ApplyException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ApplyErrorCode.INVALID_MOTIVATION)
+                    .hasMessageContaining("500자");
         }
 
         @Test @DisplayName("이모지는 1글자로 센다: 😀 500개 통과 (length()로 세면 1000이라 실패했을 것)")
         void countsEmojiAsOne() {
             String emojis = "😀".repeat(500);
             assertThat(emojis.length()).isEqualTo(1000); // 자바 length()는 2로 셈
-            assertThatCode(() -> Application.submit(1L, 10L, 100L, emojis, T1)).doesNotThrowAnyException();
+            assertThatCode(() -> Application.submit(PROJECT, BACKEND, 100L, emojis, T1)).doesNotThrowAnyException();
         }
 
         @Test @DisplayName("앞뒤 공백은 빼고 저장하고, 글자 수에도 안 들어간다")
         void strips() {
-            Application a = Application.submit(1L, 10L, 100L, "  " + "가".repeat(500) + "\n", T1);
+            Application a = Application.submit(PROJECT, BACKEND, 100L, "  " + "가".repeat(500) + "\n", T1);
             assertThat(a.getMotivation()).hasSize(500);
         }
 
         @Test @DisplayName("null·빈 문자열·공백만 있으면 예외")
         void blankNotAllowed() {
             for (String blank : new String[]{null, "", "   ", "\n\t"}) {    // null, 빈 문자열, 공백, 줄바꿈·탭 네 가지를 반복문으로 한 번에 확인.
-                assertThatIllegalArgumentException()
-                        .isThrownBy(() -> Application.submit(1L, 10L, 100L, blank, T1));
+                assertThatThrownBy(() -> Application.submit(PROJECT, BACKEND, 100L, blank, T1))
+                        .isInstanceOf(ApplyException.class)
+                        .hasFieldOrPropertyWithValue("errorCode", ApplyErrorCode.INVALID_MOTIVATION);
             }
+        }
+    }
+
+    @Nested @DisplayName("역할 소속 검사 (#57 리뷰)")
+    class RoleOwnership {
+        @Test @DisplayName("다른 프로젝트의 역할로 지원하면 ROLE_NOT_IN_PROJECT")
+        void submitWithOtherProjectRole() {
+            assertThatThrownBy(() -> Application.submit(PROJECT, OTHER_PROJECT_ROLE, 100L, "동기", T1))
+                    .isInstanceOf(ApplyException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ApplyErrorCode.ROLE_NOT_IN_PROJECT);
+        }
+
+        @Test @DisplayName("재지원 때도 같은 검사를 한다")
+        void reapplyWithOtherProjectRole() {
+            Application a = pending();
+            a.cancel();
+            assertThatThrownBy(() -> a.reapply(OTHER_PROJECT_ROLE, "다시", T2))
+                    .isInstanceOf(ApplyException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ApplyErrorCode.ROLE_NOT_IN_PROJECT);
+            assertThat(a.getRole()).isSameAs(BACKEND);
         }
     }
 
@@ -124,13 +178,13 @@ class ApplicationTest {
             Application a = pending();
             a.cancel();
 
-            a.reapply(20L, "프론트로 다시 지원합니다", T2);
+            a.reapply(FRONTEND, "프론트로 다시 지원합니다", T2);
 
             assertThat(a.getStatus()).isEqualTo(ApplicationStatus.PENDING);
-            assertThat(a.getRoleId()).isEqualTo(20L);
+            assertThat(a.getRole()).isSameAs(FRONTEND);
             assertThat(a.getMotivation()).isEqualTo("프론트로 다시 지원합니다");
             assertThat(a.getAppliedAt()).isEqualTo(T2); // 지원일이 새로 찍혀 정렬 순서 이득 없음
-            assertThat(a.getProjectId()).isEqualTo(1L);   // 프로젝트·지원자는 안 바뀜
+            assertThat(a.getProject()).isSameAs(PROJECT);   // 프로젝트·지원자는 안 바뀜
             assertThat(a.getApplicantId()).isEqualTo(100L);
         }
 
@@ -138,8 +192,10 @@ class ApplicationTest {
         void reapplyValidates() {
             Application a = pending();
             a.cancel();
-            assertThatIllegalArgumentException().isThrownBy(() -> a.reapply(20L, "가".repeat(501), T2));
+            assertThatThrownBy(() -> a.reapply(FRONTEND, "가".repeat(501), T2)).isInstanceOf(ApplyException.class);
             assertThat(a.getStatus()).isEqualTo(ApplicationStatus.CANCELED);
+            assertThat(a.getRole()).isSameAs(BACKEND); // 검증이 끝나기 전엔 아무 필드도 안 바뀜
+            assertThat(a.getAppliedAt()).isEqualTo(T1);
         }
     }
 
@@ -154,7 +210,7 @@ class ApplicationTest {
             Consumer<Application> cancel = Application::cancel;
             Consumer<Application> approve = Application::approve;
             Consumer<Application> reject = Application::reject;
-            Consumer<Application> reapply = a -> a.reapply(20L, "다시", T2);
+            Consumer<Application> reapply = a -> a.reapply(FRONTEND, "다시", T2);
             return Stream.of(
                     // PENDING에서 재지원 = 이미 검토 중인데 또 지원 (서비스에서는 중복 지원 409)
                     Arguments.of(ApplicationStatus.PENDING, "reapply", reapply),
