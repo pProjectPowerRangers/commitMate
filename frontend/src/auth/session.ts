@@ -100,7 +100,7 @@ export function applyRefreshedToken(startedGeneration: number, accessToken: stri
 }
 
 /**
- * 재발급이 인증 실패(401·403)로 끝났을 때. 재발급을 시작한 뒤 세션이 바뀌었으면 아무것도 하지 않는다.
+ * 재발급이 인증 실패(서버가 4xx로 답함: 401·403, 재발급 API가 없는 404 등)로 끝났을 때. 재발급을 시작한 뒤 세션이 바뀌었으면 아무것도 하지 않는다.
  * 로그인 상태였다가 끊긴 경우 true (그 사람의 캐시를 비우라는 뜻).
  */
 export function expireSessionIfCurrent(startedGeneration: number): boolean {

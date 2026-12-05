@@ -34,18 +34,20 @@ let inflight: InflightRefresh | null = null
 class MissingTokenError extends Error {}
 
 /**
- * 재발급 실패가 "로그인이 끝났다"는 뜻인지. 401·403, 또는 2xx인데 토큰이 없는 응답(로그인 HTML 등)이면 true.
- * 서버에 닿지 못함·5xx는 false → 세션을 유지한다 (백엔드 재시작 중에 로그아웃되지 않게).
+ * 재발급 실패가 "로그인이 끝났다"는 뜻인지.
+ * - true: 서버가 4xx로 답함(401·403, 재발급 API가 아직 없는 404 등), 또는 2xx인데 토큰이 없는 응답(로그인 HTML 등).
+ *   서버는 정상적으로 답했으므로 비로그인으로 확정한다
+ * - false: 서버에 닿지 못함(응답 없음)·5xx·그 밖의 예외 → 세션을 유지한다 (백엔드 재시작 중에 로그아웃되지 않게)
  */
 function isAuthFailure(error: unknown): boolean {
   if (error instanceof MissingTokenError) return true
   const status = axios.isAxiosError(error) ? error.response?.status : undefined
-  return status === 401 || status === 403
+  return status !== undefined && status >= 400 && status < 500
 }
 
 /**
  * Access Token을 재발급한다.
- * - 성공하면 새 토큰, 인증 실패(401·403)면 null (로그인 상태였다면 비로그인으로 바뀜)
+ * - 성공하면 새 토큰, 서버가 4xx로 답하면 null (로그인 상태였다면 비로그인으로 바뀜)
  * - 서버에 닿지 못하거나 5xx면 ApiError로 reject. 세션은 그대로 둔다 (앱 시작 중이었으면 unavailable)
  * - 같은 세션에서 동시에 여러 번 불려도 서버 호출은 한 번만 한다
  * - 응답이 오기 전에 로그아웃·새 로그인으로 세션이 바뀌면 결과를 버리고 null (session.ts의 generation 참고)
