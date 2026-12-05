@@ -2,6 +2,7 @@ package com.commitmate.backend.application;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 // 지원서 DB 조회 창구 (쿼리 명세서)
@@ -21,4 +22,8 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     // 이름에 쓴 단어는 엔티티의 필드 이름이어야 한다. 틀리면 서버가 켜질 때 바로 에러가 난다.
     // (project_id, applicant_id) 유니크라 결과는 0개 아니면 1개 → Optional로 받는다
     Optional<Application> findByProject_IdAndApplicantId(Long projectId, Long applicantId);
+
+    // C-3: 정원이 다 차서 모집을 마감할 때, 아직 검토 중(PENDING)인 지원서를 한꺼번에 거절하려고 찾는다
+    //   → SELECT * FROM application WHERE project_id = ? AND status = ?
+    List<Application> findByProject_IdAndStatus(Long projectId, ApplicationStatus status);
 }

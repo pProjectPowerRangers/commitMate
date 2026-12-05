@@ -27,6 +27,18 @@ public class TeamService {
         return teamRepository.save(Team.createWithLeader(project, leaderId, leaderRole, LocalDateTime.now()));
     }
 
+    /**
+     * 승인된 지원자를 그 프로젝트 팀의 팀원으로 추가한다 (C-3 승인).
+     * 팀은 프로젝트 등록 때 같이 만들어지므로 없으면 데이터가 잘못된 것 → IllegalStateException(500).
+     * 이미 팀원이면 Team.addMember가 TEAM_001(409)을 던진다.
+     */
+    @Transactional
+    public TeamMember addMember(Long projectId, Long userId, SkillCategory role, LocalDateTime now) {
+        Team team = teamRepository.findByProjectId(projectId)
+                .orElseThrow(() -> new IllegalStateException("프로젝트 " + projectId + "의 팀이 없습니다."));
+        return team.addMember(userId, role, now);   // cascade ALL이라 save 없이 커밋 때 INSERT
+    }
+
     /** 현재 팀 구성. 팀장이 맨 앞, 나머지는 합류 순 */
     public List<TeamMemberResponse> getMembers(Long projectId) {
         return teamRepository.findByProjectId(projectId)
