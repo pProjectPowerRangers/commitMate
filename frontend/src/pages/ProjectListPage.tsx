@@ -102,6 +102,7 @@ export default function ProjectListPage() {
         onRecruitingChange={(value) => update((next) => (value ? next.delete('all') : next.set('all', '1')))}
         canReset={canReset}
         onReset={() => {
+          commitKeyword.cancel() // 아직 반영 안 된 검색어 예약 취소
           setKeywordInput('')
           setParams(new URLSearchParams(), { replace: true })
         }}
