@@ -14,6 +14,15 @@ spring:
         # 목록 조회에서 roles·skills·fields를 프로젝트마다 따로 읽는 N+1을 IN 쿼리 한 번으로 묶는다 (B-2)
         default_batch_fetch_size: 100
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health   # 배포 헬스체크용. 다른 엔드포인트는 열지 않음
+  endpoint:
+    health:
+      show-details: never
+
 # 매칭 계산 규칙 숫자 (docs/matching/scoring-rules.md 결정 5). 초기값이고 Sprint 2 시드 데이터로 조정 예정
 # 잘못된 값(합이 100이 아님, 필수 < 우대)이면 서버 시작 시 실패한다 → ScoringWeights
 commitmate:
