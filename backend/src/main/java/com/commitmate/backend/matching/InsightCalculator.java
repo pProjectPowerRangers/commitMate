@@ -36,7 +36,7 @@ public class InsightCalculator {
     public ApplicantInsight analyze(List<SkillRequirement> reqs, List<Map<Long, Integer>> members,
                                     Map<Long, Integer> applicant, Map<Long, String> skillNames,
                                     Availability project, Availability user,
-                                    Set<String> projectFields, Set<String> interests, boolean roleFull) {
+                                    Set<String> projectFields, Set<String> interests, boolean roleFull) {   // 프로젝트 분야 1~3개라 Set
         if (reqs == null || reqs.isEmpty()) throw new IllegalArgumentException("at least one skill requirement");
         members.forEach(Levels::checkAll);
         Levels.checkAll(applicant);
@@ -128,8 +128,8 @@ public class InsightCalculator {
 
         if (project != null && user != null && timeFits(project, user)) out.add(new Reason(Reason.Type.TIME_FIT, List.of()));
         // 관심 분야 점수가 0보다 크면(= 하나라도 겹치면) 이유로 보여줌. 몇 개 겹쳤는지는 점수(interest)에 이미 나옴
-        if (projectFields != null && interests != null && projectFields.stream().anyMatch(interests::contains))
-            out.add(new Reason(Reason.Type.INTEREST_MATCH, List.of()));
+        if (projectFields != null && interests != null && projectFields.stream().anyMatch(interests::contains)) // 프로젝트 분야를 하나씩 꺼내 보다가 지원자 관심 분야에 하나라도 있으면 바로 true.
+            out.add(new Reason(Reason.Type.INTEREST_MATCH, List.of()));     // true면 추천 이유 목록(out)에 "관심 분야가 프로젝트와 겹쳐요"를 추가
         return out;
     }
 

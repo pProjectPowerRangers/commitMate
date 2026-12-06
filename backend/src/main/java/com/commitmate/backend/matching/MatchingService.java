@@ -25,10 +25,10 @@ public class MatchingService {
      * @param fields       프로젝트 분야 1~3개 (WEB/MOBILE/AI/DATA/GAME/INFRA/IOT).
      *                     TODO(ProjectField): B-1에서 enum이 생기면 Set&lt;ProjectField&gt;로 바꾼다 (이슈 #3)
      */
-    public record ProjectCriteria(List<SkillRequirement> requirements, Availability availability, Set<String> fields) {
+    public record ProjectCriteria(List<SkillRequirement> requirements, Availability availability, Set<String> fields) { // String field → Set<String> fields로 바꿈. (프로젝트 분야를 1~3개 고르니까)
         public ProjectCriteria {
             requirements = List.copyOf(requirements);
-            fields = Set.copyOf(fields);
+            fields = Set.copyOf(fields);    // 받은 Set을 바꿀 수 없는 복사본으로 만듦
             Objects.requireNonNull(availability, "availability");
         }
     }
@@ -64,7 +64,7 @@ public class MatchingService {
     /** matchScore = 0.6 skill + 0.2 interest + 0.2 availability (비율은 yml) */
     public MatchBreakdown match(ProjectCriteria project, Candidate user) {
         Score skill = matching.skillMatch(project.requirements(), user.skills());
-        Score interest = matching.interestMatch(project.fields(), user.interests());
+        Score interest = matching.interestMatch(project.fields(), user.interests());    // 공고의 분야 Set과 지원자 관심 분야 Set을 1번 파일의 interestMatch()로 넘겨서 관심 분야 점수를 받
         Score availability = matching.availabilityMatch(project.availability(), user.availability());
         return new MatchBreakdown(skill, interest, availability, matching.matchScore(skill, interest, availability));
     }
@@ -90,7 +90,7 @@ public class MatchingService {
     public ApplicantInsight insight(ProjectCriteria project, List<Map<Long, Integer>> members, Candidate user,
                                     Map<Long, String> skillNames, boolean roleFull) {
         return insight.analyze(project.requirements(), members, user.skills(), skillNames,
-                project.availability(), user.availability(), project.fields(), user.interests(), roleFull);
+                project.availability(), user.availability(), project.fields(), user.interests(), roleFull); // 추천 이유 만드는 계산기(InsightCalculator)에도 분야 Set을 넘김.
     }
 
     /** 기본 정렬(기여도 → 매칭 점수 → 지원일)로 정렬한 새 목록. 원본은 바꾸지 않는다. */

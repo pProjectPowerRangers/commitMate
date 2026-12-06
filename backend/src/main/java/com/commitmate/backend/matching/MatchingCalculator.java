@@ -55,10 +55,12 @@ public class MatchingCalculator {
      * @param userInterests 지원자 관심 분야. null이면 미입력 → 0점
      */
     public Score interestMatch(Set<String> projectFields, Set<String> userInterests) {
-        if (projectFields == null || projectFields.isEmpty()) throw new IllegalArgumentException("at least one project field");
-        if (userInterests == null) return Score.ZERO;
+        if (projectFields == null || projectFields.isEmpty()) throw new IllegalArgumentException("at least one project field");     // 프로젝트 분야가 없거나 0개면 에러. 0으로 나누는 걸 막음.
+        if (userInterests == null) return Score.ZERO;       // 지원자가 관심 분야를 안 적었으면(null) 바로 0점.
+        // 프로젝트 분야를 하나씩 꺼내서(stream) → 지원자 관심 분야에 있는 것만 남기고(filter(userInterests::contains)) → 남은 개수를 셈(count).
+        // 예: 프로젝트 AI·WEB, 지원자 AI·GAME → AI만 남아서 1.
         long overlap = projectFields.stream().filter(userInterests::contains).count();
-        return Score.of(100 * overlap, projectFields.size());
+        return Score.of(100 * overlap, projectFields.size());   // 100 × 겹친 개수 / 프로젝트 분야 수를 분수 그대로 만듦.
     }
 
     /** matchScore = 0.6 skill + 0.2 interest + 0.2 availability. 60/20/20은 yml match-ratio */
