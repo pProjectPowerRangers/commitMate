@@ -22,9 +22,27 @@ public class TeamService {
     private final TeamRepository teamRepository;
 
     /** 프로젝트 등록 시 팀을 만들고 작성자를 팀장으로 등록한다 */
-    @Transactional
+    @Transactional  // 클래스에 readOnly = true가 기본으로 걸려 있어서, 쓰기를 하는 메서드는 이걸 다시 붙여서 덮어씀.
     public Team createTeam(Project project, Long leaderId, SkillCategory leaderRole) {
         return teamRepository.save(Team.createWithLeader(project, leaderId, leaderRole, LocalDateTime.now()));
+    }
+
+    /**
+     * 승인된 지원자를 그 프로젝트 팀의 팀원으로 추가한다 (C-3 승인).
+     * 팀은 프로젝트 등록 때 같이 만들어지므로 없으면 데이터가 잘못된 것 → IllegalStateException(500).
+     * 이미 팀원이면 Team.addMember가 TEAM_001(409)을 던진다.
+     */
+    @Transactional
+    public TeamMember addMember(Long projectId, Long userId, SkillCategory role, LocalDateTime now) {
+        Team team = teamRepository.findByProjectId(projectId)
+                .orElseThrow(() -> new IllegalStateException("프로젝트 " + projectId + "의 팀이 없습니다."));  // 결과가 Optional이라 "없을 때"를 정해야 함.
+        // [공부 메모] save()를 따로 안 불러도 DB에 저장된다. 이유:
+        // 1) team은 위에서 DB로 꺼냈으므로 JPA가 지켜보는 "관리 대상"이다
+        // 2) team.addMember()는 자바 리스트(members)에 새 TeamMember를 넣기만 한다 (이때는 SQL 없음)
+        // 3) Team.members에 cascade = ALL(계단식 폭포: 부모에 한 일이 자식에게 흘러내림)이 붙어 있어서,
+        //    커밋할 때 JPA가 "리스트에 처음 보는 팀원이 있네 → 같이 저장"하고 INSERT INTO team_member를 보낸다
+        // cascade가 없으면 새 팀원은 저장되지 않으므로 teamMemberRepository.save()를 따로 불러야 한다
+        return team.addMember(userId, role, now);   // cascade ALL이라 save 없이 커밋 때 INSERT
     }
 
     /** 현재 팀 구성. 팀장이 맨 앞, 나머지는 합류 순 */

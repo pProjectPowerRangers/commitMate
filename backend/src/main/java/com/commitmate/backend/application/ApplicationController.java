@@ -1,6 +1,7 @@
 package com.commitmate.backend.application;
 
 import com.commitmate.backend.application.dto.ApplicationCreateRequest;
+import com.commitmate.backend.application.dto.ApplicationDecisionResponse;
 import com.commitmate.backend.application.dto.ApplicationResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -42,5 +43,24 @@ public class ApplicationController {
             @PathVariable Long applicationId) {
         applicationService.cancel(userId, applicationId);
         return ResponseEntity.noContent().build(); // 204: 성공, 돌려줄 본문 없음
+    }
+
+    // C-3. 상태만 바꾸는 게 아니라 팀원 추가·마감까지 하는 "동작"이라 POST + 동사 경로 (/approve, /reject)
+    @Operation(summary = "지원 승인 (팀장)",
+            description = "검토 중인 지원서를 승인해 팀원으로 넣는다. 모든 역할 정원이 차면 모집이 마감되고 남은 검토 중 지원서는 자동 거절된다.")
+    @PostMapping("/api/applications/{applicationId}/approve")
+    public ResponseEntity<ApplicationDecisionResponse> approve(
+            @Parameter(description = "임시 로그인 사용자 ID (팀장)") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @PathVariable Long applicationId) {
+        return ResponseEntity.ok(applicationService.approve(userId, applicationId));   // 200 + 바뀐 상태
+    }
+    // reject도 같은 모양, 경로만 /reject
+
+    @Operation(summary = "지원 거절 (팀장)", description = "검토 중인 지원서를 거절한다. 거절된 사람은 이 프로젝트에 다시 지원할 수 없다.")
+    @PostMapping("/api/applications/{applicationId}/reject")
+    public ResponseEntity<ApplicationDecisionResponse> reject(
+            @Parameter(description = "임시 로그인 사용자 ID (팀장)") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @PathVariable Long applicationId) {
+        return ResponseEntity.ok(applicationService.reject(userId, applicationId));
     }
 }

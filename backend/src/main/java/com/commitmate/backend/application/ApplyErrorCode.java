@@ -36,7 +36,11 @@ public enum ApplyErrorCode {
     /** C-2 완료 기준 "기술 0개 400": 보유 기술이 없으면 매칭 점수를 계산할 수 없다 */
     NO_SKILLS("APPLY_012", HttpStatus.BAD_REQUEST, "보유 기술을 1개 이상 등록해야 지원할 수 있습니다."),
     /** X-User-Id(임시 로그인)로 받은 사용자가 DB에 없음 */
-    APPLICANT_NOT_FOUND("APPLY_013", HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.");
+    APPLICANT_NOT_FOUND("APPLY_013", HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."),
+    /** C-3: 팀장이 아닌 사람이 승인·거절하려 함 <br>
+     * "남의 것을 건드림 = 403". 401은 "누군지 모름(로그인 안 함)"이고, 403은 "누군지는 아는데 권한이 없음".
+     */
+    NOT_LEADER("APPLY_014", HttpStatus.FORBIDDEN, "팀장만 지원서를 승인·거절할 수 있습니다.");
 
     private final String code;          // 프론트가 구분할 때 쓰는 값 "APPLY_005"
     private final HttpStatus status;    // 409, 400 같은 HTTP 상태
