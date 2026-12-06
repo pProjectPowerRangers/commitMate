@@ -1,18 +1,15 @@
 package com.commitmate.backend.project;
 
-import lombok.Getter;
+import com.commitmate.backend.global.exception.BusinessException;
 
 /**
  * 프로젝트 영역의 비즈니스 예외.
- * TODO(A 공통 예외 머지 후): 현서의 공통 BusinessException을 상속하도록 바꾸고 ProjectExceptionHandler는 삭제
+ * 공통 BusinessException 상속 → GlobalExceptionHandler가 자동으로 처리
+ * (errorCode 필드와 getErrorCode()는 부모 BusinessException에 있음)
  */
-@Getter
-public class ProjectException extends RuntimeException {
-
-    private final ProjectErrorCode errorCode;
+public class ProjectException extends BusinessException {
 
     public ProjectException(ProjectErrorCode errorCode) {
-        super(errorCode.getMessage());
-        this.errorCode = errorCode;
+        super(errorCode);
     }
 }

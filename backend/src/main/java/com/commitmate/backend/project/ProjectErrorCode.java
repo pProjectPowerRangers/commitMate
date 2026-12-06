@@ -3,6 +3,7 @@ package com.commitmate.backend.project;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import com.commitmate.backend.global.exception.ErrorCode;
 
 /**
  * 프로젝트 영역 에러 코드 (상세 설계 2장: 코드 앞부분 PROJECT는 태준 담당).
@@ -10,7 +11,7 @@ import org.springframework.http.HttpStatus;
  */
 @Getter
 @RequiredArgsConstructor
-public enum ProjectErrorCode {
+public enum ProjectErrorCode implements ErrorCode{
 
     PROJECT_NOT_FOUND("PROJECT_001", HttpStatus.NOT_FOUND, "프로젝트를 찾을 수 없습니다."),
     INVALID_FIELD_COUNT("PROJECT_002", HttpStatus.BAD_REQUEST, "분야는 1~3개 선택해야 합니다."),
