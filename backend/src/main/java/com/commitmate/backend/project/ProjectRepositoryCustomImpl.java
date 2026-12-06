@@ -1,0 +1,121 @@
+package com.commitmate.backend.project;
+
+import com.commitmate.backend.common.ProjectField;
+import com.commitmate.backend.project.dto.ProjectSearchCondition;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.jpa.JPAExpressions;
+import com.querydsl.jpa.impl.JPAQuery;
+import com.querydsl.jpa.impl.JPAQueryFactory;
+import jakarta.persistence.EntityManager;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.support.PageableExecutionUtils;
+import org.springframework.util.StringUtils;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import static com.commitmate.backend.project.QProject.project;
+import static com.commitmate.backend.project.QProjectSkill.projectSkill;
+
+/**
+ * 프로젝트 목록·검색 동적 쿼리 (B-2).
+ *
+ * <ul>
+ *   <li>조건 메서드가 null을 돌려주면 QueryDSL이 그 조건을 빼고 쿼리를 만든다 → 조건 조합이 자동으로 처리된다.</li>
+ *   <li>분야·기술은 1:N이라 join하면 프로젝트 행이 중복되고 페이징·count가 틀어진다.
+ *       그래서 join 대신 exists 서브쿼리로 건다.</li>
+ *   <li>roles·skills·fields는 여기서 fetch join 하지 않는다(컬렉션 fetch join + 페이징은 메모리 페이징이 된다).
+ *       대신 default_batch_fetch_size로 IN 쿼리 한 번에 묶어 읽는다.</li>
+ * </ul>
+ */
+public class ProjectRepositoryCustomImpl implements ProjectRepositoryCustom {
+
+    private final JPAQueryFactory queryFactory;
+
+    /**
+     * JPAQueryFactory 빈을 주입받지 않고 EntityManager로 직접 만든다.
+     * 빈 주입으로 하면 ProjectRepository를 쓰는 모든 @DataJpaTest가 JPAQueryFactory 설정을 @Import해야 하고,
+     * 빠뜨리면 컨텍스트가 안 뜬다(ProjectPersistenceTest가 그렇게 깨졌음).
+     */
+    public ProjectRepositoryCustomImpl(EntityManager em) {
+        this.queryFactory = new JPAQueryFactory(em);
+    }
+
+    @Override
+    public Page<Project> search(ProjectSearchCondition condition, Pageable pageable) {
+        BooleanExpression[] where = conditions(condition);
+
+        // TODO(3주차, 현서와 정렬 규칙 합의 후): boostedUntil이 남은 공고를 위로 올리는 정렬 추가
+        List<Project> content = queryFactory
+                .selectFrom(project)
+                .where(where)
+                .orderBy(project.createdAt.desc(), project.id.desc())
+                .offset(pageable.getOffset())
+                .limit(pageable.getPageSize())
+                .fetch();
+
+        JPAQuery<Long> countQuery = queryFactory
+                .select(project.count())
+                .from(project)
+                .where(where);
+
+        // 첫 페이지인데 결과가 size보다 적거나 마지막 페이지면 count 쿼리를 생략한다
+        return PageableExecutionUtils.getPage(content, pageable, countQuery::fetchOne);
+    }
+
+    private BooleanExpression[] conditions(ProjectSearchCondition c) {
+        if (c == null) {
+            return new BooleanExpression[0];
+        }
+        return new BooleanExpression[]{
+                keywordContains(c.keyword()),
+                fieldIn(c.field()),
+                hasAnySkill(c.skillIds()),
+                recruitingOnly(c.recruiting())
+        };
+    }
+
+    private BooleanExpression keywordContains(String keyword) {
+        if (!StringUtils.hasText(keyword)) {
+            return null;
+        }
+        String kw = keyword.strip();
+        return project.title.containsIgnoreCase(kw)
+                .or(project.description.containsIgnoreCase(kw));
+    }
+
+    /** 분야 중 하나라도 겹치면 포함 */
+    private BooleanExpression fieldIn(List<ProjectField> fields) {
+        if (fields == null || fields.isEmpty()) {
+            return null;
+        }
+        return project.fields.any().in(fields);
+    }
+
+    /** 요구 기술 중 하나라도 겹치면 포함 */
+    private BooleanExpression hasAnySkill(List<Long> skillIds) {
+        if (skillIds == null || skillIds.isEmpty()) {
+            return null;
+        }
+        return JPAExpressions
+                .selectOne()
+                .from(projectSkill)
+                .where(projectSkill.project.eq(project),
+                        projectSkill.skillId.in(skillIds))
+                .exists();
+    }
+
+    /**
+     * true일 때만 모집 중으로 거른다. false·null이면 상태 무관.
+     * 마감일이 지났는데 자정 마감 작업(2주차 @Scheduled)이 아직 안 돈 프로젝트도 빼야 해서 마감일도 같이 본다.
+     * 마감일 당일은 모집 중으로 본다 (#61 지원 API와 같은 기준).
+     */
+    private BooleanExpression recruitingOnly(Boolean recruiting) {
+        if (!Boolean.TRUE.equals(recruiting)) {
+            return null;
+        }
+        return project.status.eq(ProjectStatus.RECRUITING)
+                .and(project.deadline.goe(LocalDate.now()));
+    }
+}
