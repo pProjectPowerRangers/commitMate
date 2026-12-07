@@ -24,10 +24,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * 컨트롤러 테스트: "어떤 예외가 몇 번 HTTP 상태와 어떤 code로 나가는지"만 본다.
- * 서비스는 가짜(@MockitoBean)로 바꿔서 DB 없이 돈다. 규칙 자체는 ApplicationServiceTest에서 확인.
- */
 @WebMvcTest(ApplicationController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @DisplayName("지원 API 응답 코드 (C-2)")
