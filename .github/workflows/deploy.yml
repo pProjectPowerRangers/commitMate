@@ -63,10 +63,18 @@ jobs:
           ssh -i ~/.ssh/deploy_key \
             -o HostKeyAlias=commitmate-ec2 -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=15 -o ServerAliveInterval=30 \
-            "ubuntu@$EC2_HOST" "bash -s -- $DEPLOY_SHA" < scripts/deploy.sh
+            "ubuntu@$EC2_HOST" "bash -s -- $DEPLOY_SHA" < scripts/deploy.sh | tee deploy.log
           elapsed=$(( $(date +%s) - start ))
-          {
-            echo "### 배포 완료"
-            echo "- 커밋: \`$DEPLOY_SHA\`"
-            echo "- 걸린 시간 (SSH 접속 ~ 헬스체크 통과): ${elapsed}초"
-          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -qx '배포 건너뜀' deploy.log; then
+            {
+              echo "### 배포 건너뜀"
+              echo "- 요청 커밋: \`$DEPLOY_SHA\`"
+              echo "- 서버에 더 새 커밋이 이미 배포돼 있어서 그대로 두었다"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "### 배포 완료"
+              echo "- 커밋: \`$DEPLOY_SHA\`"
+              echo "- 걸린 시간 (SSH 접속 ~ 헬스체크 통과): ${elapsed}초"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

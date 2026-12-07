@@ -3,9 +3,10 @@
 # - GitHub Actions(deploy.yml)가 SSH로 이 파일을 서버에 넘겨 실행한다: bash -s -- <커밋 SHA>
 # - 서버에서 손으로 실행해도 같다:  bash scripts/deploy.sh <커밋 SHA>
 # 실패하면 0이 아닌 코드로 끝나서 Actions에 빨간불이 뜬다.
+# 더 새 커밋이 이미 배포돼 있으면 "배포 건너뜀"을 출력하고 0으로 끝난다 (예전 커밋으로 되돌리지 않음).
 set -euo pipefail
 
-SHA="${1:?배포할 커밋 SHA가 필요합니다}"
+SHA_ARG="${1:?배포할 커밋 SHA가 필요합니다}"
 APP_DIR="${APP_DIR:-$HOME/commitMate}"
 HEALTH_URL="http://localhost:8080/actuator/health"
 HEALTH_TRIES="${HEALTH_TRIES:-36}"   # 5초 간격 → 최대 3분
@@ -18,14 +19,45 @@ if ! grep -q '^JWT_SECRET=.' .env; then
   exit 1
 fi
 
+# 서버에서 직접 고친 파일이 있으면 멈춘다. git merge는 충돌하지 않는 수정을 그대로 남기므로
+# 검사하지 않으면 CI를 거치지 않은 코드가 이미지에 들어간다 (.env처럼 무시 목록에 있는 파일은 제외)
+if [ -n "$(git status --porcelain)" ]; then
+  echo "::error::서버 작업 트리에 커밋되지 않은 변경이 있습니다. 서버에서 확인 후 정리하세요"
+  git status --short
+  exit 1
+fi
+
 git fetch --quiet origin main
+if ! SHA=$(git rev-parse --verify --quiet "${SHA_ARG}^{commit}"); then
+  echo "::error::$SHA_ARG 커밋을 찾을 수 없습니다"
+  exit 1
+fi
 if ! git merge-base --is-ancestor "$SHA" origin/main; then
   echo "::error::$SHA 는 main에 없는 커밋입니다"
   exit 1
 fi
-# 서버에서 파일을 직접 고쳐 두었으면 여기서 멈춘다 (덮어쓰지 않음)
+
+# 앱 설정은 배포할 커밋의 compose 파일을 따른다. .env에 값이 있어도 compose가 넘기지 않으면 앱에 닿지 않는다
+if ! grep -q 'JWT_SECRET:' <<< "$(git show "$SHA:docker-compose.yml")"; then
+  echo "::error::$SHA 의 docker-compose.yml이 JWT_SECRET을 앱에 넘기지 않습니다 (#74 병합 필요)"
+  exit 1
+fi
+
 git switch --quiet main
+HEAD_SHA=$(git rev-parse HEAD)
+
+# CI가 늦게 끝난 예전 커밋의 배포가 뒤늦게 오면, 이미 배포된 더 새 커밋을 유지하고 건너뛴다
+if [ "$HEAD_SHA" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$HEAD_SHA"; then
+  echo "::notice::배포 건너뜀: 요청 ${SHA:0:7} 보다 새 커밋 ${HEAD_SHA:0:7} 이 이미 배포돼 있습니다"
+  echo "배포 건너뜀"
+  exit 0
+fi
+
 git merge --quiet --ff-only "$SHA"
+if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+  echo "::error::서버 커밋이 요청한 $SHA 와 다릅니다: $(git rev-parse HEAD)"
+  exit 1
+fi
 echo "배포 커밋: $(git log --oneline -1)"
 
 docker compose up -d --build
