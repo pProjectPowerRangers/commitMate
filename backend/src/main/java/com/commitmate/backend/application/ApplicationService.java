@@ -1,11 +1,15 @@
 package com.commitmate.backend.application;
 
 import com.commitmate.backend.application.dto.ApplicationCreateRequest;
+import com.commitmate.backend.application.dto.ApplicationDecisionResponse;
 import com.commitmate.backend.application.dto.ApplicationResponse;
 import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectRole;
 import com.commitmate.backend.project.ProjectService;
+import com.commitmate.backend.project.ProjectErrorCode;
+import com.commitmate.backend.project.ProjectException;
 import com.commitmate.backend.project.ProjectStatus;
+import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,9 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
- * 지원하기·지원 취소 (C-2).
+ * 지원하기·지원 취소 (C-2), 승인·거절 (C-3).
  *
  * <p>역할 나누기: "프로젝트를 봐야 알 수 있는 규칙"(내 프로젝트, 마감, 역할)은 여기서,
  * "지원서 혼자 알 수 있는 규칙"(상태 전이, 동기 500자)은 Application 엔티티에서 검사한다.
@@ -32,6 +37,7 @@ public class ApplicationService {
     private final ApplicationRepository applicationRepository;  // 지원서 조회&저장
     private final ProjectService projectService; // B-1의 "다른 모듈이 프로젝트가 필요할 때 쓰는 입구"
     private final UserRepository userRepository;  // A의 사용자 (#59). 보유 기술 확인용
+    private final TeamService teamService;  // B-1 팀 모듈의 입구. 승인된 지원자를 팀원으로 넣을 때 (C-3)
     private final Clock clock;  // 서울 시간 기준 현재 시각 (TimeConfig). 서버가 UTC여도 날짜가 안 밀림
 
     /**
@@ -83,6 +89,108 @@ public class ApplicationService {
             throw new ApplyException(ApplyErrorCode.NOT_APPLICANT);     // // 2. 남의 것이면 403
         }
         application.cancel(); // 3. 상태 변경, save 호출 없음: 트랜잭션이 끝날 때 변경 감지(dirty checking)로 UPDATE
+    }
+
+    /**
+     * 팀장이 지원서를 승인한다 (C-3). 아래가 전부 한 트랜잭션이라, 중간에 하나라도 실패하면 모두 롤백된다.
+     * <ol>
+     *   <li>지원서 PENDING → APPROVED</li>
+     *   <li>지원한 역할의 충원 수 +1 (정원이 찼으면 PROJECT_008 409)</li>
+     *   <li>지원자를 팀원으로 추가 (이미 팀원이면 TEAM_001 409)</li>
+     *   <li>모든 역할 정원이 찼으면 모집 마감(CLOSED) + 남은 검토 중 지원서 전부 거절</li>
+     * </ol>
+     *
+     * <p>동시 승인(남은 1자리에 승인 두 번)은 ProjectRole·Application의 @Version이 막는다 → 늦은 쪽 APPLY_009 409.
+     * 락 방식 비교·부하 테스트는 C-6에서.
+     *
+     * @throws ApplyException 지원서 없음 404, 팀장 아님 403, 모집 중 아님 409
+     * @throws InvalidApplicationStateException PENDING이 아니면 (APPLY_008 409)
+     * @throws ProjectException 역할 정원 참 (PROJECT_008 409)
+     */
+    @Transactional
+    public ApplicationDecisionResponse approve(Long leaderId, Long applicationId) {
+        // 검사 구역
+        Application application = getApplicationAsLeader(leaderId, applicationId);  // 1. 없으면 404, 팀장 아니면 403
+        Project project = application.getProject();
+        if (project.getStatus() != ProjectStatus.RECRUITING) {  // 프로젝트가 모집 중(RECRUITING)인가?
+            // 이미 마감·진행 중인 프로젝트에는 팀원을 더 넣지 않는다 (마감 때 남은 지원서도 이미 거절됨)
+            throw new ApplyException(ApplyErrorCode.PROJECT_NOT_RECRUITING);
+        }
+
+        // 상태를 바꾸기 전에 "이미 처리됨 → 정원 참" 순서로 먼저 확인.
+        // 순서가 거꾸로면, 이미 승인된 지원서를 다시 승인할 때(정원도 찼으면) "이미 처리됨" 대신 "정원 참"이 나감.
+        // approve()·increaseFilled()도 같은 검사를 하지만, 여기서 막으면 아무것도 바꾸기 전에 끝나서 흐름이 읽기 쉬움.
+        if (!application.isPending()) { // 지원서가 아직 PENDING인가?
+            throw new InvalidApplicationStateException(application.getStatus(), "approve");  // APPLY_008 409
+        }
+        ProjectRole role = application.getRole();
+        if (role.isFull()) {    // 지원한 역할에 빈자리가 있나?
+            throw new ProjectException(ProjectErrorCode.ROLE_FULL);     // PROJECT_008 409
+        }
+
+        // 실행 구역
+        application.approve();      // 2. PENDING → APPROVED (위에서 확인했지만 엔티티도 한 번 더 막음)
+        role.increaseFilled();      // 3. 충원 수 +1 (ProjectRole @Version이 올라감 → 동시 승인 감지)
+        teamService.addMember(project.getId(), application.getApplicantId(), role.getRole(),
+                LocalDateTime.now(clock));  // 4. 팀원 추가 (cascade → INSERT)
+
+        int autoRejected = 0;
+        if (project.isAllRolesFull()) {     // 5. 마지막 자리였으면 모집 마감 (B-1 합의, 48d8263)
+            project.close();
+            autoRejected = rejectRemainingPending(project.getId());
+        }
+        return ApplicationDecisionResponse.of(application, autoRejected);
+        // save 호출 없음. JPA는 DB에서 꺼낸 객체를 지켜보다가 바뀐 걸 모아서 커밋 직전에 SQL로 보낸다.
+        //  - application·role·project: 꺼낸 객체의 필드 변경 → UPDATE (변경 감지)
+        //  - teamService.addMember: 꺼낸 팀에 새 팀원 추가 + cascade → INSERT
+        // (새로 만든 객체만 save가 필요하다. 예: 위 apply()의 새 지원서 → saveAndFlush)
+        // 커밋(확정)은 이 @Transactional 메서드가 끝날 때 한 번
+    }
+
+    /**
+     * 팀장이 지원서를 거절한다 (C-3): PENDING → REJECTED. 거절된 사람은 이 프로젝트에 다시 지원할 수 없다(APPLY_006).
+     *
+     * <p>승인과 달리 모집 상태를 검사하지 않는다. 마감일 자동 마감(2주차 @Scheduled)이 close()만 부르면
+     * PENDING 지원서가 남는데, 승인은 막혀 있으니 거절까지 막으면 지원자가 영원히 "검토 중"으로 남기 때문.
+     *
+     * <p>TODO(B 2주차 자동 마감, 태준): 자동 마감 때도 남은 PENDING을 같이 거절해 주세요
+     * (C-3 승인의 rejectRemainingPending()과 같은 처리). 그러면 마감 후 PENDING이 남지 않으므로,
+     * 그때 여기에도 "모집 중일 때만 거절" 검사를 넣을지 다시 정한다 (테스트 rejectAfterClosed도 같이).
+     *
+     * @throws ApplyException 지원서 없음 404, 팀장 아님 403
+     * @throws InvalidApplicationStateException PENDING이 아니면 (APPLY_008 409)
+     */
+    @Transactional
+    public ApplicationDecisionResponse reject(Long leaderId, Long applicationId) {  // 승인과 달리 모집 상태 검사가 없음.
+        Application application = getApplicationAsLeader(leaderId, applicationId);  // 404 / 403
+        application.reject();   // PENDING이 아니면 APPLY_008
+        return ApplicationDecisionResponse.of(application, 0);
+    }   // 거절된 사람은 apply()의 REJECTED → REJECTED_BEFORE 규칙 때문에 다시 지원할 수 없음.
+
+    /** 지원서를 찾고, 요청한 사람이 그 프로젝트의 팀장인지 확인한다 (승인·거절 공통) */
+    private Application getApplicationAsLeader(Long leaderId, Long applicationId) {
+        Application application = applicationRepository.findById(applicationId) // findById는 Optional → 없으면 404
+                .orElseThrow(() -> new ApplyException(ApplyErrorCode.APPLICATION_NOT_FOUND));    // 404
+        if (!application.getProject().isLeader(leaderId)) {     // 지원서에서 프로젝트를 따라가서(LAZY라 이때 SELECT) 팀장 id랑 비교
+            throw new ApplyException(ApplyErrorCode.NOT_LEADER);    // 403
+        }
+        return application;
+    }
+
+    /**
+     * 모집이 마감될 때 아직 검토 중인 지원서를 전부 거절한다. 거절한 개수를 돌려준다.
+     *
+     * <p>방금 승인한 지원서는 PENDING 조회에 안 걸린다. approve()는 메모리에서만 바뀌었지만,
+     * JPA가 이 조회(findBy...)를 실행하기 직전에 모아 둔 UPDATE를 먼저 DB로 보내기 때문이다
+     * (자동 flush, FlushMode.AUTO). 이게 없으면 방금 승인한 지원서도 목록에 섞여서
+     * reject()에서 "APPROVED는 거절 불가" 예외가 난다. 테스트 lastSeatClosesProject가 이 동작을 확인한다.
+     *
+     * <p>2주차 자동 마감(B)에서도 같은 처리가 필요하다 → reject() 주석의 TODO 참고
+     */
+    private int rejectRemainingPending(Long projectId) {
+        List<Application> pending = applicationRepository.findByProject_IdAndStatus(projectId, ApplicationStatus.PENDING);
+        pending.forEach(Application::reject);   // 각 지원서에 reject() 호출. 0개면 forEach가 0번 돌고 0을 돌려줌 (List라서 가능).
+        return pending.size();                  // 응답의 autoRejectedCount
     }
 
     private void validateApplicable(Project project, Long userId) {

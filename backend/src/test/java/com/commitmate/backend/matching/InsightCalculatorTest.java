@@ -26,7 +26,7 @@ class InsightCalculatorTest {
     final InsightCalculator calc = new InsightCalculator();
 
     ApplicantInsight analyze(Map<Long, Integer> applicant, Availability user, Set<String> interests, boolean roleFull) {
-        return calc.analyze(EXAMPLE_REQS, List.of(LEADER), applicant, NAMES, PROJECT_TIME, user, "WEB", interests, roleFull);
+        return calc.analyze(EXAMPLE_REQS, List.of(LEADER), applicant, NAMES, PROJECT_TIME, user, Set.of("WEB"), interests, roleFull);
     }
 
     @Nested @DisplayName("기술별 효과 (상세 3색 막대)")       // @Nested는 테스트를 주제별 폴더처럼 묶어줌
@@ -158,10 +158,22 @@ class InsightCalculatorTest {
             assertThat(reasons.get(0).sentence()).isEqualTo("우대 기술 레벨을 올려 줘요(요구 레벨엔 못 미쳐요): Docker");
         }
 
+        @ParameterizedTest(name = "프로젝트 AI·WEB, 지원자 {0} → 관심 분야 이유 {1}")
+        @CsvSource({
+                "AI|WEB|GAME, true",
+                "AI,          true",    // 하나만 겹쳐도 이유로 보여줌 (점수는 50)
+                "GAME,        false",
+        })
+        void interestReason(String interests, boolean expected) {
+            var reasons = calc.analyze(EXAMPLE_REQS, List.of(LEADER), Map.of(), NAMES, PROJECT_TIME, null,
+                    Set.of("AI", "WEB"), Set.of(interests.split("\\|")), false).reasons();
+            assertThat(reasons.stream().anyMatch(r -> r.type() == Reason.Type.INTEREST_MATCH)).isEqualTo(expected);
+        }
+
         @Test @DisplayName("같은 종류 기술은 한 이유로 묶음")
         void grouped() {
             var two = calc.analyze(EXAMPLE_REQS, List.of(skills("JAVA:3")), skills("SPRING:2 REACT:3"), NAMES,
-                    PROJECT_TIME, null, "WEB", Set.of(), false).reasons();
+                    PROJECT_TIME, null, Set.of("WEB"), Set.of(), false).reasons();
             assertThat(two.get(0).sentence()).isEqualTo("팀에 부족한 필수 기술을 채워요: React·Spring Boot");
         }
 
@@ -185,7 +197,7 @@ class InsightCalculatorTest {
         @Test @DisplayName("팀이 이미 다 채운 프로젝트: 기술 이유 없음, 전부 ALREADY_COVERED")
         void fullyCovered() {
             var full = calc.analyze(EXAMPLE_REQS, List.of(skills("JAVA:3 SPRING:3 REACT:3 DOCKER:3")), APPLICANT_A,
-                    NAMES, PROJECT_TIME, null, "WEB", Set.of(), false);
+                    NAMES, PROJECT_TIME, null, Set.of("WEB"), Set.of(), false);
             assertThat(full.reasons()).isEmpty();
             assertThat(full.skills()).allMatch(s -> s.effect() == SkillEffect.ALREADY_COVERED);
         }
@@ -194,14 +206,14 @@ class InsightCalculatorTest {
     @Test @DisplayName("입력 검사: 요구 기술 없음·레벨 범위 밖이면 예외")
     void validation() {     // 잘못된 입력이면 에러가 나야 통과
         assertThatIllegalArgumentException().isThrownBy(() ->
-                calc.analyze(List.of(), List.of(LEADER), APPLICANT_A, NAMES, PROJECT_TIME, null, "WEB", Set.of(), false));
+                calc.analyze(List.of(), List.of(LEADER), APPLICANT_A, NAMES, PROJECT_TIME, null, Set.of("WEB"), Set.of(), false));
         assertThatIllegalArgumentException().isThrownBy(() ->
-                calc.analyze(EXAMPLE_REQS, List.of(LEADER), Map.of(1L, 5), NAMES, PROJECT_TIME, null, "WEB", Set.of(), false));
+                calc.analyze(EXAMPLE_REQS, List.of(LEADER), Map.of(1L, 5), NAMES, PROJECT_TIME, null, Set.of("WEB"), Set.of(), false));
     }
 
     @Test @DisplayName("이름이 없는 기술은 #id로 표시")
     void unknownName() {
-        var s = calc.analyze(EXAMPLE_REQS, List.of(LEADER), APPLICANT_B, Map.of(), PROJECT_TIME, null, "WEB", Set.of(), false);
+        var s = calc.analyze(EXAMPLE_REQS, List.of(LEADER), APPLICANT_B, Map.of(), PROJECT_TIME, null, Set.of("WEB"), Set.of(), false);
         assertThat(s.reasons().get(0).sentence()).isEqualTo("팀에 부족한 필수 기술을 채워요: #3");
     }
 }

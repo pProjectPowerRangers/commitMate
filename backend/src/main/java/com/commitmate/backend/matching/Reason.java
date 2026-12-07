@@ -24,8 +24,8 @@ public record Reason(Type type, List<String> skills) {
         PREFERRED_RAISED("우대 기술 레벨을 올려 줘요(요구 레벨엔 못 미쳐요)"),
         /** 주당 가능 시간이 프로젝트 기대 시간 이상이고 시간대도 하나 이상 겹침 */
         TIME_FIT("가능 시간과 시간대가 프로젝트와 맞아요"),
-        /** 관심 분야가 프로젝트 분야와 같음 */
-        INTEREST_MATCH("관심 분야가 프로젝트와 같아요");
+        /** 관심 분야가 프로젝트 분야와 하나 이상 겹침 (프로젝트 분야는 1~3개) */
+        INTEREST_MATCH("관심 분야가 프로젝트와 겹쳐요");
 
         private final String text;
         Type(String text) { this.text = text; }

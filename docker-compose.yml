@@ -8,9 +8,39 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     ports:
-      - "3307:3306"
+      # 로컬 개발(IntelliJ)에서 localhost:3307로 접속.
+      # 127.0.0.1에만 열어서 EC2 보안 그룹이 실수로 열려도 DB가 외부에 노출되지 않게 함
+      - "127.0.0.1:3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
+    restart: unless-stopped   # EC2 재부팅 후 app만 살고 DB가 멈춰 있는 상황 방지
+    # app이 DB 준비 전에 뜨면 연결 실패로 죽으므로 준비될 때까지 기다리게 함.
+    # 최초 초기화 중 임시 서버는 소켓만 열려 있어서(--skip-networking) 소켓 ping은 너무 일찍 통과함.
+    # 그래서 app과 같은 방식(TCP + 앱 계정 + commitmate DB)으로 SELECT 1이 될 때를 준비 완료로 봄.
+    # $$는 compose가 아닌 컨테이너 안에서 변수를 풀게 해서 docker inspect에 비밀번호가 찍히지 않게 함.
+    # 변수는 큰따옴표로 감쌈: 비밀번호에 공백·*가 있어도 셸이 인자를 쪼개거나 글롭으로 풀지 않게.
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -P 3306 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" -D \"$$MYSQL_DATABASE\" -e 'SELECT 1' > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  # 배포용 백엔드. 로컬 개발 중에는 `docker compose up -d mysql`로 DB만 띄우면 됨
+  app:
+    build: ./backend
+    container_name: commitmate-app
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/commitmate
+      DB_USERNAME: commitmate
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   mysql-data:

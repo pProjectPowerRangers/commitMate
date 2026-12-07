@@ -16,7 +16,7 @@ public class InsightCalculator {
      * <p>입력은 3묶음
      * <ul>
      *   <li>기술: reqs, members, applicant, skillNames</li>
-     *   <li>시간·분야: project, user, projectField, interests</li>
+     *   <li>시간·분야: project, user, projectFields, interests</li>
      *   <li>역할: roleFull</li>
      * </ul>
      *
@@ -26,8 +26,8 @@ public class InsightCalculator {
      * @param skillNames   기술 id → 화면 이름. 없으면 "#id"로 표시
      * @param project      프로젝트 1인당 기대 시간 H + 시간대
      * @param user         지원자 가능 시간 h + 시간대 (미입력이면 weeklyHours null)
-     * @param projectField 프로젝트 분야. TODO(ProjectField): enum 전환 (이슈 #3)
-     * @param interests    지원자 관심 분야
+     * @param projectFields 프로젝트 분야 1~3개. TODO(ProjectField): enum 전환 (이슈 #3)
+     * @param interests    지원자 관심 분야. 프로젝트 분야와 하나라도 겹치면 INTEREST_MATCH 이유
      * @param roleFull     지원한 역할 정원이 이미 찼는지 → true면 ROLE_FULL 배지
      * @return 기술별 비교표 + 배지 + 추천 이유 (ApplicantInsight)
      * @throws IllegalArgumentException 요구 기술이 없거나 레벨이 1~4 밖일 때
@@ -36,7 +36,7 @@ public class InsightCalculator {
     public ApplicantInsight analyze(List<SkillRequirement> reqs, List<Map<Long, Integer>> members,
                                     Map<Long, Integer> applicant, Map<Long, String> skillNames,
                                     Availability project, Availability user,
-                                    String projectField, Set<String> interests, boolean roleFull) {
+                                    Set<String> projectFields, Set<String> interests, boolean roleFull) {   // 프로젝트 분야 1~3개라 Set
         if (reqs == null || reqs.isEmpty()) throw new IllegalArgumentException("at least one skill requirement");
         members.forEach(Levels::checkAll);
         Levels.checkAll(applicant);
@@ -55,7 +55,7 @@ public class InsightCalculator {
         // ② 비교표를 재료로 나머지
         boolean slotMatch = project != null && user != null && overlaps(project, user);
         return new ApplicantInsight(summary(skills, slotMatch), badges(skills, roleFull), skills,
-                extraSkills(reqs, applicant, names), reasons(skills, project, user, projectField, interests));
+                extraSkills(reqs, applicant, names), reasons(skills, project, user, projectFields, interests));
     }
 
     /** 필수 먼저 → 팀 충족도(teamMax / r, 최대 1) 낮은 것 먼저 → 이름. balance API와 같은 순서 */
@@ -113,7 +113,7 @@ public class InsightCalculator {
      * 그 뒤 시간·관심 분야가 맞으면 추가. EnumMap이라 Type 선언 순서 = 이유 순서
      */
     private List<Reason> reasons(List<ApplicantInsight.SkillComparison> skills, Availability project, Availability user,
-                                 String projectField, Set<String> interests) {
+                                 Set<String> projectFields, Set<String> interests) {
         Map<Reason.Type, List<String>> bySkill = new EnumMap<>(Reason.Type.class);  // EnumMap은 꺼낼 때 Type 선언 순서(필수 충족 → 필수 보강 → 우대 충족 → …)대로 나옴. 그래서 따로 정렬 필요 X.
         for (var s : skills) {
             if (s.effect() != SkillEffect.FILLS) continue;      // FILLS가 아니면 건너뛰고 다음 기술로
@@ -127,8 +127,9 @@ public class InsightCalculator {
         bySkill.forEach((t, names) -> out.add(new Reason(t, names)));
 
         if (project != null && user != null && timeFits(project, user)) out.add(new Reason(Reason.Type.TIME_FIT, List.of()));
-        if (projectField != null && interests != null && interests.contains(projectField))
-            out.add(new Reason(Reason.Type.INTEREST_MATCH, List.of()));
+        // 관심 분야 점수가 0보다 크면(= 하나라도 겹치면) 이유로 보여줌. 몇 개 겹쳤는지는 점수(interest)에 이미 나옴
+        if (projectFields != null && interests != null && projectFields.stream().anyMatch(interests::contains)) // 프로젝트 분야를 하나씩 꺼내 보다가 지원자 관심 분야에 하나라도 있으면 바로 true.
+            out.add(new Reason(Reason.Type.INTEREST_MATCH, List.of()));     // true면 추천 이유 목록(out)에 "관심 분야가 프로젝트와 겹쳐요"를 추가
         return out;
     }
 
