@@ -1,6 +1,7 @@
 import { Badge, Group, Stack, Tabs, Text, Title } from '@mantine/core'
 import { useParams, useSearchParams } from 'react-router'
 import { PagePlaceholder } from '../components/PagePlaceholder'
+import { IS_BALANCE_MOCK } from '../api/balance'
 import { TeamBalanceTab } from './manage/TeamBalanceTab'
 import NotFoundPage from './NotFoundPage'
 
@@ -49,13 +50,13 @@ export default function ProjectManagePage() {
           <TeamBalanceTab projectId={projectId} onReviewApplicants={() => changeTab('applicants')} />
         </Tabs.Panel>
       </Tabs>
-      {import.meta.env.DEV && tab === 'balance' && (
+      {import.meta.env.DEV && IS_BALANCE_MOCK && tab === 'balance' && (
         <Group gap={6}>
           <Badge size="xs" variant="outline" color="gray">
             개발
           </Badge>
           <Text size="xs" c="dimmed">
-            C-4 API 전까지 목 데이터 · 주소에 &balanceMock=partial | all-covered | no-skills | forbidden | error
+            예시 바꿔 보기: 주소에 &balanceMock=partial | all-covered | no-skills | forbidden | error
           </Text>
         </Group>
       )}

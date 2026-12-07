@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Center, Grid, Group, Paper, Progress, RingProgress, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { fetchTeamBalance, teamBalanceQueryKey, type BalanceRole, type SuggestionType, type TeamBalance } from '../../api/balance'
+import { IS_BALANCE_MOCK, fetchTeamBalance, teamBalanceQueryKey, type BalanceRole, type SuggestionType, type TeamBalance } from '../../api/balance'
 import type { ApiError } from '../../api/errors'
 import { PageLoader } from '../../components/PageLoader'
 import { SkillLevelChart } from './SkillLevelChart'
@@ -149,6 +149,11 @@ export function TeamBalanceTab({ projectId, onReviewApplicants }: Props) {
 
   return (
     <Stack gap="md">
+      {IS_BALANCE_MOCK && (
+        <Alert color="yellow" variant="light" title="예시 데이터예요">
+          팀 밸런스 API 연결 전이라 모든 프로젝트에 같은 예시가 보여요. 실제 팀원·지원자 정보가 아니에요.
+        </Alert>
+      )}
       <Group justify="space-between">
         <Text size="xs" c="dimmed">
           승인된 팀원(팀장 포함) 기준 · {calculatedAtFormat.format(new Date(calculatedAt))} 계산

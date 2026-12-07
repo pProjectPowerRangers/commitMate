@@ -57,10 +57,11 @@ export type TeamBalance = {
 }
 
 // TODO(C-4): 팀 밸런스 API가 main에 들어오면 false로 바꾸고 src/mocks/balance.ts를 지운다
-const USE_MOCK = true
+/** true면 실제 API 대신 예시 데이터를 쓴다. 운영 빌드에서도 화면에 예시 데이터라는 안내를 띄운다 */
+export const IS_BALANCE_MOCK = true
 
 export async function fetchTeamBalance(projectId: number, signal?: AbortSignal): Promise<TeamBalance> {
-  if (USE_MOCK) return mockTeamBalance(projectId, signal)
+  if (IS_BALANCE_MOCK) return mockTeamBalance(projectId, signal)
   const { data } = await api.get<TeamBalance>(`/projects/${projectId}/balance`, { signal })
   return data
 }

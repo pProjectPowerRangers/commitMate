@@ -118,6 +118,8 @@ export function SkillLevelChart({ skills }: { skills: BalanceSkill[] }) {
       <BarChart
         layout="vertical"
         data={skills}
+        // responsive: 창 크기·확대 배율이 바뀌면 카드 너비를 다시 재서 그린다 (없으면 처음 크기에 고정)
+        responsive
         width="100%"
         height={skills.length * ROW_HEIGHT + 40}
         margin={{ top: 8, right: 24, bottom: 8, left: 8 }}
