@@ -1,8 +1,251 @@
-import { useParams } from 'react-router'
-import { PagePlaceholder } from '../components/PagePlaceholder'
+import {
+  Anchor,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Center,
+  Grid,
+  Group,
+  Paper,
+  Progress,
+  Stack,
+  Text,
+  Title,
+  Tooltip,
+} from '@mantine/core'
+import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { fetchProject, type ProjectDetail, type TeamMember } from '../api/projects'
+import { useSession } from '../auth/useSession'
+import { PageLoader } from '../components/PageLoader'
+import { SkillBadges } from '../components/project/SkillBadges'
+import { FIELD_LABELS, ROLE_LABELS, STATUS_COLORS, STATUS_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
+import { dDayLabel, daysUntil, shortDate } from '../lib/date'
+import NotFoundPage from './NotFoundPage'
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Stack gap="sm">
+      <Title order={4}>{title}</Title>
+      {children}
+    </Stack>
+  )
+}
+
+/** 현재 팀 구성. TODO(A-1 머지 후): 서버가 이름을 주면 "사용자 #id" 대신 이름 */
+function MemberList({ members }: { members: TeamMember[] }) {
+  return (
+    <Stack gap="xs">
+      {members.map((member) => (
+        <Group key={member.userId} gap="sm">
+          <Avatar radius="xl" color={member.leader ? 'blue' : 'gray'}>
+            {ROLE_LABELS[member.role].slice(0, 1)}
+          </Avatar>
+          <div>
+            <Group gap={6}>
+              <Anchor component={Link} to={`/users/${member.userId}`} fw={600} size="sm">
+                사용자 #{member.userId}
+              </Anchor>
+              {member.leader && (
+                <Badge size="xs" variant="light">
+                  팀장
+                </Badge>
+              )}
+            </Group>
+            <Text size="xs" c="dimmed">
+              {ROLE_LABELS[member.role]}
+            </Text>
+          </div>
+        </Group>
+      ))}
+    </Stack>
+  )
+}
+
+/** 역할별 모집 현황: 정원 대비 찬 자리 */
+function RoleStatus({ project }: { project: ProjectDetail }) {
+  return (
+    <Stack gap="sm">
+      {project.roles.map((role) => (
+        <div key={role.role}>
+          <Group justify="space-between" mb={4}>
+            <Text size="sm" fw={600}>
+              {ROLE_LABELS[role.role]}
+            </Text>
+            <Text size="sm" c={role.remaining > 0 ? 'teal' : 'dimmed'}>
+              {role.filled}/{role.capacity} · {role.remaining > 0 ? `${role.remaining}자리 남음` : '마감'}
+            </Text>
+          </Group>
+          <Progress value={(role.filled / role.capacity) * 100} color={role.remaining > 0 ? 'teal' : 'gray'} size="sm" />
+        </div>
+      ))}
+    </Stack>
+  )
+}
+
+/**
+ * 지원하기 버튼 자리. 실제 지원(모달·API)은 C-5에서 붙인다.
+ * 로그인이 필요한 동작이라 누르기 전에 로그인 상태를 본다 (프론트 README "로그인 상태" 권장안)
+ */
+function ApplyButton({ project }: { project: ProjectDetail }) {
+  const { status } = useSession()
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const open = project.status === 'RECRUITING' && daysUntil(project.deadline) >= 0
+  const hasSeat = project.roles.some((role) => role.remaining > 0)
+
+  if (!open || !hasSeat) {
+    return (
+      <Button fullWidth size="md" disabled>
+        {open ? '남은 자리가 없어요' : '모집이 끝났어요'}
+      </Button>
+    )
+  }
+  if (status === 'checking') {
+    return (
+      <Button fullWidth size="md" loading>
+        지원하기
+      </Button>
+    )
+  }
+  if (status === 'anonymous') {
+    return (
+      <Button fullWidth size="md" onClick={() => void navigate('/login', { state: { from: location } })}>
+        로그인하고 지원하기
+      </Button>
+    )
+  }
+  if (status === 'unavailable') {
+    return (
+      <Tooltip label="상단의 '다시 연결' 후 다시 시도해 주세요" withArrow>
+        <Button fullWidth size="md" disabled>
+          지원하기
+        </Button>
+      </Tooltip>
+    )
+  }
+  // TODO(C-5): 지원 모달 열기
+  return (
+    <Tooltip label="지원 기능은 준비 중이에요" withArrow>
+      <Button fullWidth size="md" disabled>
+        지원하기
+      </Button>
+    </Tooltip>
+  )
+}
 
 /** 프로젝트 상세 — 소개, 요구 기술, 현재 팀 구성, 내 매칭 미리보기, 지원하기 */
 export default function ProjectDetailPage() {
-  const { projectId } = useParams()
-  return <PagePlaceholder title={`프로젝트 상세 (#${projectId})`} owner="태준, 서연" />
+  const { projectId: rawId } = useParams()
+  const projectId = Number(rawId)
+  const validId = Number.isInteger(projectId) && projectId > 0
+
+  const { data: project, isPending, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ['projects', projectId],
+    queryFn: ({ signal }) => fetchProject(projectId, signal),
+    enabled: validId,
+    meta: { handlesError: true },
+  })
+
+  if (!validId || error?.status === 404) return <NotFoundPage />
+  if (isError) {
+    return (
+      <Center h={240}>
+        <Stack align="center" gap="xs">
+          <Text fw={600}>프로젝트를 불러오지 못했어요</Text>
+          <Text c="dimmed" size="sm">
+            {error.message}
+          </Text>
+          <Button variant="light" loading={isFetching} onClick={() => void refetch()}>
+            다시 시도
+          </Button>
+        </Stack>
+      </Center>
+    )
+  }
+  if (isPending) return <PageLoader />
+
+  const open = project.status === 'RECRUITING' && daysUntil(project.deadline) >= 0
+
+  return (
+    <Stack gap="lg">
+      <Anchor component={Link} to="/" size="sm" c="dimmed">
+        ← 프로젝트 목록
+      </Anchor>
+
+      <Stack gap="xs">
+        <Group gap={6}>
+          <Badge color={STATUS_COLORS[project.status]} variant="light">
+            {STATUS_LABELS[project.status]}
+          </Badge>
+          {project.fields.map((field) => (
+            <Badge key={field} color="gray" variant="light" tt="none">
+              {FIELD_LABELS[field]}
+            </Badge>
+          ))}
+        </Group>
+        <Title order={2}>{project.title}</Title>
+        <Text c="dimmed" size="sm">
+          모집 마감 {shortDate(project.deadline)}
+          {open && ` (${dDayLabel(project.deadline)})`} · 활동 {shortDate(project.startDate)} ~{' '}
+          {shortDate(project.endDate)} · 주 {project.weeklyHours}시간
+          {project.timeSlots.length > 0 && ` · ${project.timeSlots.map((slot) => TIME_SLOT_LABELS[slot]).join(', ')}`}
+        </Text>
+      </Stack>
+
+      <Grid gap="xl">
+        <Grid.Col span={8}>
+          <Stack gap="xl">
+            <Section title="소개">
+              <Text style={{ whiteSpace: 'pre-wrap' }}>{project.description}</Text>
+            </Section>
+
+            <Section title="요구 기술">
+              {project.skills.length > 0 ? (
+                <Stack gap={6}>
+                  <SkillBadges skills={project.skills} showLevel />
+                  <Text size="xs" c="dimmed">
+                    진한 배지는 필수, 연한 배지는 우대 기술이에요. Lv.은 기대하는 숙련도(1~4)예요.
+                  </Text>
+                </Stack>
+              ) : (
+                <Text c="dimmed" size="sm">
+                  정해진 기술이 없어요.
+                </Text>
+              )}
+            </Section>
+
+            <Section title={`현재 팀 구성 (${project.members.length}명)`}>
+              <MemberList members={project.members} />
+            </Section>
+          </Stack>
+        </Grid.Col>
+
+        <Grid.Col span={4}>
+          <Stack gap="md" pos="sticky" top={80}>
+            <Card withBorder radius="md" padding="lg">
+              <Stack gap="md">
+                <Text fw={700}>모집 현황</Text>
+                <RoleStatus project={project} />
+                <ApplyButton project={project} />
+              </Stack>
+            </Card>
+
+            {/* TODO(서연): 내 매칭 미리보기 — 로그인한 사용자와 이 프로젝트의 매칭 점수·이유 */}
+            <Paper withBorder radius="md" p="lg" bg="gray.0">
+              <Text fw={700} size="sm">
+                내 매칭 미리보기
+              </Text>
+              <Text c="dimmed" size="xs">
+                준비 중이에요.
+              </Text>
+            </Paper>
+          </Stack>
+        </Grid.Col>
+      </Grid>
+    </Stack>
+  )
 }
