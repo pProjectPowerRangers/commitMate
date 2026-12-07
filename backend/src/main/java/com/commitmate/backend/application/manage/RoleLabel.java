@@ -14,7 +14,7 @@ final class RoleLabel {
         return switch (role) {
             case BACKEND -> "백엔드";
             case FRONTEND -> "프론트엔드";
-            case DEVOPS -> "데브옵스";
+            case DEVOPS -> "DevOps";
             case AI_DATA -> "AI·데이터";
             case UI_UX -> "UI/UX";
             case PLANNING -> "기획";

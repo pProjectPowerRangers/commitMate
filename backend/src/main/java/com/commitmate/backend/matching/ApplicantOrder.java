@@ -27,11 +27,14 @@ public final class ApplicantOrder {
 
     /** sort=match: 매칭 점수 desc → 지원일 asc. 기여도는 안 봄. */
     public static final Comparator<Ranked> MATCH =
-            Comparator.comparing(Ranked::matchScore, Comparator.reverseOrder())
-                    .thenComparing(Ranked::appliedAt);
+            Comparator.comparing(Ranked::matchScore, Comparator.reverseOrder())     // Comparator는 "두 개를 받아서 누가 앞인지 정하는 규칙"
+                    .thenComparing(Ranked::appliedAt);      // 점수가 같을 때만 다음 기준을 봄.
 
     /** sort=date: 지원일 asc (먼저 지원한 사람이 위). 같은 시각이면 지원서 번호가 작은(먼저 저장된) 쪽이 위. */
     public static final Comparator<Ranked> DATE =
             Comparator.comparing(Ranked::appliedAt)
-                    .thenComparingLong(Ranked::applicationId);
+                    .thenComparingLong(Ranked::applicationId);  // 비교할 값이 long일 때 쓰는 버전.
+    // 왜 DATE에만 applicationId를 붙였을까?
+    // 지원 시각이 초 단위까지 완전히 같으면 순서가 매번 달라질 수 있음. 그래서 지원서 번호가 작은 쪽, 즉 DB에 먼저 저장된 쪽을 위로 고정했음.
+    // MATCH도 점수와 시각이 둘 다 같으면 똑같은 문제가 생길 수 있음. 그런데 기존 DEFAULT와 모양을 맞추려고 거기엔 안 붙임.
 }
