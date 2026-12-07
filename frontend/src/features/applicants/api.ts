@@ -1,7 +1,20 @@
-// 지원자 API 호출. 지금은 목 데이터를 돌려주고, C-4 서버가 생기면 함수 안만 fetch로 바꾼다.
-// 화면 컴포넌트는 이 함수들만 부르므로, 바꿀 때 화면 코드는 그대로 둔다.
-import { MOCK_DETAILS, MOCK_LIST } from './mock/applicants.mock'
-import type { ApplicantDetail, ApplicantList, ApplicantListItem, ApplicantSort } from './types'
+// 지원자 API 호출. 화면 컴포넌트는 이 함수들만 부르므로, 서버로 바꿀 때 화면 코드는 그대로 둔다.
+// - 목록·상세(C-4)는 아직 서버에 없어서 USE_MOCK이 true인 동안 목 데이터를 돌려준다
+// - 승인·거절(C-3)은 서버에 이미 있다. 단 목 목록의 지원서 번호(300, 301)는 DB에 없으므로
+//   목 모드에서는 승인·거절도 목 데이터 안에서만 처리한다 (화면 흐름 확인용)
+import { api } from '../../api/client'
+import { decideMock, getMockDetail, getMockList } from './mock/applicants.mock'
+import type {
+  ApplicantDetail,
+  ApplicantList,
+  ApplicantSort,
+  ApplicantStatusFilter,
+  ApplicationDecision,
+  DecisionAction,
+} from './types'
+
+/** C-4 백엔드가 머지되면 false로 바꾸고, mock 폴더와 아래 delay를 지운다 */
+export const USE_MOCK = true
 
 /** 서버 응답처럼 보이게 약간 늦게 돌려줌 (로딩 화면 확인용) */
 const MOCK_DELAY_MS = 300
@@ -10,33 +23,28 @@ function delay<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), MOCK_DELAY_MS))
 }
 
-/**
- * 목 데이터 전용 정렬. 진짜 서버는 정렬해서 내려주므로 C-4 연결 후엔 지울 부분.
- * 규칙은 docs/api/applicants.md 1장과 같다.
- */
-function sortLikeServer(list: ApplicantListItem[], sort: ApplicantSort): ApplicantListItem[] {
-  const byDate = (a: ApplicantListItem, b: ApplicantListItem) => a.appliedAt.localeCompare(b.appliedAt)
-  const byMatch = (a: ApplicantListItem, b: ApplicantListItem) => b.matchScore - a.matchScore || byDate(a, b)
-  const byContribution = (a: ApplicantListItem, b: ApplicantListItem) =>
-    (b.contribution ?? 0) - (a.contribution ?? 0) || byMatch(a, b)
-
-  const compare = sort === 'date' ? byDate : sort === 'match' ? byMatch : byContribution
-  return [...list].sort(compare)
+/** GET /api/projects/{projectId}/applicants?sort=…&status=… — 목록 (서버가 정렬해서 내려줌) */
+export async function fetchApplicants(
+  projectId: number,
+  sort: ApplicantSort,
+  status: ApplicantStatusFilter,
+): Promise<ApplicantList> {
+  if (USE_MOCK) return delay(getMockList(projectId, sort, status))
+  // api의 baseURL이 /api라서 경로는 /projects/...부터 쓴다. axios 응답에서 본문은 .data
+  const response = await api.get<ApplicantList>(`/projects/${projectId}/applicants`, { params: { sort, status } })
+  return response.data
 }
 
-/** GET /api/projects/{projectId}/applicants?sort=…&status=PENDING
- *  목록 가져오기!
- * */
-export async function fetchApplicants(projectId: number, sort: ApplicantSort): Promise<ApplicantList> {
-  // TODO(C-4): return apiClient.get(`/api/projects/${projectId}/applicants`, { params: { sort, status: 'PENDING' } })
-  return delay({ ...MOCK_LIST, projectId, sort, applicants: sortLikeServer(MOCK_LIST.applicants, sort) })
-}
-
-/** GET /api/projects/{projectId}/applicants/{applicationId} */
+/** GET /api/projects/{projectId}/applicants/{applicationId} — 상세 */
 export async function fetchApplicantDetail(projectId: number, applicationId: number): Promise<ApplicantDetail> {
-  // TODO(C-4): return apiClient.get(`/api/projects/${projectId}/applicants/${applicationId}`)
-  void projectId
-  const detail = MOCK_DETAILS[applicationId]
-  if (!detail) throw new Error('APPLICATION_NOT_FOUND')
-  return delay(detail)
+  if (USE_MOCK) return delay(getMockDetail(applicationId))
+  const response = await api.get<ApplicantDetail>(`/projects/${projectId}/applicants/${applicationId}`)
+  return response.data
+}
+
+/** POST /api/applications/{applicationId}/approve 또는 /reject — 팀장만 (아니면 403 APPLY_014) */
+export async function decideApplication(applicationId: number, action: DecisionAction): Promise<ApplicationDecision> {
+  if (USE_MOCK) return delay(decideMock(applicationId, action))
+  const response = await api.post<ApplicationDecision>(`/applications/${applicationId}/${action}`)
+  return response.data
 }

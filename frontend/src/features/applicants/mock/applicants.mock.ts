@@ -1,6 +1,15 @@
 // 목 데이터. docs/api/mock/applicants-sample.json, applicant-detail-sample.json 을 그대로 옮김.
 // C-4 백엔드 API가 생기면 api.ts가 이 파일 대신 서버를 부른다.
-import type { ApplicantDetail, ApplicantList } from '../types'   // 타입 가져오기
+import { ApiError } from '../../../api/errors'
+import type {
+  ApplicantDetail,
+  ApplicantList,
+  ApplicantListItem,
+  ApplicantSort,
+  ApplicantStatusFilter,
+  ApplicationDecision,
+  DecisionAction,
+} from '../types' // 타입 가져오기
 
 export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모양이어야 해!
   projectId: 12,
@@ -105,4 +114,45 @@ export const MOCK_DETAILS: Record<number, ApplicantDetail> = {
     ],
     badges: [],
   },
+}
+
+// ---- 아래는 목 데이터를 서버처럼 쓰기 위한 함수. C-4 연결 후 이 파일째 지운다 ----
+
+/** 목 데이터 전용 정렬. 진짜 서버는 정렬해서 내려준다. 규칙은 docs/api/applicants.md 1장과 같다 */
+function sortLikeServer(list: ApplicantListItem[], sort: ApplicantSort): ApplicantListItem[] {
+  const byDate = (a: ApplicantListItem, b: ApplicantListItem) => a.appliedAt.localeCompare(b.appliedAt)
+  const byMatch = (a: ApplicantListItem, b: ApplicantListItem) => b.matchScore - a.matchScore || byDate(a, b)
+  const byContribution = (a: ApplicantListItem, b: ApplicantListItem) =>
+    (b.contribution ?? 0) - (a.contribution ?? 0) || byMatch(a, b)
+
+  const compare = sort === 'date' ? byDate : sort === 'match' ? byMatch : byContribution
+  return [...list].sort(compare)
+}
+
+/** 목록: 상태로 거른 뒤 정렬. 승인·거절된 지원서는 서버처럼 기여도를 null로 */
+export function getMockList(projectId: number, sort: ApplicantSort, status: ApplicantStatusFilter): ApplicantList {
+  const filtered = MOCK_LIST.applicants
+    .filter((item) => item.status === status)
+    .map((item) => (item.status === 'PENDING' ? item : { ...item, contribution: null }))
+  return { ...MOCK_LIST, projectId, sort, status, applicants: sortLikeServer(filtered, sort) }
+}
+
+/** 상세: 없는 번호면 서버처럼 404 */
+export function getMockDetail(applicationId: number): ApplicantDetail {
+  const detail = MOCK_DETAILS[applicationId]
+  if (!detail) throw new ApiError(404, 'APPLY_001', '지원서를 찾을 수 없습니다.')
+  return detail
+}
+
+/** 승인·거절: 목 데이터의 상태만 바꾼다. 이미 처리된 지원서면 서버처럼 409 APPLY_008 */
+export function decideMock(applicationId: number, action: DecisionAction): ApplicationDecision {
+  const item = MOCK_LIST.applicants.find((a) => a.applicationId === applicationId)
+  const detail = MOCK_DETAILS[applicationId]
+  if (!item || !detail) throw new ApiError(404, 'APPLY_001', '지원서를 찾을 수 없습니다.')
+  if (item.status !== 'PENDING') throw new ApiError(409, 'APPLY_008', '이미 처리된 지원서입니다.')
+
+  const status = action === 'approve' ? 'APPROVED' : 'REJECTED'
+  item.status = status
+  detail.status = status
+  return { applicationId, status, projectStatus: 'RECRUITING', autoRejectedCount: 0 }
 }

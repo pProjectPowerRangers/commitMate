@@ -1,8 +1,11 @@
 // 지원자 API 응답 타입. docs/api/applicants.md 명세와 1:1로 맞춘다.
 // 명세가 바뀌면 이 파일부터 고친다.
 
-/** 지원서 상태 */
-export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+/** 지원서 상태 (백엔드 ApplicationStatus와 같음. CANCELED = 지원자가 스스로 취소) */
+export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELED'
+
+/** 목록 필터로 고를 수 있는 상태. 취소한 지원서는 팀장에게 보여 줄 필요가 없어서 뺀다 */
+export type ApplicantStatusFilter = Exclude<ApplicationStatus, 'CANCELED'>
 
 /** 목록 정렬 기준 (서버가 정렬해서 내려줌) */
 export type ApplicantSort = 'contribution' | 'match' | 'date'
@@ -84,3 +87,17 @@ export interface ApplicantDetail extends Omit<ApplicantListItem, 'applicant' | '
   /** 추천 이유 문장 (상세 전용) */
   reasons: string[]
 }
+
+/** 승인·거절 직후 응답 (백엔드 ApplicationDecisionResponse) */
+export interface ApplicationDecision {
+  applicationId: number
+  /** 처리한 지원서의 새 상태 */
+  status: 'APPROVED' | 'REJECTED'
+  /** 이번 승인으로 정원이 다 차면 CLOSED */
+  projectStatus: 'RECRUITING' | 'CLOSED' | 'IN_PROGRESS' | 'COMPLETED'
+  /** 마감되면서 자동으로 거절된 남은 지원서 수 */
+  autoRejectedCount: number
+}
+
+/** 승인인지 거절인지 */
+export type DecisionAction = 'approve' | 'reject'

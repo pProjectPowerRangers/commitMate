@@ -1,5 +1,5 @@
 // 서버가 내려준 코드 값(영어 대문자)을 화면 글자로 바꾸는 표. 문구를 바꿀 땐 여기만 고친다.
-import type { ApplicantBadge, ApplicantSort, SkillEffect } from './types'
+import type { ApplicantBadge, ApplicantSort, ApplicantStatusFilter, ApplicationStatus, SkillEffect } from './types'
 
 /** 정렬 버튼 순서와 글자 */
 export const SORT_OPTIONS: { value: ApplicantSort; label: string }[] = [
@@ -7,6 +7,21 @@ export const SORT_OPTIONS: { value: ApplicantSort; label: string }[] = [
   { value: 'match', label: '매칭순' },
   { value: 'date', label: '지원일순' },
 ] // 화면에선 이 배열을 돌면서 버튼 3개를 그림.
+
+/** 상태 필터 순서와 글자 */
+export const STATUS_FILTER_OPTIONS: { value: ApplicantStatusFilter; label: string }[] = [
+  { value: 'PENDING', label: '검토 중' },
+  { value: 'APPROVED', label: '승인함' },
+  { value: 'REJECTED', label: '거절함' },
+]
+
+/** 카드에 붙는 상태 글자 + Mantine 색 이름 */
+export const STATUS_BADGE: Record<ApplicationStatus, { label: string; color: string }> = {
+  PENDING: { label: '검토 중', color: 'blue' },
+  APPROVED: { label: '승인', color: 'teal' },
+  REJECTED: { label: '거절', color: 'gray' },
+  CANCELED: { label: '지원 취소', color: 'gray' },
+}
 
 /** 목록 카드 배지 글자 */
 export const BADGE_LABEL: Record<ApplicantBadge, string> = {
