@@ -3,3 +3,8 @@
 spring:
   datasource:
     password: 여기에_비밀번호
+
+jwt:
+  secret: 여기에 랜덤_문자열
+# PowerShell에 [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))
+# 복사해서 실행하면, 문자열이 나오는데 그걸 복사하세요!!

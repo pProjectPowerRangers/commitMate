@@ -1,7 +1,6 @@
 package com.commitmate.backend.application;
 
 import com.commitmate.backend.application.dto.ApplicationDecisionResponse;
-import com.commitmate.backend.global.config.SecurityConfig;
 import com.commitmate.backend.project.ProjectErrorCode;
 import com.commitmate.backend.project.ProjectException;
 import com.commitmate.backend.project.ProjectStatus;
@@ -11,10 +10,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -27,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(ApplicationController.class)
 // @WebMvcTest는 보안 설정을 자동으로 안 넣어 줌 → 직접 넣어야 '전부 허용'이 적용돼 401/403 없이 테스트됨
 // (#56에서 TempSecurityConfig → SecurityConfig로 통합)
-@Import(SecurityConfig.class)
+@AutoConfigureMockMvc(addFilters = false) // 보안 필터 끄고 응답 코드만 확인
 @DisplayName("승인·거절 API 응답 코드 (C-3)")
 class ApplicationDecisionControllerTest {
 

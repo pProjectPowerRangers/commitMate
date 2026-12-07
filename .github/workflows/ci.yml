@@ -50,6 +50,8 @@ jobs:
       SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/commitmate
       SPRING_DATASOURCE_USERNAME: commitmate
       SPRING_DATASOURCE_PASSWORD: ci-password
+      # CI 전용 일회용 JWT 키 ( 배포 서버 키는 GitHub Secrets로 따로 관리)
+      JWT_SECRET: ci-only-jwt-secret-0123456789-abcdefghij
 
     steps:
       - uses: actions/checkout@v7
