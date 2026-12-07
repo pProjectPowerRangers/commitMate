@@ -29,9 +29,9 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 | 항목 | 값 | 비고 |
 |---|---|---|
 | 앱 포트 | 8080 | 보안 그룹에서 열림 |
-| MySQL 포트 | 호스트 3307 → 컨테이너 3306 | **보안 그룹에서 열지 않는다.** Docker는 ufw를 우회하므로 보안 그룹이 유일한 차단막 |
+| MySQL 포트 | 호스트 `127.0.0.1:3307` → 컨테이너 3306 | 서버 안에서만 접속된다. 보안 그룹에서도 열지 않는다 |
 | 앱 프로필 | `prod` | DB 접속 정보는 환경 변수로 받음 (`application-prod.yml`) |
-| 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` |
+| 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` |
 | 기동 순서 | mysql이 healthy가 된 뒤 app | 헬스체크: TCP + 앱 계정 + `SELECT 1` |
 | 재부팅 | 두 컨테이너 모두 자동 복구 | Docker 자동 시작(`systemctl enable docker`) + `restart: unless-stopped` |
 
@@ -96,12 +96,14 @@ cd commitMate
 cat > .env <<EOF
 MYSQL_PASSWORD=$(openssl rand -hex 16)
 MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
+JWT_SECRET=$(openssl rand -base64 48)
 EOF
 chmod 600 .env
 ```
 
 - 비밀번호는 서버에서 랜덤으로 만들어 채팅·문서에 옮기지 않는다
 - **DB가 만들어진 뒤에는 `.env`만 바꾸지 않는다.** MySQL은 처음 초기화할 때의 비밀번호를 기억해서 앱이 접속하지 못한다. 바꾸는 방법은 [부록 A](#부록-a-db-비밀번호-바꾸기)
+- `JWT_SECRET`은 로그인 토큰 서명 키다 (32바이트 이상, 없으면 앱이 시작하지 않는다). **한 번 정하면 바꾸지 않는다.** 바꾸면 발급된 로그인 토큰이 모두 무효가 된다
 
 ### 1-7. 실행과 확인
 
@@ -143,6 +145,10 @@ curl -s http://localhost:8080/actuator/health
 - DB 데이터(볼륨)는 그대로 유지된다
 - 배포 중 앱이 수십 초 내려가 있다 (무중단 아님)
 - D-7(GitHub Actions 자동 배포)이 끝나면 main 병합만으로 이 과정이 자동으로 된다
+- 새 환경 변수가 필요한 변경이면 `git pull` 전에 `.env`에 먼저 추가한다. 예: `JWT_SECRET`이 없는 서버(#68 이전에 만든 서버)는
+  ```bash
+  echo "JWT_SECRET=$(openssl rand -base64 48)" >> .env
+  ```
 
 ## 3. 롤백
 
@@ -198,7 +204,7 @@ IP 변경을 줄이려면 작업이 끝나도 인스턴스를 중지하지 않�
 | SSH 접속 안 됨 | IP 변경 여부, 보안 그룹 22번 소스가 지금 내 IP인지, `.pem` 권한 |
 | 빌드 중 `Killed` | 메모리 부족 → `free -h`로 스왑 확인, 인스턴스 유형 |
 | mysql이 계속 `starting` | `docker compose logs mysql`, `.env`만 바꾸고 DB 계정 비밀번호는 그대로가 아닌지 ([부록 A](#부록-a-db-비밀번호-바꾸기)) |
-| app이 계속 재시작 | `docker compose logs app`에서 DB 접속 에러 확인 |
+| app이 계속 재시작 | `docker compose logs app`에서 DB 접속 에러, `jwt.secret은 32바이트 이상` 메시지면 `.env`의 `JWT_SECRET` 확인 |
 | 헬스체크 401 | 보안 설정에서 `/actuator/health`의 `permitAll`이 빠지지 않았는지 (`SecurityConfig`) |
 | 디스크 부족 | `docker system df` → `docker image prune -f` |
 
