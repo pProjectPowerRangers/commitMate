@@ -3,7 +3,7 @@
 # - GitHub Actions(deploy.yml)가 SSH로 이 파일을 서버에 넘겨 실행한다: bash -s -- <커밋 SHA>
 # - 서버에서 손으로 실행해도 같다:  bash scripts/deploy.sh <커밋 SHA>
 # 실패하면 0이 아닌 코드로 끝나서 Actions에 빨간불이 뜬다.
-# 더 새 커밋이 이미 배포돼 있으면 "배포 건너뜀"을 출력하고 0으로 끝난다 (예전 커밋으로 되돌리지 않음).
+# 더 새 커밋이 헬스체크까지 통과해 배포돼 있으면 "배포 건너뜀"을 출력하고 0으로 끝난다 (예전 커밋으로 되돌리지 않음).
 set -euo pipefail
 
 SHA_ARG="${1:?배포할 커밋 SHA가 필요합니다}"
@@ -45,12 +45,22 @@ fi
 
 git switch --quiet main
 HEAD_SHA=$(git rev-parse HEAD)
+# 헬스체크까지 통과한 커밋 기록. HEAD는 빌드·헬스체크가 실패해도 앞으로 가 있으므로 성공 여부를 알려주지 않는다
+# (.git 안에 두어 작업 트리 검사에 걸리지 않게 함)
+DEPLOYED_FILE="$(git rev-parse --absolute-git-dir)/commitmate-deployed-sha"
+DEPLOYED_SHA=$(cat "$DEPLOYED_FILE" 2>/dev/null || true)
 
-# CI가 늦게 끝난 예전 커밋의 배포가 뒤늦게 오면, 이미 배포된 더 새 커밋을 유지하고 건너뛴다
+# CI가 늦게 끝난 예전 커밋의 배포가 뒤늦게 오면, 더 새 커밋이 헬스체크까지 통과한 경우에만 건너뛴다
 if [ "$HEAD_SHA" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$HEAD_SHA"; then
-  echo "::notice::배포 건너뜀: 요청 ${SHA:0:7} 보다 새 커밋 ${HEAD_SHA:0:7} 이 이미 배포돼 있습니다"
-  echo "배포 건너뜀"
-  exit 0
+  if [ "$DEPLOYED_SHA" = "$HEAD_SHA" ]; then
+    echo "::notice::배포 건너뜀: 요청 ${SHA:0:7} 보다 새 커밋 ${HEAD_SHA:0:7} 이 이미 배포돼 있습니다"
+    echo "배포 건너뜀"
+    exit 0
+  fi
+  LAST_OK="${DEPLOYED_SHA:0:7}"
+  echo "::error::서버는 더 새 커밋 ${HEAD_SHA:0:7} 에 있지만 배포 성공 기록이 없습니다 (마지막 성공: ${LAST_OK:-기록 없음})"
+  echo "::error::예전 커밋으로 되돌리지 않습니다. Actions에서 Deploy를 main으로 다시 실행해 최신 커밋을 배포하세요"
+  exit 1
 fi
 
 git merge --quiet --ff-only "$SHA"
@@ -66,6 +76,7 @@ for i in $(seq 1 "$HEALTH_TRIES"); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)
   if [ "$code" = "200" ]; then
     echo "헬스체크 통과 (${i}번째 확인)"
+    echo "$SHA" > "$DEPLOYED_FILE"
     docker image prune -f > /dev/null   # 빌드마다 쌓이는 이전 이미지 정리 (디스크 20GB)
     exit 0
   fi
