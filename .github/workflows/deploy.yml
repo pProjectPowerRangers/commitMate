@@ -1,0 +1,72 @@
+# D-7: main에서 CI가 통과하면 EC2에 자동으로 배포한다.
+# 흐름: main 병합(push) → CI(ci.yml) 성공 → 이 워크플로가 SSH로 EC2에 접속해 scripts/deploy.sh 실행
+#
+# 필요한 시크릿 (Settings → Secrets and variables → Actions)
+#   EC2_HOST      서버 공인 IP. 탄력적 IP가 없어서 인스턴스를 중지→시작하면 이 값도 바꿔야 한다
+#   EC2_SSH_KEY   배포 전용 개인 키 (사람이 쓰는 .pem과 분리)
+#   EC2_HOST_KEY  서버 호스트 키 "ssh-ed25519 AAAA..." (IP가 바뀌어도 그대로. 가짜 서버 접속 방지)
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:   # Actions 화면에서 main을 골라 다시 배포
+
+# 배포는 한 번에 하나씩. 진행 중인 배포는 끊지 않는다 (빌드 도중 끊기면 서버 상태가 애매해짐)
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy
+    # main push로 돈 CI가 성공했을 때만 배포 (PR의 CI, 포크의 main 브랜치는 제외). 수동 실행은 main에서만
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push'
+        && github.event.workflow_run.head_repository.full_name == github.repository)
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          sparse-checkout: scripts/deploy.sh
+          sparse-checkout-cone-mode: false
+
+      - name: SSH 설정
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST_KEY: ${{ secrets.EC2_HOST_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # 호스트 키를 IP가 아닌 고정 별칭에 등록 → IP가 바뀌어도 EC2_HOST만 고치면 된다
+          echo "commitmate-ec2 $EC2_HOST_KEY" > ~/.ssh/known_hosts
+
+      - name: EC2에 배포
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          start=$(date +%s)
+          ssh -i ~/.ssh/deploy_key \
+            -o HostKeyAlias=commitmate-ec2 -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 -o ServerAliveInterval=30 \
+            "ubuntu@$EC2_HOST" "bash -s -- $DEPLOY_SHA" < scripts/deploy.sh
+          elapsed=$(( $(date +%s) - start ))
+          {
+            echo "### 배포 완료"
+            echo "- 커밋: \`$DEPLOY_SHA\`"
+            echo "- 걸린 시간 (SSH 접속 ~ 헬스체크 통과): ${elapsed}초"
+          } >> "$GITHUB_STEP_SUMMARY"
