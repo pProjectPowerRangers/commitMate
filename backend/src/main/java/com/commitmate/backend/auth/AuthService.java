@@ -1,5 +1,7 @@
 package com.commitmate.backend.auth;
 
+import com.commitmate.backend.auth.dto.LoginRequest;
+import com.commitmate.backend.auth.dto.LoginResponse;
 import com.commitmate.backend.auth.dto.SignupRequest;
 import com.commitmate.backend.auth.dto.SignupResponse;
 import com.commitmate.backend.auth.jwt.JwtProvider;
@@ -11,9 +13,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.commitmate.backend.auth.dto.LoginRequest;
-import com.commitmate.backend.auth.dto.LoginResponse;
-import com.commitmate.backend.auth.jwt.JwtProvider;
 
 // 회원가입·로그인 로직 (로그인은 다음 PR에서 추가)
 @Service
