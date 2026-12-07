@@ -40,7 +40,11 @@ public enum ApplyErrorCode {
     /** C-3: 팀장이 아닌 사람이 승인·거절하려 함 <br>
      * "남의 것을 건드림 = 403". 401은 "누군지 모름(로그인 안 함)"이고, 403은 "누군지는 아는데 권한이 없음".
      */
-    NOT_LEADER("APPLY_014", HttpStatus.FORBIDDEN, "팀장만 지원서를 승인·거절할 수 있습니다.");
+    NOT_LEADER("APPLY_014", HttpStatus.FORBIDDEN, "팀장만 지원서를 승인·거절할 수 있습니다."),
+    /** C-4: 지원자 목록 ?sort= 값이 contribution·match·date 중 하나가 아님 */
+    INVALID_SORT("APPLY_015", HttpStatus.BAD_REQUEST, "정렬은 contribution, match, date 중 하나여야 합니다."),
+    /** C-4: 지원자 목록 ?status= 값이 PENDING·APPROVED·REJECTED 중 하나가 아님 (취소된 지원서는 팀장에게 안 보여 줌) */
+    INVALID_STATUS("APPLY_016", HttpStatus.BAD_REQUEST, "상태는 PENDING, APPROVED, REJECTED 중 하나여야 합니다.");
 
     private final String code;          // 프론트가 구분할 때 쓰는 값 "APPLY_005"
     private final HttpStatus status;    // 409, 400 같은 HTTP 상태
