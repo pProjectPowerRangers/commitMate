@@ -15,12 +15,13 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { fetchProject, type ProjectDetail, type TeamMember } from '../api/projects'
 import { useSession } from '../auth/useSession'
 import { PageLoader } from '../components/PageLoader'
 import { SkillBadges } from '../components/project/SkillBadges'
+import { ApplyModal } from '../features/applications/ApplyModal'
 import { FIELD_LABELS, ROLE_LABELS, STATUS_COLORS, STATUS_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
 import { dDayLabel, daysUntil, shortDate } from '../lib/date'
 import NotFoundPage from './NotFoundPage'
@@ -86,13 +87,15 @@ function RoleStatus({ project }: { project: ProjectDetail }) {
 }
 
 /**
- * 지원하기 버튼 자리. 실제 지원(모달·API)은 C-5에서 붙인다.
+ * 지원하기 버튼. 로그인 상태면 지원하기 모달(C-5 features/applications/ApplyModal)을 연다.
  * 로그인이 필요한 동작이라 누르기 전에 로그인 상태를 본다 (프론트 README "로그인 상태" 권장안)
  */
 function ApplyButton({ project }: { project: ProjectDetail }) {
   const { status } = useSession()
   const navigate = useNavigate()
   const location = useLocation()
+  // 지원하기 모달이 열렸는지
+  const [applyOpened, setApplyOpened] = useState(false)
 
   const open = project.status === 'RECRUITING' && daysUntil(project.deadline) >= 0
   const hasSeat = project.roles.some((role) => role.remaining > 0)
@@ -127,13 +130,19 @@ function ApplyButton({ project }: { project: ProjectDetail }) {
       </Tooltip>
     )
   }
-  // TODO(C-5): 지원 모달 열기
+  // 로그인 상태면 지원하기 모달 (C-5)
   return (
-    <Tooltip label="지원 기능은 준비 중이에요" withArrow>
-      <Button fullWidth size="md" disabled>
+    <>
+      <Button fullWidth size="md" onClick={() => setApplyOpened(true)}>
         지원하기
       </Button>
-    </Tooltip>
+      <ApplyModal
+        opened={applyOpened}
+        onClose={() => setApplyOpened(false)}
+        projectId={project.id}
+        roles={project.roles}
+      />
+    </>
   )
 }
 

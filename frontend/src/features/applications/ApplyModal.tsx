@@ -1,5 +1,6 @@
 // 지원하기 모달: 역할 선택 + 지원 동기(500자) → POST /api/projects/{projectId}/applications
-// 프로젝트 상세 화면(B-3)의 "지원하기" 버튼이 연다. 역할 목록과 라벨은 상세 화면이 넘겨준다.
+// 프로젝트 상세 화면(B-3)의 "지원하기" 버튼이 연다. 역할 목록은 상세 응답(project.roles)을 그대로 받고,
+// 화면 글자는 B-3과 같은 ROLE_LABELS(constants/labels.ts)로 바꾼다.
 //
 // 에러는 lib/queryClient.ts 공통 정책이 서버 message로 토스트를 띄운다. 자주 나오는 것:
 //   APPLY_005 이미 지원함 · APPLY_006 거절된 프로젝트 · APPLY_003 모집 마감 · APPLY_012 보유 기술 0개 · APPLY_002 내 프로젝트
@@ -8,31 +9,25 @@ import { Button, Group, Modal, Select, Stack, Text, Textarea } from '@mantine/co
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import type { RoleSummary, SkillCategory } from '../../api/projects'
+import { ROLE_LABELS } from '../../constants/labels'
 import { applyToProject } from './api'
 
 /** 서버와 같은 기준: 이모지도 1자로 센다 (백엔드 Application.validateMotivation이 codePoint로 셈) */
 const MOTIVATION_MAX = 500
 const countChars = (text: string) => [...text].length
 
-export type RoleOption = {
-  /** 서버 SkillCategory 값 ("BACKEND") */
-  value: string
-  /** 화면 글자 ("백엔드") */
-  label: string
-  /** 남은 자리. 0이면 고를 수 없음 */
-  remaining: number
-}
-
 type Props = {
   opened: boolean
   onClose: () => void
   projectId: number
-  roles: RoleOption[]
+  /** 프로젝트 상세의 역할별 정원 (remaining 0이면 고를 수 없게 표시) */
+  roles: RoleSummary[]
 }
 
 export function ApplyModal({ opened, onClose, projectId, roles }: Props) {
   const queryClient = useQueryClient()
-  const [role, setRole] = useState<string | null>(null)
+  const [role, setRole] = useState<SkillCategory | null>(null)
   const [motivation, setMotivation] = useState('')
 
   const length = countChars(motivation)
@@ -59,10 +54,10 @@ export function ApplyModal({ opened, onClose, projectId, roles }: Props) {
           placeholder="역할을 골라 주세요"
           required
           value={role}
-          onChange={setRole}
+          onChange={(value) => setRole(value as SkillCategory | null)}
           data={roles.map((r) => ({
-            value: r.value,
-            label: r.remaining > 0 ? `${r.label} (${r.remaining}자리 남음)` : `${r.label} (마감)`,
+            value: r.role,
+            label: r.remaining > 0 ? `${ROLE_LABELS[r.role]} (${r.remaining}자리 남음)` : `${ROLE_LABELS[r.role]} (마감)`,
             disabled: r.remaining <= 0,
           }))}
         />

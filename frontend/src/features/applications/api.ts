@@ -1,9 +1,10 @@
 // 지원하기 API (C-2 백엔드: ApplicationController, 이미 main에 있음)
 import { api } from '../../api/client'
+import type { SkillCategory } from '../../api/projects'
 
 /** POST /api/projects/{projectId}/applications 요청. role은 서버 SkillCategory 값 ("BACKEND" 등) */
 export interface ApplyRequest {
-  role: string
+  role: SkillCategory
   motivation: string
 }
 
@@ -11,7 +12,7 @@ export interface ApplyRequest {
 export interface ApplyResponse {
   applicationId: number
   projectId: number
-  role: string
+  role: SkillCategory
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELED'
   motivation: string
   appliedAt: string
