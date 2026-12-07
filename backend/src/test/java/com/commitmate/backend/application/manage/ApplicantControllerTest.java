@@ -5,7 +5,6 @@ import com.commitmate.backend.application.ApplyErrorCode;
 import com.commitmate.backend.application.ApplyException;
 import com.commitmate.backend.application.manage.dto.ApplicantListResponse;
 import com.commitmate.backend.application.manage.dto.BalanceResponse;
-import com.commitmate.backend.global.config.SecurityConfig;
 import com.commitmate.backend.matching.ApplicantBadge;
 import com.commitmate.backend.project.ProjectErrorCode;
 import com.commitmate.backend.project.ProjectException;
@@ -13,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -30,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 지원자·밸런스 API 응답 모양과 에러 코드 (C-4). 서비스는 가짜, JSON 필드 이름·상태 코드·code만 본다.
  */
 @WebMvcTest(ApplicantController.class)
-@Import(SecurityConfig.class)
+@AutoConfigureMockMvc(addFilters = false) // #68 JWT SecurityConfig는 JwtProvider가 필요해서 Import 대신 보안 필터를 끄고 응답 모양·코드만 확인
 @DisplayName("지원자·밸런스 API 응답 (C-4)")
 class ApplicantControllerTest {
 
