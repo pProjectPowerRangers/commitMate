@@ -165,12 +165,43 @@ class ScoringRulesTest {
         }
     }
 
+    @Nested @DisplayName("⑤-2 interestMatch = 100 × 겹친 분야 수 / 프로젝트 분야 수")
+    class InterestMatch {
+        // 분야는 '|'로 구분. 빈 칸('')은 관심 분야 0개
+        @ParameterizedTest(name = "프로젝트 {0} / 지원자 {1} → {2} (표시 {3})")
+        @CsvSource({
+                "AI|WEB,      AI|WEB|GAME, 100,       100",  // 관심 분야를 많이 골라도 손해 없음 (분모 = 프로젝트 분야 수)
+                "AI|WEB,      AI,          50,        50",
+                "AI|WEB,      GAME,        0,         0",
+                "WEB,         WEB,         100,       100",  // 분야 1개면 예전 규칙(있으면 100, 없으면 0)과 같음
+                "WEB,         AI,          0,         0",
+                "AI|WEB|DATA, AI,          33.3333,   33",   // 1/3: 정확값 유지, 표시만 반올림
+                "AI|WEB|DATA, AI|DATA,     66.6667,   67",   // 2/3 = 66.67 → HALF_UP 67
+                "AI|WEB|DATA, AI|WEB|DATA, 100,       100",
+                "AI|WEB,      '',          0,         0",     // 관심 분야 0개
+        })
+        void ratio(String project, String user, String exact, int display) {
+            Score s = matching.interestMatch(fields(project), fields(user));
+            assertThat(s.toBigDecimal(4)).isEqualByComparingTo(exact);
+            assertThat(s.display()).isEqualTo(display);
+        }
+
+        @Test @DisplayName("관심 분야 미입력(null)이면 0점")
+        void nullInterests() {
+            assertThat(matching.interestMatch(Set.of("WEB"), null)).isEqualByComparingTo(Score.ZERO);
+        }
+
+        static Set<String> fields(String s) {
+            return s == null || s.isBlank() ? Set.of() : Set.of(s.trim().split("\\|"));
+        }
+    }
+
     @Nested @DisplayName("⑥ matchScore = 0.6 skill + 0.2 interest + 0.2 availability")
     class MatchScore {
         @Test @DisplayName("A: skill 65, 분야 일치, 시간 충족 → 79")
         void applicantA() {
             Score s = matching.matchScore(matching.skillMatch(EXAMPLE_REQS, APPLICANT_A),
-                    matching.interestMatch("WEB", Set.of("WEB", "AI")),
+                    matching.interestMatch(Set.of("WEB"), Set.of("WEB", "AI")),
                     matching.availabilityMatch(new Availability(10, slots("WEEKEND")), new Availability(10, slots("WEEKEND"))));
             assertThat(s.toBigDecimal(4)).isEqualByComparingTo("79");
         }
@@ -178,7 +209,7 @@ class ScoringRulesTest {
         @Test @DisplayName("B: skill 55, 분야 불일치, availability 72 → 47.4 (표시 47)")
         void applicantB() {
             Score s = matching.matchScore(matching.skillMatch(EXAMPLE_REQS, APPLICANT_B),
-                    matching.interestMatch("WEB", Set.of("GAME")),
+                    matching.interestMatch(Set.of("WEB"), Set.of("GAME")),
                     matching.availabilityMatch(new Availability(10, slots("WEEKEND")), new Availability(6, slots("WEEKEND"))));
             assertThat(s.toBigDecimal(4)).isEqualByComparingTo("47.4");
             assertThat(s.display()).isEqualTo(47);
@@ -230,6 +261,12 @@ class ScoringRulesTest {
 
         @Test void noRequirements() {
             assertThatIllegalArgumentException().isThrownBy(() -> matching.skillMatch(List.of(), APPLICANT_A));
+        }
+
+        @Test @DisplayName("프로젝트 분야 0개·null (등록 API가 1~3개로 막지만 계산기도 0으로 나누지 않게 막음)")
+        void noProjectFields() {
+            assertThatIllegalArgumentException().isThrownBy(() -> matching.interestMatch(Set.of(), Set.of("WEB")));
+            assertThatIllegalArgumentException().isThrownBy(() -> matching.interestMatch(null, Set.of("WEB")));
         }
 
         @Test @DisplayName("요구 기술 skillId 중복 (Java 필수 ×2 + React 필수)")

@@ -15,7 +15,7 @@
 | 항목 | 공식 |
 |---|---|
 | skillMatch | 100 × Σ w·min(1, L/r) / Σ w |
-| interestMatch | 프로젝트 분야가 관심 분야에 있으면 100, 없으면 0 |
+| interestMatch | 100 × (프로젝트 분야 중 관심 분야와 겹친 개수) / (프로젝트 분야 개수). 분야 1~3개 |
 | availabilityMatch | 70 × min(1, 사용자 주당 시간 / 기대 시간) + 30 × (시간대 하나라도 겹침 ? 1 : 0) |
 | matchScore | 0.6·skillMatch + 0.2·interestMatch + 0.2·availabilityMatch |
 | Coverage(T) | 100 × Σ w·min(1, max_{m∈T} L(m,s) / r) / Σ w (팀 최고 레벨, 합산 아님) |
@@ -30,6 +30,7 @@
 | 4 | 가능 시간 | 사용자 시간이 기대 시간보다 많아도 상한 70. 시간대는 겹침 여부만. 비어 있으면 해당 파트 0점 + 추천 이유 "가능 시간 미입력" |
 | 5 | 비율·가중치 | 60/20/20, 필수 3·우대 1, 시간 70/30. **초기값**: `application.yml`의 `commitmate.scoring`으로 분리 완료(C-1, `ScoringWeights`), Sprint 2 시드 데이터로 조정. 합이 100이 아니거나 필수 < 우대면 서버 시작 실패 |
 | 6 | 정렬 동점 | 기여도 desc → 매칭 점수 desc → 지원일 asc |
+| 7 | 관심 분야 (12/2 팀 결정) | 프로젝트 분야는 **1~3개 다중 선택**, 값 WEB/MOBILE/AI/DATA/GAME/INFRA/IOT(기타 없음). 점수 = 겹친 개수 ÷ **프로젝트 분야 개수** × 100 → 지원자가 관심 분야를 많이 골라도 손해 없음. 나누어떨어지지 않으면 결정 1대로 정확값 유지·표시만 반올림(1/3 → 33, 2/3 → 67). 관심 분야 미입력이면 0점. **프로젝트 분야 0개**는 등록 API(B-1)가 1~3개로 막고, 계산기도 0으로 나누지 않게 `IllegalArgumentException`(요구 기술 0개와 같은 방식). 하나라도 겹치면 추천 이유 `INTEREST_MATCH` |
 
 ## 3. 예시 계산표 (단위 테스트와 동일)
 요구 기술: Java(필수 r2), Spring Boot(필수 r2), React(필수 r2), Docker(우대 r2), 중요도 합 10.
@@ -72,9 +73,9 @@
 
 ## 7. Spring에서 쓰는 법 (C-1)
 - 주입: `MatchingService` (계산기는 순수 자바, `MatchingConfig`가 yml 가중치로 빈 등록)
-- 입력: `ProjectCriteria(요구 기술, 기대 시간·시간대, 분야)`, `Candidate(기술 맵, 가능 시간·시간대, 관심 분야)`. 엔티티 → record 변환은 C-4에서
+- 입력: `ProjectCriteria(요구 기술, 기대 시간·시간대, 분야 1~3개)`, `Candidate(기술 맵, 가능 시간·시간대, 관심 분야)`. 엔티티 → record 변환은 C-4에서
 - 출력: `MatchBreakdown(skill, interest, availability, total)`, `coverage`, `contribution`(팀 100이면 empty), `rank`(기본 정렬)
-- 회의 뒤로 미룬 것: 분야를 `ProjectField` enum으로 전환(지금은 String, 이슈 #3), 추천 이유·"필수 기술 미보유" 배지
+- 회의 뒤로 미룬 것: 분야를 `ProjectField` enum으로 전환(지금은 문자열 Set, B-1 머지 후, 이슈 #3), 추천 이유·"필수 기술 미보유" 배지
 
 ## 8. 카드 태그·배지·기술별 효과·추천 이유 (C-1)
 
@@ -102,6 +103,6 @@
 | `PREFERRED_FILLED` | 팀에 부족한 우대 기술을 채워요: Docker | 우대, 요구 레벨 이상 |
 | `PREFERRED_RAISED` | 우대 기술 레벨을 올려 줘요(요구 레벨엔 못 미쳐요): Docker | 우대, 요구 레벨 미만 |
 | `TIME_FIT` | 가능 시간과 시간대가 프로젝트와 맞아요 | h ≥ H 이고 시간대 하나 이상 겹침 |
-| `INTEREST_MATCH` | 관심 분야가 프로젝트와 같아요 | 관심 분야에 프로젝트 분야가 있음 |
+| `INTEREST_MATCH` | 관심 분야가 프로젝트와 겹쳐요 | 프로젝트 분야 중 하나 이상이 관심 분야에 있음 |
 
 예시표: B → 태그 보유 **React** · 시간대 일치 · 미보유 Java, Spring Boot / 배지 `COVERED_BY_TEAM` / 이유 React(필수), Docker(우대). A → 태그 보유 Java, Spring Boot · 시간대 일치 · 미보유 React / 배지 없음 / 이유 Docker 보강, 시간, 관심 분야.

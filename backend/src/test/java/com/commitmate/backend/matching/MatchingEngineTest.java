@@ -127,7 +127,7 @@ class MatchingEngineTest {
     class Service {
         final MatchingService service = new MatchingService(new MatchingCalculator(), new CoverageCalculator());
         final MatchingService.ProjectCriteria project =
-                new MatchingService.ProjectCriteria(EXAMPLE_REQS, new Availability(10, slots("WEEKEND")), "WEB");
+                new MatchingService.ProjectCriteria(EXAMPLE_REQS, new Availability(10, slots("WEEKEND")), Set.of("WEB"));
 
         @Test @DisplayName("A: skill 65, 분야 일치, 10h·주말 → 79")
         void applicantA() {
@@ -146,6 +146,15 @@ class MatchingEngineTest {
             assertThat(r.availability()).isEqualByComparingTo(Score.of(72, 1));
             assertThat(r.total()).isEqualByComparingTo(Score.of(474, 10));
             assertThat(r.total().display()).isEqualTo(47);
+        }
+
+        @Test @DisplayName("프로젝트 분야 AI·WEB, 지원자 A 관심 AI → 관심 분야 50, 합계 69")
+        void partialInterest() {
+            var twoFields = new MatchingService.ProjectCriteria(EXAMPLE_REQS, new Availability(10, slots("WEEKEND")), Set.of("AI", "WEB"));
+            var a = new MatchingService.Candidate(APPLICANT_A, new Availability(10, slots("WEEKEND")), Set.of("AI"));
+            var r = service.match(twoFields, a);
+            assertThat(r.interest()).isEqualByComparingTo(Score.of(50, 1));
+            assertThat(r.total().display()).isEqualTo(69);     // 0.6×65 + 0.2×50 + 0.2×100 = 39 + 10 + 20
         }
 
         @Test @DisplayName("가능 시간·관심 분야 미입력이면 해당 파트 0점 (null 허용)")
