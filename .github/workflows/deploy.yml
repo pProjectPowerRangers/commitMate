@@ -56,6 +56,7 @@ jobs:
           echo "commitmate-ec2 $EC2_HOST_KEY" > ~/.ssh/known_hosts
 
       - name: EC2에 배포
+        shell: bash   # 명시해야 pipefail이 켜진다. 없으면 ssh가 실패해도 tee 성공으로 다음 줄이 실행됨
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
