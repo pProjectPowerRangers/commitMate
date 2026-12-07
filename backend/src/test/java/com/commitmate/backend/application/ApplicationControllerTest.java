@@ -1,15 +1,14 @@
 package com.commitmate.backend.application;
 
 import com.commitmate.backend.application.dto.ApplicationResponse;
-import com.commitmate.backend.global.config.TempSecurityConfig;
 import com.commitmate.backend.project.ProjectErrorCode;
 import com.commitmate.backend.project.ProjectException;
 import com.commitmate.backend.skill.SkillCategory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -25,12 +24,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * 컨트롤러 테스트: "어떤 예외가 몇 번 HTTP 상태와 어떤 code로 나가는지"만 본다.
- * 서비스는 가짜(@MockitoBean)로 바꿔서 DB 없이 돈다. 규칙 자체는 ApplicationServiceTest에서 확인.
- */
 @WebMvcTest(ApplicationController.class)
-@Import(TempSecurityConfig.class)
+@AutoConfigureMockMvc(addFilters = false)
 @DisplayName("지원 API 응답 코드 (C-2)")
 class ApplicationControllerTest {
 
