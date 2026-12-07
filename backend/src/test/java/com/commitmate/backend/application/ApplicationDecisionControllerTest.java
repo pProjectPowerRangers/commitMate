@@ -1,7 +1,7 @@
 package com.commitmate.backend.application;
 
 import com.commitmate.backend.application.dto.ApplicationDecisionResponse;
-import com.commitmate.backend.global.config.TempSecurityConfig;
+import com.commitmate.backend.global.config.SecurityConfig;
 import com.commitmate.backend.project.ProjectErrorCode;
 import com.commitmate.backend.project.ProjectException;
 import com.commitmate.backend.project.ProjectStatus;
@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 승인·거절 API 응답 코드 (C-3). ApplicationControllerTest(C-2)와 같은 방식: 서비스는 가짜, 상태 코드와 code만 본다.
  */
 @WebMvcTest(ApplicationController.class)
-@Import(TempSecurityConfig.class)
+@Import(SecurityConfig.class)
 @DisplayName("승인·거절 API 응답 코드 (C-3)")
 class ApplicationDecisionControllerTest {
 

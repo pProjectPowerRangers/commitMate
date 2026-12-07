@@ -1,7 +1,7 @@
 package com.commitmate.backend.application;
 
 import com.commitmate.backend.application.dto.ApplicationResponse;
-import com.commitmate.backend.global.config.TempSecurityConfig;
+import com.commitmate.backend.global.config.SecurityConfig;
 import com.commitmate.backend.project.ProjectErrorCode;
 import com.commitmate.backend.project.ProjectException;
 import com.commitmate.backend.skill.SkillCategory;
@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 서비스는 가짜(@MockitoBean)로 바꿔서 DB 없이 돈다. 규칙 자체는 ApplicationServiceTest에서 확인.
  */
 @WebMvcTest(ApplicationController.class)
-@Import(TempSecurityConfig.class)
+@Import(SecurityConfig.class)
 @DisplayName("지원 API 응답 코드 (C-2)")
 class ApplicationControllerTest {
 
