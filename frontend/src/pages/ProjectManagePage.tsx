@@ -1,6 +1,9 @@
-import { Tabs, Text } from '@mantine/core'
+import { Badge, Group, Stack, Tabs, Text, Title } from '@mantine/core'
 import { useParams, useSearchParams } from 'react-router'
 import { PagePlaceholder } from '../components/PagePlaceholder'
+import { IS_BALANCE_MOCK } from '../api/balance'
+import { TeamBalanceTab } from './manage/TeamBalanceTab'
+import NotFoundPage from './NotFoundPage'
 
 const TABS = ['applicants', 'balance'] as const
 type ManageTab = (typeof TABS)[number]
@@ -9,26 +12,54 @@ function toTab(value: string | null): ManageTab {
   return TABS.includes(value as ManageTab) ? (value as ManageTab) : 'applicants'
 }
 
-/** 프로젝트 관리 — 지원자 탭 / 팀 밸런스 탭 (?tab=applicants|balance, 팀장 전용, 로그인 필요) */
+/** 프로젝트 관리 — 지원자 탭(서연, C-5) / 팀 밸런스 탭(우주, D-4) (?tab=applicants|balance, 팀장 전용, 로그인 필요) */
 export default function ProjectManagePage() {
-  const { projectId } = useParams()
+  const params = useParams()
+  const projectId = Number(params.projectId)
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = toTab(searchParams.get('tab'))
 
+  if (!Number.isInteger(projectId) || projectId <= 0) return <NotFoundPage />
+
+  // 탭만 바꾸고 나머지 주소 값(개발용 balanceMock 등)은 유지한다
+  const changeTab = (value: string | null) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('tab', toTab(value))
+        return next
+      },
+      { replace: true },
+    )
+
   return (
-    <PagePlaceholder title={`프로젝트 관리 (#${projectId})`} owner="서연">
-      <Tabs value={tab} onChange={(value) => setSearchParams({ tab: toTab(value) }, { replace: true })}>
+    <Stack gap="md">
+      <Title order={2}>프로젝트 관리 (#{projectId})</Title>
+      {/* keepMounted=false: 보고 있는 탭의 데이터만 불러온다 */}
+      <Tabs value={tab} onChange={changeTab} keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="applicants">지원자</Tabs.Tab>
           <Tabs.Tab value="balance">팀 밸런스</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="applicants" pt="md">
-          <Text size="sm">지원자 카드(매칭 점수·기여도·추천 이유·배지), 정렬, 승인·거절</Text>
+          <PagePlaceholder title="지원자" owner="서연">
+            <Text size="sm">지원자 카드(매칭 점수·기여도·추천 이유·배지), 정렬, 승인·거절</Text>
+          </PagePlaceholder>
         </Tabs.Panel>
         <Tabs.Panel value="balance" pt="md">
-          <Text size="sm">커버리지 점수, 기술별 막대, 역할별 충원 현황, 부족 항목 제안</Text>
+          <TeamBalanceTab projectId={projectId} onReviewApplicants={() => changeTab('applicants')} />
         </Tabs.Panel>
       </Tabs>
-    </PagePlaceholder>
+      {import.meta.env.DEV && IS_BALANCE_MOCK && tab === 'balance' && (
+        <Group gap={6}>
+          <Badge size="xs" variant="outline" color="gray">
+            개발
+          </Badge>
+          <Text size="xs" c="dimmed">
+            예시 바꿔 보기: 주소에 &balanceMock=partial | all-covered | no-skills | forbidden | error
+          </Text>
+        </Group>
+      )}
+    </Stack>
   )
 }
