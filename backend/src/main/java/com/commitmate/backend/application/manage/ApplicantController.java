@@ -7,9 +7,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import static com.commitmate.backend.project.ProjectController.TEMP_USER_HEADER;
 
 /**
  * 프로젝트 관리 화면(지원자 탭·밸런스 탭) API (C-4). 전부 팀장 전용 조회.
@@ -18,6 +17,9 @@ import static com.commitmate.backend.project.ProjectController.TEMP_USER_HEADER;
  * 여기서 던진 ApplyException(APPLY_014 등)도 그 핸들러가 400·403·404로 바꿔 준다.
  * (ApplyException → BusinessException 전환 PR 후에는 위치 제약이 없어짐)
  */
+// userId = JwtAuthenticationFilter가 토큰에서 꺼내 SecurityContext에 넣은 회원 번호(Long) (#68).
+// 예전 X-User-Id 헤더는 아무 번호나 넣을 수 있어서 남의 토큰으로 팀장 행세가 가능했다 → 헤더를 아예 안 읽는다.
+// @Parameter(hidden = true): Swagger 화면에 userId 입력칸이 안 생기게 (토큰은 Authorization: Bearer 헤더로)
 @Tag(name = "Applicant", description = "지원자 목록·상세, 팀 밸런스 (팀장 전용)")
 @RestController
 @RequiredArgsConstructor
@@ -31,7 +33,7 @@ public class ApplicantController {
             description = "sort = contribution(기본)·match·date, status = PENDING(기본)·APPROVED·REJECTED. 서버가 정렬해서 내려준다.")
     @GetMapping("/applicants")
     public ApplicantListResponse list(
-            @Parameter(description = "임시 로그인 사용자 ID (팀장)") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             @PathVariable Long projectId,
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String status) {
@@ -41,7 +43,7 @@ public class ApplicantController {
     @Operation(summary = "지원자 상세 (팀장)", description = "점수 내역, 커버리지 전/후, 기술별 3색 막대, 추천 이유 문장")
     @GetMapping("/applicants/{applicationId}")
     public ApplicantDetailResponse detail(
-            @Parameter(description = "임시 로그인 사용자 ID (팀장)") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             @PathVariable Long projectId,
             @PathVariable Long applicationId) {
         return applicantQueryService.detail(userId, projectId, applicationId);
@@ -50,7 +52,7 @@ public class ApplicantController {
     @Operation(summary = "팀 밸런스 (팀장)", description = "기술별 커버리지(필수 먼저), 역할별 충원, 커버리지 점수, 부족 제안 최대 3개")
     @GetMapping("/balance")
     public BalanceResponse balance(
-            @Parameter(description = "임시 로그인 사용자 ID (팀장)") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
             @PathVariable Long projectId) {
         return balanceService.balance(userId, projectId);
     }
