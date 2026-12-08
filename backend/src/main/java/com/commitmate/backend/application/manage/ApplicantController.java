@@ -7,7 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;    // TEMP_USER_HEADER가 빠짐
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.*;
  * 여기서 던진 ApplyException(APPLY_014 등)도 그 핸들러가 400·403·404로 바꿔 준다.
  * (ApplyException → BusinessException 전환 PR 후에는 위치 제약이 없어짐)
  */
-// userId = JwtAuthenticationFilter가 토큰에서 꺼내 SecurityContext에 넣은 회원 번호(Long) (#68).
 // 예전 X-User-Id 헤더는 아무 번호나 넣을 수 있어서 남의 토큰으로 팀장 행세가 가능했다 → 헤더를 아예 안 읽는다.
 // @Parameter(hidden = true): Swagger 화면에 userId 입력칸이 안 생기게 (토큰은 Authorization: Bearer 헤더로)
 @Tag(name = "Applicant", description = "지원자 목록·상세, 팀 밸런스 (팀장 전용)")

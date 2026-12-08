@@ -26,9 +26,9 @@ public final class LoginUser {
 
     public static RequestPostProcessor loginAs(long userId) {
         return request -> {
-            SecurityContext context = SecurityContextHolder.createEmptyContext();
-            context.setAuthentication(new UsernamePasswordAuthenticationToken(userId, null, List.of()));
-            TestSecurityContextHolder.setContext(context);
+            SecurityContext context = SecurityContextHolder.createEmptyContext();   // ① 빈 "로그인 정보 상자"를 만든다
+            context.setAuthentication(new UsernamePasswordAuthenticationToken(userId, null, List.of())); // ② 첫 칸에 회원 번호를 넣는다
+            TestSecurityContextHolder.setContext(context);                           // ③ 테스트용 보관소에 넣는다
             return request;
         };
     }

@@ -17,11 +17,13 @@ import java.net.URI;
 // userId = JwtAuthenticationFilter가 토큰에서 꺼내 SecurityContext에 넣은 회원 번호(Long) (#68).
 // 예전 X-User-Id 헤더는 아무 번호나 넣을 수 있어서 남의 토큰으로 팀장 행세가 가능했다 → 헤더를 아예 안 읽는다.
 // @Parameter(hidden = true): Swagger 화면에 userId 입력칸이 안 생기게 (토큰은 Authorization: Bearer 헤더로)
-/**
- * [나의 이해]
- * 1. 로그인한 사람 번호는 토큰에서 꺼낸다 (JwtAuthenticationFilter가 넣어 둠).
- * 2. 헤더로 받으면 아무 번호나 적어 보낼 수 있어서 팀장 검사를 속일 수 있었음 → 헤더는 이제 안 씀.
- * 3. hidden = true: Swagger에 userId 입력칸 숨김 (로그인 토큰으로 자동으로 들어오니까).
+/*
+ * [로그인 사용자 받는 법] userId는 요청 헤더가 아니라 로그인 토큰에서 나온다.
+ *  1) JwtAuthenticationFilter(#68)가 Authorization: Bearer 토큰을 검사하고 회원 번호(Long)를 꺼내 SecurityContext에 넣는다.
+ *  2) @AuthenticationPrincipal Long userId 가 그 번호를 꺼내 준다.
+ *  - 토큰이 없거나 가짜면 SecurityConfig가 컨트롤러 전에 401(AUTH_001)로 막는다 → 여기서 userId는 null이 아니다.
+ *  - 예전 X-User-Id 헤더는 누구나 아무 번호나 적을 수 있어서(2번 회원이 X-User-Id: 1을 넣으면 팀장 검사 통과) 이제 읽지 않는다.
+ *  - Swagger에서 테스트할 땐 오른쪽 위 Authorize에 로그인으로 받은 토큰을 넣는다. (@Parameter(hidden = true)라 userId 입력칸은 안 보임)
  */
 
 @Tag(name = "Application", description = "프로젝트 지원")
