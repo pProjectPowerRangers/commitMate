@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * → 서버는 헤더를 무시하고 2번으로 처리 → 403 APPLY_014.
  */
 @WebMvcTest(controllers = {ApplicationController.class, ApplicantController.class})
-@Import({SecurityConfig.class, JwtProvider.class})
+@Import({SecurityConfig.class, JwtProvider.class})  // 다른 테스트와 달리 진짜 보안 문(필터)을 켰음.
 @TestPropertySource(properties = {
         "jwt.secret=test-only-jwt-secret-0123456789-abcdefghij",    // 32바이트 이상 (CI 값과 같은 형식)
         "jwt.access-token-expiration-minutes=30"
@@ -93,7 +93,7 @@ class ApplicationAuthTest {
     }
 
     @Test @DisplayName("지원자 목록: 남의 토큰 + 팀장 ID 헤더 → 403 APPLY_014")
-    void applicantsWithForgedHeader() throws Exception {
+    void applicantsWithForgedHeader() throws Exception                                                                      {
         given(applicantQueryService.list(eq(OTHER), any(), any(), any()))
                 .willThrow(new ApplyException(ApplyErrorCode.NOT_LEADER, "팀장만 지원자 목록을 볼 수 있습니다."));
 
