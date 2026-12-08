@@ -15,7 +15,7 @@ type Props = {  // 이 컴포넌트가 부모에게서 받는 값의 목록
 /** 큰 숫자 하나 + 작은 제목 (매칭 점수·기여도) */
 function Metric({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <Tooltip label={hint} withArrow multiline w={220}>  // 큰 숫자 47 + 아래 작은 "매칭" 글자, 마우스를 올리면 설명(Tooltip)이 나
+    <Tooltip label={hint} withArrow multiline w={220}>  {/* 큰 숫자 47 + 아래 작은 "매칭" 글자, 마우스를 올리면 설명(Tooltip)이 나와요 */}
       <Stack gap={0} align="center" miw={64}>
         <Text fw={700} size="xl" lh={1.1}>
           {value}
