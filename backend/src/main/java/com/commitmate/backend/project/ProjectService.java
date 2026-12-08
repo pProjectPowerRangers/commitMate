@@ -65,6 +65,13 @@ public class ProjectService {
         return PageResponse.of(projectRepository.search(condition, pageable), ProjectSummaryResponse::from);
     }
 
+    /** 마이페이지 "내가 만든 프로젝트" (D-5). 목록 카드와 같은 모양, 상태와 상관없이 전부 */
+    public List<ProjectSummaryResponse> getMyProjects(Long leaderId) {
+        return projectRepository.findByLeaderIdOrderByCreatedAtDescIdDesc(leaderId).stream()
+                .map(ProjectSummaryResponse::from)
+                .toList();
+    }
+
     /** 다른 모듈(지원·매칭)이 프로젝트가 필요할 때 쓰는 입구 */
     public Project getProject(Long projectId) {
         return projectRepository.findById(projectId)

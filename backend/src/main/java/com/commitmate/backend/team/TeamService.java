@@ -2,12 +2,15 @@ package com.commitmate.backend.team;
 
 import com.commitmate.backend.skill.SkillCategory;
 import com.commitmate.backend.project.Project;
+import com.commitmate.backend.team.dto.MyTeamResponse;
 import com.commitmate.backend.team.dto.TeamMemberResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 
@@ -20,11 +23,12 @@ import java.util.List;
 public class TeamService {
 
     private final TeamRepository teamRepository;
+    private final Clock clock;  // 서울 시간 (TimeConfig). 승인 경로(LocalDateTime.now(clock))와 합류 시각 기준을 맞춤
 
     /** 프로젝트 등록 시 팀을 만들고 작성자를 팀장으로 등록한다 */
     @Transactional  // 클래스에 readOnly = true가 기본으로 걸려 있어서, 쓰기를 하는 메서드는 이걸 다시 붙여서 덮어씀.
     public Team createTeam(Project project, Long leaderId, SkillCategory leaderRole) {
-        return teamRepository.save(Team.createWithLeader(project, leaderId, leaderRole, LocalDateTime.now()));
+        return teamRepository.save(Team.createWithLeader(project, leaderId, leaderRole, LocalDateTime.now(clock)));
     }
 
     /**
@@ -43,6 +47,22 @@ public class TeamService {
         //    커밋할 때 JPA가 "리스트에 처음 보는 팀원이 있네 → 같이 저장"하고 INSERT INTO team_member를 보낸다
         // cascade가 없으면 새 팀원은 저장되지 않으므로 teamMemberRepository.save()를 따로 불러야 한다
         return team.addMember(userId, role, now);   // cascade ALL이라 save 없이 커밋 때 INSERT
+    }
+
+    /** 마이페이지 "소속 팀" (D-5). 내가 팀장인 팀 포함, 최근 합류한 팀 먼저 */
+    public List<MyTeamResponse> getMyTeams(Long userId, ZoneId zone) {
+        return teamRepository.findAllByMemberUserId(userId).stream()
+                .map(team -> MyTeamResponse.of(team, findMember(team, userId), zone))
+                .sorted(Comparator.comparing(MyTeamResponse::joinedAt).reversed()
+                        .thenComparing(MyTeamResponse::teamId, Comparator.reverseOrder()))
+                .toList();
+    }
+
+    private static TeamMember findMember(Team team, Long userId) {
+        return team.getMembers().stream()
+                .filter(m -> m.getUserId().equals(userId))
+                .findFirst()
+                .orElseThrow();  // 조회 조건이 "내가 팀원인 팀"이라 항상 있다
     }
 
     /** 현재 팀 구성. 팀장이 맨 앞, 나머지는 합류 순 */

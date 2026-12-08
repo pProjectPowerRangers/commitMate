@@ -1,6 +1,7 @@
 package com.commitmate.backend.project;
 
 import com.commitmate.backend.common.JpaAuditingConfig;
+import com.commitmate.backend.global.config.TimeConfig;
 import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.skill.SkillCategory;
 import com.commitmate.backend.matching.TimeSlot;
@@ -33,7 +34,7 @@ import static org.assertj.core.api.Assertions.tuple;
  * flush()로 INSERT를 DB에 보내고 clear()로 1차 캐시를 비운 뒤 다시 읽어야 "진짜 DB에 저장됐는지" 확인된다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, ProjectService.class, TeamService.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class})
 class ProjectPersistenceTest {
 
     @Autowired EntityManager em;
