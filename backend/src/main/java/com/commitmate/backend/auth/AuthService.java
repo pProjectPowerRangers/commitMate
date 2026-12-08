@@ -13,20 +13,32 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.Optional;
 
 // 회원가입·로그인 로직 (로그인은 다음 PR에서 추가)
 @Service
 public class AuthService {
 
+    private static final SecureRandom RANDOM = new SecureRandom(); // 예측 불가능한 난수 (보안용)
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final long refreshTokenDays;
 
-    // 생성자 주입: 스프링이 보관 중인 UserRepository, PasswordEncoder를 넣어 준다
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider,
+                       RefreshTokenRepository refreshTokenRepository,
+                       @Value("${jwt.refresh-token-expiration-days}") long refreshTokenDays) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtProvider = jwtProvider;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.refreshTokenDays = refreshTokenDays;
     }
 
     // 회원가입
@@ -58,26 +70,45 @@ public class AuthService {
     }
 
     /**
-     * 로그인: 이메일·비밀번호 확인 → Access Token 발급
-     * readOnly = true: 조회만 하는 작업이라고 알려줌 (DB를 바꾸지 않음)
+     * 로그인: 이메일·비밀번호 확인 → Access Token + Refresh Token 발급
+     * readOnly를 뺀 이유: 이제 Refresh Token을 DB에 저장(변경)하니까
      */
-    @Transactional(readOnly = true)
-    public LoginResponse login(LoginRequest request) {
-        // 1) 가입할 때와 똑같이 정리해서 찾는다 (A@b.com → a@b.com)
+    @Transactional
+    public LoginResult login(LoginRequest request) {
         String email = request.email().strip().toLowerCase();
 
-        // 2) 이메일로 회원 찾기. 없으면 401 (메시지는 비밀번호 틀릴 때와 같게)
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new AuthException(AuthErrorCode.LOGIN_FAILED));
 
-        // 3) 비밀번호 확인: 입력한 원래 비밀번호 vs DB의 암호화된 값
-        //    (equals로 비교하면 안 됨! BCrypt는 matches로만 비교할 수 있다)
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new AuthException(AuthErrorCode.LOGIN_FAILED);
         }
 
-        // 4) 출입증 발급
         String accessToken = jwtProvider.createAccessToken(user.getId());
-        return new LoginResponse(accessToken, user.getId(), user.getName());
+        String refreshToken = issueRefreshToken(user);
+
+        return new LoginResult(new LoginResponse(accessToken, user.getId(), user.getName()), refreshToken);
+    }
+
+    /** 재발급권 만들기: 이 회원의 행이 있으면 값만 바꾸고, 없으면 새로 저장 */
+    private String issueRefreshToken(User user) {
+        String token = newRefreshTokenValue();
+        LocalDateTime expiresAt = LocalDateTime.now().plusDays(refreshTokenDays);
+
+        Optional<RefreshToken> saved = refreshTokenRepository.findByUser_Id(user.getId());
+        if (saved.isPresent()) {
+            // 값만 바꾸면 save()를 안 불러도 트랜잭션이 끝날 때 JPA가 알아서 UPDATE 한다 (더티 체킹)
+            saved.get().rotate(token, expiresAt);
+        } else {
+            refreshTokenRepository.save(new RefreshToken(user, token, expiresAt));
+        }
+        return token;
+    }
+
+    /** 추측할 수 없는 랜덤 문자열 (32바이트 → 43글자, URL·쿠키에 안전한 문자만) */
+    private String newRefreshTokenValue() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }
