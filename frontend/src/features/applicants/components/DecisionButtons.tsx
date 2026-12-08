@@ -10,10 +10,10 @@ type Props = {
   nickname: string
   roleName: string
   /** 처리가 끝나면 부르는 함수 (예: 상세 창 닫기) */
-  onDone?: () => void
+  onDone?: () => void   // ?는 안 넘겨도 되는 값이라는 뜻
 }
 
-const CONFIRM_TEXT: Record<DecisionAction, { title: string; body: string; button: string; color: string }> = {
+const CONFIRM_TEXT: Record<DecisionAction, { title: string; body: string; button: string; color: string }> = {  // 승인용과 거절용 확인 창 문구를 표로 모아둠
   approve: {
     title: '지원을 승인할까요?',
     body: '승인하면 바로 팀원으로 추가돼요. 모든 역할 정원이 차면 모집이 마감되고, 검토 중인 다른 지원은 자동으로 거절돼요.',
@@ -26,12 +26,12 @@ const CONFIRM_TEXT: Record<DecisionAction, { title: string; body: string; button
     button: '거절',
     color: 'red',
   },
-}
+} // Record<'approve' | 'reject', ...>라서 둘 중 하나라도 빠지면 TypeScript가 에러를 냄
 
 export function DecisionButtons({ projectId, applicationId, nickname, roleName, onDone }: Props) {
   const decide = useDecideApplication(projectId)
   // 확인 창에 띄울 동작. null이면 창 닫힘
-  const [pending, setPending] = useState<DecisionAction | null>(null)
+  const [pending, setPending] = useState<DecisionAction | null>(null)   // 지금 어떤 확인 창이 떠 있는지를 기억함
   const text = pending ? CONFIRM_TEXT[pending] : null
 
   const confirm = () => {
@@ -39,13 +39,14 @@ export function DecisionButtons({ projectId, applicationId, nickname, roleName, 
     decide.mutate(
       { applicationId, action: pending },
       // 성공·실패 모두 창을 닫는다 (실패 안내는 공통 토스트)
-      { onSettled: () => setPending(null), onSuccess: () => onDone?.() },
+      { onSettled: () => setPending(null), onSuccess: () => onDone?.() },   // 성공했으면 onDone을 부름. ?.()는 onDone이 있을 때만 부른다는 뜻.
     )
   }
 
   return (
-    // 이 안의 클릭이 카드 클릭(상세 열기)으로 번지지 않게 막는다.
-    // Modal은 화면 맨 위(portal)에 그려지지만 React 이벤트는 컴포넌트 트리를 따라 올라가서, 여기서 막아야 확인 창 클릭도 막힌다
+      // 이 안의 클릭이 카드 onClick(서랍 열기)까지 퍼지지 않게 막음 (stopPropagation)
+      // Modal은 화면 맨 위(portal)에 그려지지만 React는 코드상 부모(카드)로 클릭을 전달함
+      // → 버튼에만 막으면 확인 창 "승인" 누를 때 서랍도 열리는 버그. 그래서 버튼+Modal을 같이 감쌈 (지우지 말 것)
     <div onClick={(e) => e.stopPropagation()}>
       <Group gap="xs" wrap="nowrap">
         <Button size="xs" color="teal" onClick={() => setPending('approve')}>
@@ -58,8 +59,8 @@ export function DecisionButtons({ projectId, applicationId, nickname, roleName, 
 
       <Modal
         opened={pending !== null}
-        onClose={() => !decide.isPending && setPending(null)}
-        title={text?.title}
+        onClose={() => !decide.isPending && setPending(null)}   // 바깥 회색 부분이나 X를 누르면 닫힘
+        title={text?.title}   // ?.는 text가 null이면 에러 대신 undefined를 준다는 뜻. (창이 닫혀 있을 때는 text가 null이기 때문에 필요)
         centered
       >
         <Text size="sm" mb="xs">

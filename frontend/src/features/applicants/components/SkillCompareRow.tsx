@@ -5,11 +5,11 @@ import { EFFECT_STYLE, MAX_LEVEL } from '../labels'
 import type { SkillComparison } from '../types'
 
 /** 레벨(0~4) → 막대 길이(0~100%) */
-const toPercent = (level: number) => (level / MAX_LEVEL) * 100
+const toPercent = (level: number) => (level / MAX_LEVEL) * 100      // 레벨 0~4를 막대 길이 0~100%로 바꿔요. 레벨 2면 50%
 
 export function SkillCompareRow({ skill }: { skill: SkillComparison }) {
   // effect가 null이면(이미 처리된 지원) 색 없이 회색
-  const effect = skill.effect ? EFFECT_STYLE[skill.effect] : null
+  const effect = skill.effect ? EFFECT_STYLE[skill.effect] : null   // 서버가 정한 색 이름(FILLS 등)으로 labels.ts 표에서 글자와 색을 꺼냄. 프론트는 색을 계산하지 않음. 처리된 지원은 null → 회색.
 
   return (
     <Stack gap={4}>
@@ -31,6 +31,7 @@ export function SkillCompareRow({ skill }: { skill: SkillComparison }) {
           )}
         </Text>
       </Group>
+        {/* 윗줄은 팀 최고 레벨(회색), 아랫줄은 지원자 레벨(3색) */}
       <Progress value={toPercent(skill.teamMaxLevel)} color="#C9CCD1" size="sm" aria-label={`${skill.name} 팀 레벨`} />
       <Progress
         value={toPercent(skill.applicantLevel)}
