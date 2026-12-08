@@ -15,7 +15,7 @@ import { applyToProject } from './api'
 
 /** 서버와 같은 기준: 이모지도 1자로 센다 (백엔드 Application.validateMotivation이 codePoint로 셈) */
 const MOTIVATION_MAX = 500
-const countChars = (text: string) => [...text].length
+const countChars = (text: string) => [...text].length   // // [...text] = 진짜 글자 단위로 쪼갬 → 이모지도 1자 but .length는 이모지를 2자로 셈
 
 type Props = {
   opened: boolean
@@ -36,7 +36,7 @@ export function ApplyModal({ opened, onClose, projectId, roles }: Props) {
 
   const apply = useMutation({
     mutationFn: () => applyToProject(projectId, { role: role!, motivation: motivation.trim() }),
-    onSuccess: () => {
+    onSuccess: () => {    // 성공 토스트 → 입력칸 비우기 → 창 닫기 → ['projects', projectId] 무효화로 상세의 "남은 자리"를 새로고침
       notifications.show({ color: 'teal', title: '지원했어요', message: '팀장이 확인하면 결과를 알려 드릴게요.' })
       setRole(null)
       setMotivation('')
@@ -58,7 +58,7 @@ export function ApplyModal({ opened, onClose, projectId, roles }: Props) {
           data={roles.map((r) => ({
             value: r.role,
             label: r.remaining > 0 ? `${ROLE_LABELS[r.role]} (${r.remaining}자리 남음)` : `${ROLE_LABELS[r.role]} (마감)`,
-            disabled: r.remaining <= 0,
+            disabled: r.remaining <= 0,   // 마감된 역할은 목록에 회색으로 보이지만 고를 수 없음
           }))}
         />
         <Textarea

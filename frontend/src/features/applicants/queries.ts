@@ -9,16 +9,16 @@ import type { ApplicantSort, ApplicantStatusFilter, DecisionAction } from './typ
 export const applicantKeys = {
   all: (projectId: number) => ['applicants', projectId] as const,
   list: (projectId: number, sort: ApplicantSort, status: ApplicantStatusFilter) =>
-    ['applicants', projectId, 'list', sort, status] as const,
+    ['applicants', projectId, 'list', sort, status] as const,   // 키가 다르면 따로 저장됨 → 정렬 바꿨다 돌아오면 저장된 목록을 바로 보여 주고(로딩 없음), 뒤에서 서버를 다시 불러 최신으로 갱신함 (staleTime 기본 0)
   detail: (projectId: number, applicationId: number) => ['applicants', projectId, 'detail', applicationId] as const,
 }
 
 export function useApplicants(projectId: number, sort: ApplicantSort, status: ApplicantStatusFilter) {
   return useQuery({
-    queryKey: applicantKeys.list(projectId, sort, status),
-    queryFn: () => fetchApplicants(projectId, sort, status),
+    queryKey: applicantKeys.list(projectId, sort, status),    // 저장할 칸
+    queryFn: () => fetchApplicants(projectId, sort, status),    // 그 칸이 비었거나 오래됐을 때 부를 함수
     // 403(팀장 아님)·404는 화면 안에서 안내하므로 토스트를 띄우지 않는다
-    meta: { handlesError: true },
+    meta: { handlesError: true },   // 공통 에러 토스트 끄고, "팀장만 볼 수 있어요" 띄움
   })
 }
 
@@ -26,8 +26,8 @@ export function useApplicants(projectId: number, sort: ApplicantSort, status: Ap
 export function useApplicantDetail(projectId: number, applicationId: number | null) {
   return useQuery({
     queryKey: applicantKeys.detail(projectId, applicationId ?? 0),
-    queryFn: () => fetchApplicantDetail(projectId, applicationId!),
-    enabled: applicationId !== null,
+    queryFn: () => fetchApplicantDetail(projectId, applicationId!), // ! = "null 아님을 내가 책임질게" (TS 검사 끔). enabled가 null일 땐 queryFn을 안 부르니까 안전
+    enabled: applicationId !== null,    // (지원서)카드를 누르기 전(null)에는 아예 요청하지 않는다는 뜻
     meta: { handlesError: true },
   })
 }
