@@ -95,3 +95,31 @@ export async function fetchProject(projectId: number, signal?: AbortSignal) {
   const { data } = await api.get<ProjectDetail>(`/projects/${projectId}`, { signal })
   return data
 }
+
+/**
+ * POST /api/projects 요청 (B-1 백엔드: ProjectCreateRequest)
+ * 서버 규칙: 분야 1~3개, 마감일 ≥ 오늘, 시작일 ≥ 마감일, 종료일 ≥ 시작일, 주당 1~40시간,
+ * 역할·기술 중복 불가, 팀장 역할은 roles 중 하나, 필수 기술 1개 이상
+ */
+export type ProjectCreateRequest = {
+  title: string
+  description: string
+  fields: ProjectField[]
+  deadline: string // yyyy-MM-dd
+  startDate: string
+  endDate: string
+  weeklyHours: number
+  timeSlots: TimeSlot[]
+  /** 팀장이 맡을 역할. roles 중 하나여야 하고, 그 역할의 1자리를 팀장이 채운다 */
+  leaderRole: SkillCategory
+  /** capacity는 팀장 포함 정원 (1~10) */
+  roles: { role: SkillCategory; capacity: number }[]
+  /** requiredLevel 1~4 */
+  skills: { skillId: number; required: boolean; requiredLevel: number }[]
+}
+
+/** 등록 성공(201)하면 만들어진 프로젝트 상세를 그대로 돌려준다 */
+export async function createProject(request: ProjectCreateRequest) {
+  const { data } = await api.post<ProjectDetail>('/projects', request)
+  return data
+}

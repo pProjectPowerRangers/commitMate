@@ -27,3 +27,10 @@ export function shortDate(value: string): string {
   const dd = String(date.getDate()).padStart(2, '0')
   return date.getFullYear() === new Date().getFullYear() ? `${mm}.${dd}` : `${date.getFullYear()}.${mm}.${dd}`
 }
+
+/** 로컬 날짜를 서버 형식(yyyy-MM-dd)으로. 같은 형식끼리는 문자열 비교로 앞뒤를 알 수 있다 */
+export function toDateString(date: Date = new Date()): string {
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${mm}-${dd}`
+}
