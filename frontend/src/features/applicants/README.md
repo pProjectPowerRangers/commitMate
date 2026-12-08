@@ -18,6 +18,7 @@
 | components/SkillCompareRow.tsx | 3색 막대 한 줄 | |
 | components/DecisionButtons.tsx | 승인·거절 버튼 + 확인 창 | |
 
-C-4 연결 시: api.ts의 USE_MOCK을 false로 바꾸고, mock 폴더와 delay를 지운다.
+C-4(#71) 연결됨: api.ts USE_MOCK=false. 서버 없이 화면만 볼 땐 true로 바꾼다 (mock 폴더는 그때 쓰려고 남겨 둠).
+역할 이름은 서버 role.code를 constants/labels.ts ROLE_LABELS로 바꿔 보여 준다 (B-3과 같은 표).
 
 지원하기 모달은 `features/applications/ApplyModal.tsx` (실제 지원 API 사용).

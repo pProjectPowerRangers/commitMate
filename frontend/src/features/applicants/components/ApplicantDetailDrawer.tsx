@@ -1,6 +1,7 @@
 // 지원자 상세 (오른쪽 서랍): 동기, 점수 내역, 커버리지 전→후, 기술별 3색 막대, 그 밖의 보유 기술, 추천 이유 전부.
 import { Alert, Badge, Divider, Drawer, Group, List, Loader, Stack, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
+import { ROLE_LABELS } from '../../../constants/labels'
 import { EFFECT_STYLE, STATUS_BADGE, formatAppliedAt } from '../labels'
 import { useApplicantDetail } from '../queries'
 import { DecisionButtons } from './DecisionButtons'
@@ -48,7 +49,7 @@ export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Pro
                 </Badge>
               </Group>
               <Text size="sm" c="dimmed">
-                {data.role.name} 지원 · 남은 자리 {data.role.remaining} · {formatAppliedAt(data.appliedAt)}
+                {ROLE_LABELS[data.role.code]} 지원 · 남은 자리 {data.role.remaining} · {formatAppliedAt(data.appliedAt)}
                 {data.applicant.temperature !== null && ` · 협업 온도 ${data.applicant.temperature}℃`}
               </Text>
             </Stack>
@@ -57,7 +58,7 @@ export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Pro
                 projectId={projectId}
                 applicationId={data.applicationId}
                 nickname={data.applicant.nickname}
-                roleName={data.role.name}
+                roleName={ROLE_LABELS[data.role.code]}
                 onDone={onClose}
               />
             )}
@@ -111,7 +112,7 @@ export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Pro
             <Section title="그 밖의 보유 기술 (점수 미반영)">
               <Group gap={6}>
                 {data.extraSkills.map((skill) => (
-                  <Badge key={skill.name} tt="none" variant="light" color="gray">
+                  <Badge key={skill.skillId} tt="none" variant="light" color="gray">
                     {skill.name} Lv.{skill.level}
                   </Badge>
                 ))}

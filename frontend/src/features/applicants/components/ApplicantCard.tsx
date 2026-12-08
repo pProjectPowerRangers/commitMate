@@ -1,6 +1,7 @@
 // 지원자 목록 카드 한 장: 닉네임·역할·지원일, 매칭 점수, 기여도, 기술 요약 태그, 배지, 승인·거절.
 // 카드를 누르면 상세(ApplicantDetailDrawer)가 열린다.
 import { Badge, Card, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { ROLE_LABELS } from '../../../constants/labels'
 import { BADGE_LABEL, STATUS_BADGE, formatAppliedAt } from '../labels'
 import type { ApplicantListItem } from '../types'
 import { DecisionButtons } from './DecisionButtons'
@@ -37,7 +38,7 @@ export function ApplicantCard({ projectId, item, onOpen }: Props) {
         <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
           <Group gap="xs">
             <Text fw={600}>{item.applicant.nickname}</Text>
-            <Badge variant="light">{item.role.name}</Badge>
+            <Badge variant="light">{ROLE_LABELS[item.role.code]}</Badge>
             {item.status !== 'PENDING' && (
               <Badge variant="outline" color={status.color}>
                 {status.label}
@@ -94,7 +95,7 @@ export function ApplicantCard({ projectId, item, onOpen }: Props) {
               projectId={projectId}
               applicationId={item.applicationId}
               nickname={item.applicant.nickname}
-              roleName={item.role.name}
+              roleName={ROLE_LABELS[item.role.code]}
             />
           )}
         </Group>

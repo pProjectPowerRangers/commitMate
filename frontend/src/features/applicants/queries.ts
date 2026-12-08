@@ -1,6 +1,7 @@
 // 지원자 탭의 TanStack Query 훅. 화면은 여기 훅만 쓰고, 캐시 키도 여기서만 만든다.
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { teamBalanceQueryKey } from '../../api/balance'
 import { decideApplication, fetchApplicantDetail, fetchApplicants } from './api'
 import type { ApplicantSort, ApplicantStatusFilter, DecisionAction } from './types'
 
@@ -11,9 +12,6 @@ export const applicantKeys = {
     ['applicants', projectId, 'list', sort, status] as const,
   detail: (projectId: number, applicationId: number) => ['applicants', projectId, 'detail', applicationId] as const,
 }
-
-/** 밸런스 탭 캐시 키. 밸런스 화면을 만들 때 같은 키를 써야 승인 후 새로고침된다 */
-export const balanceKey = (projectId: number) => ['balance', projectId] as const
 
 export function useApplicants(projectId: number, sort: ApplicantSort, status: ApplicantStatusFilter) {
   return useQuery({
@@ -60,8 +58,9 @@ export function useDecideApplication(projectId: number) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: applicantKeys.all(projectId) })
-      void queryClient.invalidateQueries({ queryKey: balanceKey(projectId) })
+      void queryClient.invalidateQueries({ queryKey: teamBalanceQueryKey(projectId) }) // 밸런스 탭(D-4)과 같은 키
       // 프로젝트 상세(역할별 남은 자리·모집 상태)도 바뀌었을 수 있다. 키는 B-3 ProjectDetailPage와 같게
+      // (['projects', id]로 시작하는 키를 다 무효화하므로 위 밸런스 키도 사실 포함되지만, 의도를 보이려고 따로 적었다)
       void queryClient.invalidateQueries({ queryKey: ['projects', projectId] })
     },
   })

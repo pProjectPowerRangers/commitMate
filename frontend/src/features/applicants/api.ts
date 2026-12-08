@@ -1,7 +1,7 @@
 // 지원자 API 호출. 화면 컴포넌트는 이 함수들만 부르므로, 서버로 바꿀 때 화면 코드는 그대로 둔다.
-// - 목록·상세(C-4)는 아직 서버에 없어서 USE_MOCK이 true인 동안 목 데이터를 돌려준다
-// - 승인·거절(C-3)은 서버에 이미 있다. 단 목 목록의 지원서 번호(300, 301)는 DB에 없으므로
-//   목 모드에서는 승인·거절도 목 데이터 안에서만 처리한다 (화면 흐름 확인용)
+// - 목록·상세(C-4 #71)·승인·거절(C-3)은 모두 서버에 있다. USE_MOCK=false면 진짜 서버를 부른다
+// - USE_MOCK을 true로 바꾸면 서버 없이 목 데이터로 화면만 확인할 수 있다.
+//   목 목록의 지원서 번호(300, 301)는 DB에 없으므로 목 모드에서는 승인·거절도 목 데이터 안에서만 처리한다
 import { api } from '../../api/client'
 import { decideMock, getMockDetail, getMockList } from './mock/applicants.mock'
 import type {
@@ -13,8 +13,8 @@ import type {
   DecisionAction,
 } from './types'
 
-/** C-4 백엔드가 머지되면 false로 바꾸고, mock 폴더와 아래 delay를 지운다 */
-export const USE_MOCK = true
+/** 서버 없이 화면만 볼 때만 true (C-4 #71 머지로 false) */
+export const USE_MOCK = false
 
 /** 서버 응답처럼 보이게 약간 늦게 돌려줌 (로딩 화면 확인용) */
 const MOCK_DELAY_MS = 300

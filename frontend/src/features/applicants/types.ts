@@ -1,5 +1,6 @@
 // 지원자 API 응답 타입. docs/api/applicants.md 명세와 1:1로 맞춘다.
 // 명세가 바뀌면 이 파일부터 고친다.
+import type { SkillCategory } from '../../api/projects'
 
 /** 지원서 상태 (백엔드 ApplicationStatus와 같음. CANCELED = 지원자가 스스로 취소) */
 export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELED'
@@ -33,7 +34,8 @@ export interface SkillSummary {
 export interface ApplicantListItem {
   applicationId: number
   applicant: { userId: number; nickname: string }   // 객체 안에 객체
-  role: { roleId: number; name: string }
+  /** code는 역할 enum("FRONTEND"). 화면 글자는 ROLE_LABELS[code]로 (name은 서버가 붙여 준 한국어, 예비용) */
+  role: { roleId: number; code: SkillCategory; name: string }
   status: ApplicationStatus
   /** ISO-8601, +09:00 */
   appliedAt: string
@@ -75,7 +77,7 @@ export interface ApplicantDetail extends Omit<ApplicantListItem, 'applicant' | '
   /** temperature: 협업 온도(B), 기록 없으면 null */
   applicant: { userId: number; nickname: string; temperature: number | null }
   /** remaining: 그 역할 남은 자리 */
-  role: { roleId: number; name: string; remaining: number }
+  role: { roleId: number; code: SkillCategory; name: string; remaining: number }
   motivation: string
   /** 매칭 점수 내역 (각 0~100). 합친 값은 matchScore */
   scores: { skill: number; interest: number; availability: number }
@@ -83,7 +85,7 @@ export interface ApplicantDetail extends Omit<ApplicantListItem, 'applicant' | '
   coverage: { before: number; after: number } | null
   skills: SkillComparison[]
   /** 요구하지 않은 보유 기술. 표시만, 점수 미반영 */
-  extraSkills: { name: string; level: number }[]
+  extraSkills: { skillId: number; name: string; level: number }[]
   /** 추천 이유 문장 (상세 전용) */
   reasons: string[]
 }

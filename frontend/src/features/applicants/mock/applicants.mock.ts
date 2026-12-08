@@ -20,7 +20,7 @@ export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모�
     {
       applicationId: 301,
       applicant: { userId: 41, nickname: '지원자B' },
-      role: { roleId: 22, name: '프론트엔드' },
+      role: { roleId: 22, code: 'FRONTEND', name: '프론트엔드' },
       status: 'PENDING',
       appliedAt: '2026-11-30T14:10:00+09:00',
       matchScore: 47,
@@ -35,7 +35,7 @@ export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모�
     {
       applicationId: 300,
       applicant: { userId: 40, nickname: '지원자A' },
-      role: { roleId: 21, name: '백엔드' },
+      role: { roleId: 21, code: 'BACKEND', name: '백엔드' },
       status: 'PENDING',
       appliedAt: '2026-11-30T09:00:00+09:00',
       matchScore: 79,
@@ -58,7 +58,7 @@ export const MOCK_DETAILS: Record<number, ApplicantDetail> = {
   301: {
     applicationId: 301,
     applicant: { userId: 41, nickname: '지원자B', temperature: 36.5 },
-    role: { roleId: 22, name: '프론트엔드', remaining: 1 },
+    role: { roleId: 22, code: 'FRONTEND', name: '프론트엔드', remaining: 1 },
     status: 'PENDING',
     appliedAt: '2026-11-30T14:10:00+09:00',
     motivation: 'React로 사이드 프로젝트 두 번 해봤어요. 주말에 집중해서 참여할 수 있어요.',
@@ -72,7 +72,7 @@ export const MOCK_DETAILS: Record<number, ApplicantDetail> = {
       { skillId: 2, name: 'Spring Boot', importance: 'REQUIRED', requiredLevel: 2, applicantLevel: 0, teamMaxLevel: 3, effect: 'ALREADY_COVERED' },
       { skillId: 4, name: 'Docker', importance: 'PREFERRED', requiredLevel: 2, applicantLevel: 2, teamMaxLevel: 0, effect: 'FILLS' },
     ],
-    extraSkills: [{ name: 'Kotlin', level: 2 }],
+    extraSkills: [{ skillId: 9, name: 'Kotlin', level: 2 }],
     summary: {
       requiredHave: [{ name: 'React', fills: true }],
       requiredMissing: ['Java', 'Spring Boot'],
@@ -84,7 +84,7 @@ export const MOCK_DETAILS: Record<number, ApplicantDetail> = {
   300: {
     applicationId: 300,
     applicant: { userId: 40, nickname: '지원자A', temperature: null },
-    role: { roleId: 21, name: '백엔드', remaining: 1 },
+    role: { roleId: 21, code: 'BACKEND', name: '백엔드', remaining: 1 },
     status: 'PENDING',
     appliedAt: '2026-11-30T09:00:00+09:00',
     motivation: 'Spring Boot로 API 서버를 운영해 봤어요. 백엔드 구조를 같이 잡고 싶어요.',
