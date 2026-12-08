@@ -55,8 +55,8 @@
     }
   ],
   "roles": [
-    { "roleId": 21, "name": "백엔드", "capacity": 2, "filled": 1, "remaining": 1, "status": "OPEN" },
-    { "roleId": 22, "name": "프론트엔드", "capacity": 1, "filled": 0, "remaining": 1, "status": "OPEN" }
+    { "roleId": 21, "code": "BACKEND", "name": "백엔드", "capacity": 2, "filled": 1, "remaining": 1, "status": "OPEN" },
+    { "roleId": 22, "code": "FRONTEND", "name": "프론트엔드", "capacity": 1, "filled": 0, "remaining": 1, "status": "OPEN" }
   ],
   "suggestions": [
     {

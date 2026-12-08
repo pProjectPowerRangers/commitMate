@@ -46,7 +46,7 @@
 | `applicants[]` | array | 서버가 정렬해서 내려줌. 지원자가 없으면 빈 배열 |
 | `applicants[].applicationId` | number | 상세 조회·승인·거절에 사용 |
 | `applicants[].applicant` | object | `userId`, `nickname` |
-| `applicants[].role` | object | `roleId`, `name` (지원한 역할) |
+| `applicants[].role` | object | `roleId`, `code`(`BACKEND` 같은 역할 enum 값, #71에서 추가), `name`(화면용 한국어) (지원한 역할) |
 | `applicants[].status` | `PENDING` \| `APPROVED` \| `REJECTED` | |
 | `applicants[].appliedAt` | string (ISO-8601, +09:00) | |
 | `applicants[].matchScore` | number (0~100) | |
@@ -97,10 +97,10 @@
 
 | 상태 | code | 언제 |
 |---|---|---|
-| 400 | `INVALID_SORT` · `INVALID_STATUS` | 쿼리 값이 목록에 없음 |
-| 401 | `UNAUTHORIZED` | 토큰 없음·만료 |
-| 403 | `NOT_PROJECT_LEADER` | 팀장이 아님 |
-| 404 | `PROJECT_NOT_FOUND` · `APPLICATION_NOT_FOUND` | 없음, 또는 지원서가 그 프로젝트 것이 아님 |
+| 400 | `APPLY_015` (INVALID_SORT) · `APPLY_016` (INVALID_STATUS) | 쿼리 값이 목록에 없음 (`status=CANCELED`도 400. 취소된 지원서는 팀장에게 안 보여 줌) |
+| 401 | `AUTH_001` | 토큰 없음·만료 (#68 인증) |
+| 403 | `APPLY_014` | 팀장이 아님 (C-3 승인·거절과 같은 코드, 메시지만 "팀장만 지원자 목록을 볼 수 있습니다." 등으로 다름) |
+| 404 | `PROJECT_001` · `APPLY_001` | 프로젝트·지원서 없음, 지원서가 그 프로젝트 것이 아님, 또는 취소된 지원서 |
 
 에러 본문 형식은 A의 공통 에러 응답(`{ "code", "message" }` 예정)을 따름.
 

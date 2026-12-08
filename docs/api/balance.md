@@ -11,7 +11,7 @@
 - 인증 필요 (JWT). **팀장 전용**
 - 기준 팀원 T = 승인된 팀원(팀장 포함). 검토 중 지원자는 계산에 넣지 않음
 - 승인·거절 후 화면은 이 API를 다시 호출해서 새로고침
-- 요구 기술은 A의 기술 목록(카테고리 BACKEND·FRONTEND·DEVOPS·AI_DATA·DESIGN)에서 고름. 목 데이터의 개발 기술은 계산 규칙 예시표를 그대로 쓴 것이고, 디자인 기술(예: Figma)도 같은 방식으로 계산됨
+- 요구 기술은 A의 기술 목록(카테고리 BACKEND·FRONTEND·DEVOPS·AI_DATA·UI_UX·PLANNING)에서 고름. 목 데이터의 개발 기술은 계산 규칙 예시표를 그대로 쓴 것이고, UI_UX 기술(예: Figma)도 같은 방식으로 계산됨
 ## 2. 응답 200
 
 | 필드 | 타입 | 설명 |
@@ -30,7 +30,8 @@
 | `skills[].status` | `FULFILLED` \| `PARTIAL` \| `MISSING` | 100 / 1~99 / 0. **역량 막대 색** (FULFILLED = 초록) |
 | `skills[].coveredBy[]` | array | 이 기술을 가진 팀원 (레벨 높은 순). `userId`, `nickname`, `level` |
 | `roles[]` | array | 역할별 충원 현황 (등록 순) |
-| `roles[].roleId` · `name` | number · string | |
+| `roles[].roleId` · `name` | number · string | `name`은 화면용 한국어 (백엔드·프론트엔드…, 프론트 `ROLE_LABELS`와 같은 문구) |
+| `roles[].code` | `BACKEND` \| `FRONTEND` \| `DEVOPS` \| `AI_DATA` \| `UI_UX` \| `PLANNING` | 역할 enum 값. 프론트가 자기 라벨·아이콘을 쓸 때 사용 (#71에서 추가) |
 | `roles[].capacity` · `filled` · `remaining` | number | remaining = capacity − filled (0 이상) |
 | `roles[].status` | `OPEN` \| `FULL` | |
 | `suggestions[]` | array | 부족 제안 문구, 최대 3개. 우선순위: 필수 기술 MISSING → 필수 PARTIAL → 남은 역할 → 우대 기술 |
@@ -49,9 +50,9 @@
 
 | 상태 | code | 언제 |
 |---|---|---|
-| 401 | `UNAUTHORIZED` | 토큰 없음·만료 |
-| 403 | `NOT_PROJECT_LEADER` | 팀장이 아님 |
-| 404 | `PROJECT_NOT_FOUND` | 프로젝트 없음 |
+| 401 | `AUTH_001` | 토큰 없음·만료 (#68 인증) |
+| 403 | `APPLY_014` | 팀장이 아님 (C-3 승인·거절과 같은 코드, 메시지만 "팀장만 팀 밸런스를 볼 수 있습니다.") |
+| 404 | `PROJECT_001` | 프로젝트 없음 (B-1 에러 코드) |
 
 에러 본문 형식은 A의 공통 에러 응답(`{ "code", "message" }` 예정)을 따름.
 

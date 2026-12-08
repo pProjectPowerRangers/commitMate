@@ -1,7 +1,7 @@
 {
   "applicationId": 301,
   "applicant": { "userId": 41, "nickname": "지원자B", "temperature": 36.5 },
-  "role": { "roleId": 22, "name": "프론트엔드", "remaining": 1 },
+  "role": { "roleId": 22, "code": "FRONTEND", "name": "프론트엔드", "remaining": 1 },
   "status": "PENDING",
   "appliedAt": "2026-11-30T14:10:00+09:00",
   "motivation": "React로 사이드 프로젝트 두 번 해봤어요. 주말에 집중해서 참여할 수 있어요.",
