@@ -14,12 +14,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
+
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Optional;
 
 // 회원가입·로그인 로직 (로그인은 다음 PR에서 추가)
+
 @Service
 public class AuthService {
 
@@ -90,7 +92,43 @@ public class AuthService {
         return new LoginResult(new LoginResponse(accessToken, user.getId(), user.getName()), refreshToken);
     }
 
-    /** 재발급권 만들기: 이 회원의 행이 있으면 값만 바꾸고, 없으면 새로 저장 */
+    // 재발급 : 쿠키의 재발급권으로 새 Access Token을 만들고, 재발급권도 새 값으로 바꿈
+    @Transactional
+    public LoginResult refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new AuthException(AuthErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        RefreshToken saved = refreshTokenRepository.findByToken(refreshToken)
+                .orElseThrow(() -> new AuthException(AuthErrorCode.INVALID_REFRESH_TOKEN));
+
+        LocalDateTime now = LocalDateTime.now();
+        if (saved.isExpired(now)) {
+            throw new AuthException(AuthErrorCode.INVALID_REFRESH_TOKEN);
+        }
+        User user = saved.getUser();
+        String accessToken = jwtProvider.createAccessToken(user.getId());
+
+        String newRefreshToken = newRefreshTokenValue();
+        saved.rotate(newRefreshToken, now.plusDays(refreshTokenDays));
+
+        return new LoginResult(new LoginResponse(accessToken, user.getId(), user.getName()), newRefreshToken);
+    }
+
+    //로그아웃 : DB에서 재발급권을 지운다.
+    @Transactional
+    public void logout(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return;
+        }
+        refreshTokenRepository.findByToken(refreshToken)
+                .ifPresent(refreshTokenRepository::delete);
+
+    }
+
+    /**
+     * 재발급권 만들기: 이 회원의 행이 있으면 값만 바꾸고, 없으면 새로 저장
+     */
     private String issueRefreshToken(User user) {
         String token = newRefreshTokenValue();
         LocalDateTime expiresAt = LocalDateTime.now().plusDays(refreshTokenDays);
@@ -105,10 +143,13 @@ public class AuthService {
         return token;
     }
 
-    /** 추측할 수 없는 랜덤 문자열 (32바이트 → 43글자, URL·쿠키에 안전한 문자만) */
+    /**
+     * 추측할 수 없는 랜덤 문자열 (32바이트 → 43글자, URL·쿠키에 안전한 문자만)
+     */
     private String newRefreshTokenValue() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
+
 }
