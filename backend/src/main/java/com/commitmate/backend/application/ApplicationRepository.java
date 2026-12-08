@@ -1,5 +1,6 @@
 package com.commitmate.backend.application;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -49,5 +50,15 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     //   - 여러 건인데 Optional → 결과가 2개 이상이면 실행 중 IncorrectResultSizeDataAccessException
     //   - 단건인데 List → 에러는 안 나지만 매번 get(0)/isEmpty()로 꺼내야 하고 "최대 1개" 의도가 안 보임
     // ───────────────────────────────────────────────────────────────
-}
 
+    // C-4 지원자 목록: 지원서와 지원한 역할(role)을 한 번에 가져온다 (fetch join)
+    //   → SELECT a.*, r.* FROM application a JOIN project_role r ON ... WHERE a.project_id = ? AND a.status = ?
+    // @EntityGraph가 없으면 카드마다 a.getRole()을 부를 때 SELECT가 한 번씩 더 나감 (N+1)
+    // Application.role은 LAZY >> 지원서를 읽을 때 역할은 안 읽고 가짜 객체(프록시)만 넣음. app.getRole().getRole()처럼 처음 손대는 순간에 SELECT가 한 번 더 나걈.
+    // 메서드 이름의 "WithRole"은 아무 뜻 없는 설명용 단어 (find와 By 사이 글자는 Spring Data가 무시함)
+    @EntityGraph(attributePaths = "role")   // 이 매서드로 읽을 때만 role도 같이 가져와라. (JPA가 JOIN 한 번으로 처리)
+    List<Application> findWithRoleByProject_IdAndStatus(Long projectId, ApplicationStatus status);
+
+    // C-4 팀 밸런스: "지원자 2명 검토하기" 버튼에 쓸 검토 중 지원서 수 → SELECT COUNT(*) ...
+    long countByProject_IdAndStatus(Long projectId, ApplicationStatus status);
+}
