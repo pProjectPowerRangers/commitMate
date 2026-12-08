@@ -77,7 +77,8 @@ for i in $(seq 1 "$HEALTH_TRIES"); do
   if [ "$code" = "200" ]; then
     echo "헬스체크 통과 (${i}번째 확인)"
     echo "$SHA" > "$DEPLOYED_FILE"
-    docker image prune -f > /dev/null   # 빌드마다 쌓이는 이전 이미지 정리 (디스크 20GB)
+    # 빌드마다 쌓이는 이전 이미지 정리 (디스크 20GB). 정리 실패로 성공한 배포가 실패로 보이지 않게 한다
+    docker image prune -f > /dev/null || true
     exit 0
   fi
   sleep 5

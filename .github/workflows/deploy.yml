@@ -14,11 +14,6 @@ on:
     branches: [main]
   workflow_dispatch:   # Actions 화면에서 main을 골라 다시 배포
 
-# 배포는 한 번에 하나씩. 진행 중인 배포는 끊지 않는다 (빌드 도중 끊기면 서버 상태가 애매해짐)
-concurrency:
-  group: deploy-ec2
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -32,6 +27,12 @@ jobs:
         && github.event.workflow_run.event == 'push'
         && github.event.workflow_run.head_repository.full_name == github.repository)
       || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    # 배포는 한 번에 하나씩. 진행 중인 배포는 끊지 않는다 (빌드 도중 끊기면 서버 상태가 애매해짐)
+    # 워크플로가 아닌 job에 건다: 워크플로 단위면 CI 실패로 건너뛸 실행도 줄을 서서
+    # 대기 중인 정상 배포를 취소할 수 있다 (그룹당 대기는 하나만 남음)
+    concurrency:
+      group: deploy-ec2
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
