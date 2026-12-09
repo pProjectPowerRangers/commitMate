@@ -2,6 +2,7 @@ package com.commitmate.backend.skill;
 
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,6 +11,7 @@ import java.util.List;
 
 
 @Component
+@Order(1) // 프로젝트 시드(ProjectDataInitializer, Order 2)가 기술을 이름으로 찾으므로 먼저 돈다
 public class SkillDataInitializer implements ApplicationRunner {
 
     private final SkillRepository skillRepository;
