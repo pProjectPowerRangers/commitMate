@@ -4,6 +4,7 @@ import com.commitmate.backend.auth.jwt.JwtProvider;
 import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserRepository;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,34 +14,39 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * 인증 통합 테스트: 서버 전체(보안 문 + 컨트롤러 + 서비스 + DB)를 띄워서 실제 요청처럼 확인한다.
  *
- * @SpringBootTest        : 서버 전체를 띄움 (실제 DB 사용 → 로컬은 Docker MySQL, CI는 MySQL 서비스)
- * @AutoConfigureMockMvc  : 진짜 HTTP 없이 요청을 흉내 내는 MockMvc 준비 (보안 문도 그대로 거침)
- * @Transactional         : 테스트마다 DB 변경을 끝나고 되돌림 → 테스트끼리 서로 영향 없음
+ * @SpringBootTest : 서버 전체를 띄움 (실제 DB 사용 → 로컬은 Docker MySQL, CI는 MySQL 서비스)
+ * @AutoConfigureMockMvc : 진짜 HTTP 없이 요청을 흉내 내는 MockMvc 준비 (보안 문도 그대로 거침)
+ * @Transactional : 테스트마다 DB 변경을 끝나고 되돌림 → 테스트끼리 서로 영향 없음
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-@DisplayName("인증 API (가입·로그인·보안 문)")
+@DisplayName("인증 API (가입·로그인·재발급·로그아웃·보안 문)")
 class AuthApiTest {
 
-    @Autowired MockMvc mvc;
-    @Autowired UserRepository userRepository;
-    @Autowired PasswordEncoder passwordEncoder;
-    @Autowired JwtProvider jwtProvider;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    RefreshTokenRepository refreshTokenRepository;
+    @Autowired
+    UserRepository userRepository;
+    @Autowired
+    PasswordEncoder passwordEncoder;
+    @Autowired
+    JwtProvider jwtProvider;
 
     static final String EMAIL = "auth-test@test.com";
     static final String PASSWORD = "abcd1234";
@@ -60,7 +66,9 @@ class AuthApiTest {
                 """.formatted(email, password);
     }
 
-    /** 기본 계정으로 가입 */
+    /**
+     * 기본 계정으로 가입
+     */
     private void signup() throws Exception {
         mvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -68,14 +76,48 @@ class AuthApiTest {
                 .andExpect(status().isCreated());
     }
 
-    /** 기본 계정으로 로그인해서 accessToken만 꺼내기 */
-    private String loginAndGetToken() throws Exception {
-        String responseJson = mvc.perform(post("/api/auth/login")
+    /**
+     * 기본 계정으로 로그인 → 응답 통째로 (본문의 accessToken, 헤더의 쿠키를 꺼내 쓰려고)
+     */
+    private MvcResult login() throws Exception {
+        return mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody(EMAIL, PASSWORD)))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn();
+    }
+
+    /**
+     * 기본 계정으로 로그인해서 accessToken만 꺼내기
+     */
+    private String loginAndGetToken() throws Exception {
+        String responseJson = login().getResponse().getContentAsString();
         return JsonPath.read(responseJson, "$.accessToken"); // 응답 JSON에서 accessToken 칸만 꺼냄
+    }
+
+    /**
+     * 응답의 Set-Cookie 헤더에서 refreshToken 값만 꺼낸다
+     */
+    private String refreshCookieValue(MvcResult result) {
+        // 헤더 모양: "refreshToken=값; Path=/api/auth; Max-Age=...; Secure; HttpOnly; SameSite=Lax"
+        String setCookie = result.getResponse().getHeader(HttpHeaders.SET_COOKIE);
+        String first = setCookie.split(";")[0];                                 // "refreshToken=값"
+        return first.substring((AuthController.REFRESH_COOKIE + "=").length()); // "값"
+    }
+
+    /**
+     * 요청에 붙일 재발급권 쿠키
+     */
+    private Cookie refreshCookie(String value) {
+        return new Cookie(AuthController.REFRESH_COOKIE, value);
+    }
+
+    /**
+     * 가입 + 로그인 → 재발급권 값
+     */
+    private String signupAndGetRefreshToken() throws Exception {
+        signup();
+        return refreshCookieValue(login());
     }
 
     // ───────── 회원가입 ─────────
@@ -151,6 +193,87 @@ class AuthApiTest {
                         .content(loginBody("nobody@test.com", PASSWORD)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("AUTH_002"));
+    }
+
+    @Test
+    @DisplayName("로그인 → httpOnly 재발급권 쿠키(Path=/api/auth)를 준다")
+    void loginSetsRefreshCookie() throws Exception {
+        signup();
+
+        String setCookie = login().getResponse().getHeader(HttpHeaders.SET_COOKIE);
+        assertThat(setCookie).contains("refreshToken=", "HttpOnly", "Path=/api/auth", "SameSite=Lax");
+    }
+
+    // ───────── 재발급 ─────────
+
+    @Test
+    @DisplayName("재발급 성공 → 200, 새 accessToken + 재발급권도 새 값으로 바뀜")
+    void refreshSuccess() throws Exception {
+        String oldToken = signupAndGetRefreshToken();
+
+        MvcResult result = mvc.perform(post("/api/auth/refresh").cookie(refreshCookie(oldToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.name").value("테스터"))
+                .andReturn();
+
+        assertThat(refreshCookieValue(result)).isNotEqualTo(oldToken); // rotation 확인
+    }
+
+    @Test
+    @DisplayName("이미 교체된 옛 재발급권 → 401 AUTH_004")
+    void refreshWithOldToken() throws Exception {
+        String oldToken = signupAndGetRefreshToken();
+
+        // 한 번 재발급 → oldToken은 이제 무효
+        mvc.perform(post("/api/auth/refresh").cookie(refreshCookie(oldToken)))
+                .andExpect(status().isOk());
+
+        // 같은 oldToken으로 또 → 401
+        mvc.perform(post("/api/auth/refresh").cookie(refreshCookie(oldToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_004"));
+    }
+
+    @Test
+    @DisplayName("쿠키 없이 재발급 → 401 AUTH_004")
+    void refreshWithoutCookie() throws Exception {
+        mvc.perform(post("/api/auth/refresh"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_004"));
+    }
+
+    @Test
+    @DisplayName("만료된 재발급권 → 401 AUTH_004")
+    void refreshWithExpiredToken() throws Exception {
+        String token = signupAndGetRefreshToken();
+
+        // 14일을 기다릴 수 없으니, DB의 만료 시각을 1초 전으로 바꾼다
+        // (테스트도 @Transactional이라 save() 없이 바뀐 값이 반영된다)
+        RefreshToken saved = refreshTokenRepository.findByToken(token).orElseThrow();
+        saved.rotate(token, LocalDateTime.now().minusSeconds(1));
+
+        mvc.perform(post("/api/auth/refresh").cookie(refreshCookie(token)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_004"));
+    }
+
+    // ───────── 로그아웃 ─────────
+
+    @Test
+    @DisplayName("로그아웃 → 204, 쿠키 만료(Max-Age=0), DB에서 삭제, 그 값으로 재발급 불가")
+    void logout() throws Exception {
+        String token = signupAndGetRefreshToken();
+
+        mvc.perform(post("/api/auth/logout").cookie(refreshCookie(token)))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        assertThat(refreshTokenRepository.findByToken(token)).isEmpty(); // DB에서 사라졌는지
+
+        mvc.perform(post("/api/auth/refresh").cookie(refreshCookie(token)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_004"));
     }
 
     // ───────── 보안 문 ─────────
