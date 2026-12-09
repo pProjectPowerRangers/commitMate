@@ -1,18 +1,22 @@
 package com.commitmate.backend.application;
 
+import com.commitmate.backend.global.exception.BusinessException;
+
 /**
  * 지금 상태에서 할 수 없는 동작을 요청했을 때 던지는 예외.
  *
  * <p>예: 이미 취소된 지원서를 팀장이 승인하려 함 (팀장 화면이 새로고침 전인 경우).
- * 컨트롤러 단계에서 409 Conflict로 바꿀 예정 (전역 예외 처리는 아직 레포에 없음).
+ * 공통 BusinessException 상속 + APPLY_008 → GlobalExceptionHandler가 409로 응답한다.
+ * 응답 메시지는 APPLY_008 기본 문구("이미 처리된 지원서입니다.") 그대로라서 프론트(마이페이지 취소 토스트) 영향 없음.
+ * 어떤 상태에서 무엇을 하려 했는지는 테스트·디버깅용으로 필드에 남겨 둔다.
  */
-public class InvalidApplicationStateException extends RuntimeException {
+public class InvalidApplicationStateException extends BusinessException {
 
     private final ApplicationStatus currentStatus; // 요청 당시 지원서 상태
     private final String action;                   // 하려던 동작 이름 (cancel, approve, reject, reapply)
 
     public InvalidApplicationStateException(ApplicationStatus currentStatus, String action) {
-        super("지원서가 " + currentStatus + " 상태라서 " + action + " 할 수 없습니다");
+        super(ApplyErrorCode.APPLICATION_NOT_PENDING);
         this.currentStatus = currentStatus;
         this.action = action;
     }

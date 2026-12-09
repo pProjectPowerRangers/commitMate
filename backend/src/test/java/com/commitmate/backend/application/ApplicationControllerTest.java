@@ -122,7 +122,8 @@ class ApplicationControllerTest {
 
         mvc.perform(delete("/api/applications/5").with(loginAs(2)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("APPLY_008"));
+                .andExpect(jsonPath("$.code").value("APPLY_008"))
+                .andExpect(jsonPath("$.message").value("이미 처리된 지원서입니다."));
     }
 
     @Test @DisplayName("동시 수정(@Version 충돌) → 409 APPLY_009")

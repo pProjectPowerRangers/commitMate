@@ -27,12 +27,6 @@ import org.springframework.core.annotation.Order;
 @RestControllerAdvice(basePackageClasses = ApplicationController.class)
 public class ApplicationExceptionHandler {
 
-    /** 엔티티가 막은 잘못된 상태 전이 (예: 이미 취소한 지원서를 또 취소) → 409 */
-    @ExceptionHandler(InvalidApplicationStateException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidState(InvalidApplicationStateException e) {
-        return toResponse(ApplyErrorCode.APPLICATION_NOT_PENDING);
-    }
-
     /** @Version 충돌. 커밋 시점에 나서 서비스 밖으로 던져진다 → 409 */
     // 이 예외는 서비스 메서드가 끝나고 커밋할 때 남.
     // 그래서 서비스 안에서는 try-catch로 못 잡고, 서비스 밖(컨트롤러를 거쳐 나오는 길)에서 이 핸들러가 받음. 그냥 두면 500이 남.
