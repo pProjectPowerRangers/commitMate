@@ -1,5 +1,5 @@
 // 목 데이터. docs/api/mock/applicants-sample.json, applicant-detail-sample.json 을 그대로 옮김.
-// C-4 백엔드 API가 생기면 api.ts가 이 파일 대신 서버를 부른다.
+// 서버 없이 화면만 볼 때(api.ts USE_MOCK=true) 쓰는 데이터.
 import { ApiError } from '../../../api/errors'
 import type {
   ApplicantDetail,
@@ -116,8 +116,7 @@ export const MOCK_DETAILS: Record<number, ApplicantDetail> = {
   },
 }
 
-// ---- 아래는 목 데이터를 서버처럼 쓰기 위한 함수. C-4 연결 후 이 파일째 지운다 ----
-
+// 서버 없이 화면만 볼 때(api.ts USE_MOCK=true) 쓰는 데이터.
 /** 목 데이터 전용 정렬. 진짜 서버는 정렬해서 내려준다. 규칙은 docs/api/applicants.md 1장과 같다 */
 function sortLikeServer(list: ApplicantListItem[], sort: ApplicantSort): ApplicantListItem[] {
   const byDate = (a: ApplicantListItem, b: ApplicantListItem) => a.appliedAt.localeCompare(b.appliedAt)

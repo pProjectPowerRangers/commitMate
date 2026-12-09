@@ -23,7 +23,7 @@ export function ApplicantsTab({ projectId }: { projectId: number }) {   // React
     <Stack gap="md">
       {USE_MOCK && (    // 조건부 화면. A && <화면> = A가 참일 때만 그 화면을 보여줌.
         <Alert color="yellow" variant="light" py={6}>
-          <Text size="xs">지금은 예시 데이터예요. 지원자 조회 API(C-4)가 연결되면 실제 지원자가 보여요.</Text>
+          <Text size="xs">지금은 예시 데이터예요 (USE_MOCK=true). 실제 지원자를 보려면 api.ts에서 false로 바꿔요.</Text>
         </Alert>
       )}
 
