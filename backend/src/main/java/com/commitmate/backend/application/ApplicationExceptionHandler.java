@@ -27,13 +27,6 @@ import org.springframework.core.annotation.Order;
 @RestControllerAdvice(basePackageClasses = ApplicationController.class)
 public class ApplicationExceptionHandler {
 
-    /** e.getMessage()를 쓰는 이유: 동기 오류처럼 상황별 메시지("지금 501자")를 그대로 보여 주려고 */
-    @ExceptionHandler(ApplyException.class)
-    public ResponseEntity<ErrorResponse> handleApply(ApplyException e) {
-        ApplyErrorCode code = e.getErrorCode();
-        return ResponseEntity.status(code.getStatus()).body(new ErrorResponse(code.getCode(), e.getMessage()));
-    }
-
     /** 엔티티가 막은 잘못된 상태 전이 (예: 이미 취소한 지원서를 또 취소) → 409 */
     @ExceptionHandler(InvalidApplicationStateException.class)
     public ResponseEntity<ErrorResponse> handleInvalidState(InvalidApplicationStateException e) {

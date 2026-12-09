@@ -1,5 +1,6 @@
 package com.commitmate.backend.application;
 
+import com.commitmate.backend.global.exception.ErrorCode;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -16,7 +17,7 @@ import org.springframework.http.HttpStatus;
  */
 @Getter
 @RequiredArgsConstructor
-public enum ApplyErrorCode {
+public enum ApplyErrorCode implements ErrorCode {
 
     APPLICATION_NOT_FOUND("APPLY_001", HttpStatus.NOT_FOUND, "지원서를 찾을 수 없습니다."),
     OWN_PROJECT("APPLY_002", HttpStatus.BAD_REQUEST, "내 프로젝트에는 지원할 수 없습니다."),
