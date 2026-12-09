@@ -135,4 +135,15 @@ class ApplicationControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("APPLY_009"));
     }
+
+    @Test @DisplayName("IllegalArgumentException → 500 COMMON_004 (공통 규칙: 내부 안전장치가 터진 건 버그)")
+    void illegalArgumentIsServerError() throws Exception {
+        given(applicationService.apply(any(), any(), any()))
+                .willThrow(new IllegalArgumentException("내부 계산 오류"));
+
+        mvc.perform(post("/api/projects/10/applications").with(loginAs(2))
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
 }
