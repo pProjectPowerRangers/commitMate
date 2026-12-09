@@ -110,7 +110,7 @@ class MyPageQueryTest {
     @Test @DisplayName("소속 팀: 팀장인 팀 포함, 다른 계정이 승인하면 지원 상태와 소속 팀이 바뀌어 보인다")
     void approvedByOtherAccount() {
         Long a3 = apply(applicant, p3);
-        assertThat(teamService.getMyTeams(applicant, clock.getZone())).isEmpty();
+        assertThat(teamService.getMyTeams(applicant)).isEmpty();
 
         applicationService.approve(LEADER_B, a3);   // 다른 계정(팀장 B)이 승인
         em.flush();
@@ -118,7 +118,7 @@ class MyPageQueryTest {
 
         assertThat(applicationService.getMyApplications(applicant))
                 .extracting(MyApplicationResponse::status).containsExactly(ApplicationStatus.APPROVED);
-        List<MyTeamResponse> teams = teamService.getMyTeams(applicant, clock.getZone());
+        List<MyTeamResponse> teams = teamService.getMyTeams(applicant);
         assertThat(teams).hasSize(1);
         MyTeamResponse team = teams.get(0);
         assertThat(team.project().id()).isEqualTo(p3);
@@ -130,7 +130,7 @@ class MyPageQueryTest {
 
     @Test @DisplayName("소속 팀: 팀장은 자기가 만든 팀이 leader=true로 나온다")
     void leaderTeams() {
-        List<MyTeamResponse> teams = teamService.getMyTeams(LEADER_A, clock.getZone());
+        List<MyTeamResponse> teams = teamService.getMyTeams(LEADER_A);
 
         assertThat(teams).extracting(t -> t.project().id()).containsExactlyInAnyOrder(p1, p2);
         assertThat(teams).allMatch(MyTeamResponse::leader);

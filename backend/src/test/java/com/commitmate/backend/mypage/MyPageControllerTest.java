@@ -25,7 +25,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -83,9 +82,9 @@ class MyPageControllerTest {
                 .andExpect(jsonPath("$[0].appliedAt").value("2026-12-08T14:10:00+09:00"));
     }
 
-    @Test @DisplayName("소속 팀 200: 필드 이름, 서울 시간대로 조회")
+    @Test @DisplayName("소속 팀 200: 토큰 속 번호(7)로 조회, 필드 이름")
     void myTeams() throws Exception {
-        given(teamService.getMyTeams(any(), any())).willReturn(List.of(new MyTeamResponse(5L,
+        given(teamService.getMyTeams(7L)).willReturn(List.of(new MyTeamResponse(5L,
                 new MyTeamResponse.ProjectInfo(12L, "CommitMate", ProjectStatus.CLOSED,
                         LocalDate.of(2026, 12, 21), LocalDate.of(2027, 1, 31)),
                 SkillCategory.BACKEND, false, AT, 4)));
@@ -98,7 +97,6 @@ class MyPageControllerTest {
                 .andExpect(jsonPath("$[0].leader").value(false))
                 .andExpect(jsonPath("$[0].joinedAt").value("2026-12-08T14:10:00+09:00"))
                 .andExpect(jsonPath("$[0].memberCount").value(4));
-        then(teamService).should().getMyTeams(7L, TimeConfig.SEOUL);
     }
 
     @Test @DisplayName("내가 만든 프로젝트 200: 빈 목록이면 []")

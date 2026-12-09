@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Clock;
 import java.util.List;
 
 /**
@@ -35,7 +34,6 @@ public class MyPageController {
     private final ProjectService projectService;
     private final ApplicationService applicationService;
     private final TeamService teamService;
-    private final Clock clock;  // 응답 시각을 서울 시간(+09:00)으로 내리려고 (TimeConfig)
 
     @Operation(summary = "내가 만든 프로젝트", description = "내가 팀장인 프로젝트 전부. 목록 카드와 같은 모양, 최신 등록순.")
     @GetMapping("/projects")
@@ -52,6 +50,6 @@ public class MyPageController {
     @Operation(summary = "소속 팀", description = "내가 팀원인 팀 전부(내가 팀장인 팀 포함). 최근 합류한 팀 먼저.")
     @GetMapping("/teams")
     public List<MyTeamResponse> myTeams(@Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
-        return teamService.getMyTeams(userId, clock.getZone());
+        return teamService.getMyTeams(userId);
     }
 }

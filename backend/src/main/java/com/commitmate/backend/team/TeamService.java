@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 
@@ -50,9 +49,9 @@ public class TeamService {
     }
 
     /** 마이페이지 "소속 팀" (D-5). 내가 팀장인 팀 포함, 최근 합류한 팀 먼저 */
-    public List<MyTeamResponse> getMyTeams(Long userId, ZoneId zone) {
+    public List<MyTeamResponse> getMyTeams(Long userId) {
         return teamRepository.findAllByMemberUserId(userId).stream()
-                .map(team -> MyTeamResponse.of(team, findMember(team, userId), zone))
+                .map(team -> MyTeamResponse.of(team, findMember(team, userId), clock.getZone()))
                 .sorted(Comparator.comparing(MyTeamResponse::joinedAt).reversed()
                         .thenComparing(MyTeamResponse::teamId, Comparator.reverseOrder()))
                 .toList();

@@ -107,7 +107,7 @@ class TeamJoinedAtTimeZoneTest {
         em.flush();
         em.clear();
 
-        List<MyTeamResponse> teams = teamService.getMyTeams(user, SEOUL);
+        List<MyTeamResponse> teams = teamService.getMyTeams(user);
 
         // 서버 시간대(UTC)로 저장했다면 팀장 합류가 01:00으로 저장되어 승인 합류(09:00)보다 뒤로 밀린다
         assertThat(teams).extracting(t -> t.project().id()).containsExactly(p1, p2);
@@ -116,7 +116,7 @@ class TeamJoinedAtTimeZoneTest {
         assertThat(teams.get(1).leader()).isFalse();
         assertThat(teams.get(1).joinedAt()).isEqualTo(OffsetDateTime.parse("2026-12-08T09:00:00+09:00"));
 
-        List<MyTeamResponse> leaderTeams = teamService.getMyTeams(LEADER_B, SEOUL);
+        List<MyTeamResponse> leaderTeams = teamService.getMyTeams(LEADER_B);
         assertThat(leaderTeams.get(0).joinedAt()).isEqualTo(OffsetDateTime.parse("2026-12-08T08:00:00+09:00"));
     }
 

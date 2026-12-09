@@ -10,6 +10,7 @@ import {
   type MyApplication,
   type MyTeam,
 } from '../api/me'
+import type { ProjectStatus } from '../api/projects'
 import { PageLoader } from '../components/PageLoader'
 import { ProjectCard } from '../components/project/ProjectCard'
 import { ROLE_LABELS, STATUS_COLORS, STATUS_LABELS } from '../constants/labels'
@@ -28,6 +29,16 @@ const APPLICATION_STATUS: Record<ApplicationStatus, { label: string; color: stri
  * 30초는 인앱 알림의 읽지 않은 수 갱신 주기와 같은 값이다.
  */
 const STATUS_REFRESH_MS = 30_000
+
+/**
+ * 검토 중인 지원서인데 모집이 끝난 경우의 안내. STATUS_LABELS를 그대로 넣으면
+ * "모집이 진행 중 상태예요"(아직 모집 중으로 읽힘)처럼 어색해서 이 경우에만 쓰는 문구를 둔다.
+ */
+const CLOSED_HINT: Partial<Record<ProjectStatus, string>> = {
+  CLOSED: '모집이 마감됐어요',
+  IN_PROGRESS: '이미 프로젝트가 시작됐어요',
+  COMPLETED: '종료된 프로젝트예요',
+}
 
 /** "2026-12-08T14:10:00+09:00" → "12.08" (서버 시각은 서울 기준이라 앞의 날짜를 그대로 쓴다) */
 function dateOf(isoDateTime: string) {
@@ -88,9 +99,9 @@ function ApplicationRow({ item }: { item: MyApplication }) {
             <Text size="sm" c="dimmed">
               {dateOf(item.appliedAt)} 지원
             </Text>
-            {item.status === 'PENDING' && item.project.status !== 'RECRUITING' && (
+            {item.status === 'PENDING' && CLOSED_HINT[item.project.status] && (
               <Text size="sm" c="dimmed">
-                · 모집이 {STATUS_LABELS[item.project.status]} 상태예요
+                · {CLOSED_HINT[item.project.status]}
               </Text>
             )}
           </Group>
