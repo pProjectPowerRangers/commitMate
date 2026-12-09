@@ -17,7 +17,7 @@ import org.springframework.http.HttpStatus;
  */
 @Getter
 @RequiredArgsConstructor
-public enum ApplyErrorCode implements ErrorCode {
+public enum ApplyErrorCode implements ErrorCode {       // A가 만든 인터페이스
 
     APPLICATION_NOT_FOUND("APPLY_001", HttpStatus.NOT_FOUND, "지원서를 찾을 수 없습니다."),
     OWN_PROJECT("APPLY_002", HttpStatus.BAD_REQUEST, "내 프로젝트에는 지원할 수 없습니다."),
