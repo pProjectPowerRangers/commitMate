@@ -9,19 +9,18 @@ import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserErrorCode;
 import com.commitmate.backend.user.UserException;
 import com.commitmate.backend.user.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Value;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Optional;
 
-// 회원가입·로그인 로직 (로그인은 다음 PR에서 추가)
-
+// 회원가입·로그인·토큰 재발급·로그아웃 로직
 @Service
 public class AuthService {
 
@@ -59,9 +58,9 @@ public class AuthService {
         User user = new User(email, encodedPassword, request.name().strip());
 
         // 4) 저장
-        //    같은 이메일로 "동시에" 가입하면 이메일 중복 검사를 둘 다 통과할 수 있다.
-        //    그때는 DB 유니크 제약이 두 번째를 막는데, 그 에러(DataIntegrityViolationException)를
-        //    500 대신 409로 바꿔 주려고 try-catch를 둔다.
+        // 같은 이메일로 "동시에" 가입하면 이메일 중복 검사를 둘 다 통과할 수 있다.
+        // 그때는 DB 유니크 제약이 두 번째를 막는데, 그 에러(DataIntegrityViolationException)를
+        // 500 대신 409로 바꿔 주려고 try-catch를 둔다.
         try {
             userRepository.saveAndFlush(user); // saveAndFlush = 저장을 "지금 바로" DB에 반영 → 에러도 여기서 바로 터짐
         } catch (DataIntegrityViolationException e) {
@@ -92,13 +91,18 @@ public class AuthService {
         return new LoginResult(new LoginResponse(accessToken, user.getId(), user.getName()), refreshToken);
     }
 
-    // 재발급 : 쿠키의 재발급권으로 새 Access Token을 만들고, 재발급권도 새 값으로 바꿈
+    /**
+     * 재발급: 쿠키의 재발급권으로 새 Access Token을 만들고, 재발급권도 새 값으로 바꾼다(rotation).
+     * 같은 재발급권으로 두 요청이 동시에 와도 하나만 성공한다 (아래 rotateIfUnchanged).
+     */
     @Transactional
     public LoginResult refresh(String refreshToken) {
+        // 쿠키가 아예 없으면 null로 들어온다
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new AuthException(AuthErrorCode.INVALID_REFRESH_TOKEN);
         }
 
+        // DB에 없으면 가짜이거나, 이미 교체·로그아웃된 옛 값
         RefreshToken saved = refreshTokenRepository.findByToken(refreshToken)
                 .orElseThrow(() -> new AuthException(AuthErrorCode.INVALID_REFRESH_TOKEN));
 
@@ -106,16 +110,28 @@ public class AuthService {
         if (saved.isExpired(now)) {
             throw new AuthException(AuthErrorCode.INVALID_REFRESH_TOKEN);
         }
+
+        // ★ 변경 1: 회원 정보를 UPDATE 전에 미리 꺼내 둔다
         User user = saved.getUser();
-        String accessToken = jwtProvider.createAccessToken(user.getId());
+        Long userId = user.getId();
+        String name = user.getName();
 
+        // ★ 변경 2: saved.rotate(...) 대신 "옛 값일 때만 바꾸기" UPDATE 한 줄
+        // 두 요청이 동시에 와도 DB가 행을 잠가서 먼저 온 하나만 바꾸고(1),
+        // 뒤의 요청은 이미 값이 바뀌어 있어서 바뀐 행이 0개가 된다 → 실패 처리
         String newRefreshToken = newRefreshTokenValue();
-        saved.rotate(newRefreshToken, now.plusDays(refreshTokenDays));
+        int updated = refreshTokenRepository.rotateIfUnchanged(
+                refreshToken, newRefreshToken, now.plusDays(refreshTokenDays));
+        if (updated == 0) {
+            throw new AuthException(AuthErrorCode.INVALID_REFRESH_TOKEN);
+        }
 
-        return new LoginResult(new LoginResponse(accessToken, user.getId(), user.getName()), newRefreshToken);
+        // ★ 변경 3: 교체에 성공한 뒤에 Access Token을 만든다
+        String accessToken = jwtProvider.createAccessToken(userId);
+        return new LoginResult(new LoginResponse(accessToken, userId, name), newRefreshToken);
     }
 
-    //로그아웃 : DB에서 재발급권을 지운다.
+    // 로그아웃: DB에서 재발급권을 지운다. 쿠키가 없거나 이미 지워졌어도 에러 없이 끝낸다
     @Transactional
     public void logout(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
@@ -123,7 +139,6 @@ public class AuthService {
         }
         refreshTokenRepository.findByToken(refreshToken)
                 .ifPresent(refreshTokenRepository::delete);
-
     }
 
     /**
@@ -151,5 +166,4 @@ public class AuthService {
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
-
 }
