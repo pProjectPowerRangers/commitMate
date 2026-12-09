@@ -83,10 +83,28 @@ class ApplicationControllerTest {
                 .andExpect(jsonPath("$.message").value("지원 동기는 500자 이내로 입력해 주세요 (지금 501자)"));
     }
 
-    @Test @DisplayName("역할 빠짐 → 400 (@Valid)")
+    @Test @DisplayName("역할 빠짐 → 400 COMMON_001, 메시지는 \"필드: 이유\" 모양 (@Valid)")
     void missingRole() throws Exception {
         mvc.perform(post("/api/projects/10/applications").with(loginAs(2))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"motivation\": \"동기\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("role: ")));
+    }
+
+    @Test @DisplayName("JSON 문법 오류 → 400 COMMON_001 \"요청 형식이 올바르지 않습니다.\"")
+    void brokenJson() throws Exception {
+        mvc.perform(post("/api/projects/10/applications").with(loginAs(2))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\": "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"))
+                .andExpect(jsonPath("$.message").value("요청 형식이 올바르지 않습니다."));
+    }
+
+    @Test @DisplayName("없는 역할 이름(enum에 없는 값) → 400 COMMON_001")
+    void unknownRole() throws Exception {
+        mvc.perform(post("/api/projects/10/applications").with(loginAs(2))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\": \"CHEF\", \"motivation\": \"동기\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_001"));
     }
