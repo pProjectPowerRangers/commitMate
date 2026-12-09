@@ -145,10 +145,12 @@ public class AuthService {
      * 재발급권 만들기: 이 회원의 행이 있으면 값만 바꾸고, 없으면 새로 저장
      */
     private String issueRefreshToken(User user) {
+        userRepository.findByIdForUpdate(user.getId());
+
         String token = newRefreshTokenValue();
         LocalDateTime expiresAt = LocalDateTime.now().plusDays(refreshTokenDays);
 
-        Optional<RefreshToken> saved = refreshTokenRepository.findByUser_Id(user.getId());
+        Optional<RefreshToken> saved = refreshTokenRepository.findByUserIdForUpdate(user.getId());
         if (saved.isPresent()) {
             // 값만 바꾸면 save()를 안 불러도 트랜잭션이 끝날 때 JPA가 알아서 UPDATE 한다 (더티 체킹)
             saved.get().rotate(token, expiresAt);

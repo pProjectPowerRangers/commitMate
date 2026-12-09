@@ -1,5 +1,6 @@
 package com.commitmate.backend.auth;
 
+import com.commitmate.backend.auth.dto.LoginRequest;
 import com.commitmate.backend.user.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * 같은 재발급권으로 두 요청이 "동시에" 오면 하나만 성공해야 한다.
+ *
  * @Transactional을 붙이지 않는다: 붙이면 모든 게 한 트랜잭션이라 동시 상황을 만들 수 없다.
  * 대신 직접 만든 데이터는 @AfterEach에서 지운다.
  */
@@ -30,10 +32,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class RefreshConcurrencyTest {
 
-    @Autowired MockMvc mockMvc;
-    @Autowired AuthService authService;
-    @Autowired UserRepository userRepository;
-    @Autowired RefreshTokenRepository refreshTokenRepository;
+    @Autowired
+    MockMvc mockMvc;
+    @Autowired
+    AuthService authService;
+    @Autowired
+    UserRepository userRepository;
+    @Autowired
+    RefreshTokenRepository refreshTokenRepository;
 
     // 테스트마다 다른 이메일 (DB에 남은 데이터와 겹치지 않게)
     private final String email = "race" + System.nanoTime() + "@test.com";
@@ -90,5 +96,42 @@ class RefreshConcurrencyTest {
         // 3) 하나만 성공, 하나는 실패
         assertThat(success.get()).isEqualTo(1);
         assertThat(fail.get()).isEqualTo(1);
+    }
+
+    @Test
+    void 첫_로그인이_동시에_와도_둘_다_성공하고_재발급권은_1개다() throws Exception {
+        // 가입만 한다 (로그인 X → 아직 재발급권 행이 없는 상태)
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"abcd1234\",\"name\":\"현서\"}"))
+                .andExpect(status().isCreated());
+
+        int threads = 2;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        AtomicInteger success = new AtomicInteger();
+
+        for (int i = 0; i < threads; i++) {
+            pool.submit(() -> {
+                try {
+                    start.await();
+                    authService.login(new LoginRequest(email, "abcd1234"));
+                    success.incrementAndGet();
+                } catch (Exception e) {
+                    // 고치기 전에는 여기로 온다 (unique 위반)
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        start.countDown();
+        done.await(10, TimeUnit.SECONDS);
+        pool.shutdown();
+
+        // 둘 다 로그인 성공, 재발급권 행은 1개 (findByUser_Id가 2개면 예외가 나서 테스트 실패)
+        assertThat(success.get()).isEqualTo(2);
+        Long userId = userRepository.findByEmail(email).orElseThrow().getId();
+        assertThat(refreshTokenRepository.findByUser_Id(userId)).isPresent();
     }
 }
