@@ -1,8 +1,11 @@
-import { Badge, Button, Card, Center, Group, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core'
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { Anchor, Badge, Button, Card, Center, Group, Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import { notifications } from '@mantine/notifications'
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
+  cancelApplication,
   fetchMyApplications,
   fetchMyProjects,
   fetchMyTeams,
@@ -83,15 +86,63 @@ function QueryState<T>({
   return <>{children(query.data)}</>
 }
 
+/**
+ * 지원서 취소 (PR #81 리뷰 제안). 검토 중인 줄에만 버튼을 보이고, 확인 창을 한 번 거친다.
+ * 취소해도 같은 프로젝트에 다시 지원할 수 있다 (CANCELED → PENDING 재지원).
+ * 그사이 팀장이 먼저 승인·거절했으면 서버가 409(APPLY_008·APPLY_009)로 막고, 공통 에러 토스트가 서버 문구를 보여 준다.
+ * 성공·실패 모두 지원 내역·소속 팀을 다시 불러와 실제 상태를 보여 준다.
+ */
+function CancelApplicationButton({ item }: { item: MyApplication }) {
+  const [opened, { open, close }] = useDisclosure(false)
+  const queryClient = useQueryClient()
+  const cancel = useMutation({
+    mutationFn: () => cancelApplication(item.applicationId),
+    onSuccess: () => {
+      close()
+      notifications.show({ color: 'teal', title: '지원을 취소했어요', message: item.project.title })
+    },
+    onError: close,
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['me'] }),
+        queryClient.invalidateQueries({ queryKey: ['projects', item.project.id] }),
+      ]),
+  })
+
+  return (
+    <>
+      <Button size="xs" variant="subtle" color="red" onClick={open}>
+        지원 취소
+      </Button>
+      <Modal opened={opened} onClose={close} title="지원을 취소할까요?" centered>
+        <Stack gap="md">
+          <Text size="sm">
+            <b>{item.project.title}</b>에 낸 {ROLE_LABELS[item.role]} 지원을 취소해요. 모집 중이면 나중에 다시 지원할 수 있어요.
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={close} disabled={cancel.isPending}>
+              그대로 두기
+            </Button>
+            <Button color="red" loading={cancel.isPending} onClick={() => cancel.mutate()}>
+              지원 취소
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </>
+  )
+}
+
 function ApplicationRow({ item }: { item: MyApplication }) {
   const status = APPLICATION_STATUS[item.status]
+  // 카드 전체를 링크로 두면 안에 넣은 취소 버튼이 링크 안의 버튼이 되므로, 제목만 링크로 둔다
   return (
-    <Card component={Link} to={`/projects/${item.project.id}`} withBorder radius="md" padding="md">
+    <Card withBorder radius="md" padding="md">
       <Group justify="space-between" wrap="nowrap">
         <Stack gap={4} style={{ minWidth: 0 }}>
-          <Text fw={600} truncate>
+          <Anchor component={Link} to={`/projects/${item.project.id}`} fw={600} c="inherit" truncate>
             {item.project.title}
-          </Text>
+          </Anchor>
           <Group gap={6}>
             <Badge variant="light" color="gray" tt="none">
               {ROLE_LABELS[item.role]}
@@ -106,9 +157,12 @@ function ApplicationRow({ item }: { item: MyApplication }) {
             )}
           </Group>
         </Stack>
-        <Badge size="lg" color={status.color} variant={item.status === 'APPROVED' ? 'filled' : 'light'}>
-          {status.label}
-        </Badge>
+        <Group gap="xs" wrap="nowrap">
+          {item.status === 'PENDING' && <CancelApplicationButton item={item} />}
+          <Badge size="lg" color={status.color} variant={item.status === 'APPROVED' ? 'filled' : 'light'}>
+            {status.label}
+          </Badge>
+        </Group>
       </Group>
     </Card>
   )
