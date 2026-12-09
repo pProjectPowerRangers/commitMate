@@ -14,18 +14,21 @@ import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 
-// userId = JwtAuthenticationFilter가 토큰에서 꺼내 SecurityContext에 넣은 회원 번호(Long) (#68).
-// 예전 X-User-Id 헤더는 아무 번호나 넣을 수 있어서 남의 토큰으로 팀장 행세가 가능했다 → 헤더를 아예 안 읽는다.
-// @Parameter(hidden = true): Swagger 화면에 userId 입력칸이 안 생기게 (토큰은 Authorization: Bearer 헤더로)
-/*
- * [로그인 사용자 받는 법] userId는 요청 헤더가 아니라 로그인 토큰에서 나온다.
- *  1) JwtAuthenticationFilter(#68)가 Authorization: Bearer 토큰을 검사하고 회원 번호(Long)를 꺼내 SecurityContext에 넣는다.
- *  2) @AuthenticationPrincipal Long userId 가 그 번호를 꺼내 준다.
- *  - 토큰이 없거나 가짜면 SecurityConfig가 컨트롤러 전에 401(AUTH_001)로 막는다 → 여기서 userId는 null이 아니다.
- *  - 예전 X-User-Id 헤더는 누구나 아무 번호나 적을 수 있어서(2번 회원이 X-User-Id: 1을 넣으면 팀장 검사 통과) 이제 읽지 않는다.
- *  - Swagger에서 테스트할 땐 오른쪽 위 Authorize에 로그인으로 받은 토큰을 넣는다. (@Parameter(hidden = true)라 userId 입력칸은 안 보임)
+/**
+ * 프로젝트 지원·취소, 팀장 승인·거절 API (C-2·C-3).
+ *
+ * <p>[로그인 사용자 받는 법] userId는 요청 헤더가 아니라 로그인 토큰에서 나온다.
+ * <ol>
+ *   <li>JwtAuthenticationFilter(#68)가 Authorization: Bearer 토큰을 검사하고 회원 번호(Long)를 꺼내 SecurityContext에 넣는다.</li>
+ *   <li>@AuthenticationPrincipal Long userId 가 그 번호를 꺼내 준다.</li>
+ * </ol>
+ * <ul>
+ *   <li>토큰이 없거나 가짜면 SecurityConfig가 컨트롤러 전에 401(AUTH_001)로 막는다 → 여기서 userId는 null이 아니다.</li>
+ *   <li>예전 X-User-Id 헤더는 누구나 아무 번호나 적을 수 있어서(2번 회원이 X-User-Id: 1을 넣으면 팀장 검사 통과) 이제 읽지 않는다.</li>
+ *   <li>@Parameter(hidden = true): Swagger 화면에 userId 입력칸이 안 생기게 한다.
+ *       Swagger에서 테스트할 땐 오른쪽 위 Authorize에 로그인으로 받은 토큰을 넣는다.</li>
+ * </ul>
  */
-
 @Tag(name = "Application", description = "프로젝트 지원")
 @RestController // "이 클래스는 HTTP 요청을 받고, 돌려주는 값을 JSON으로 바꿔서 응답한다"는 뜻
 @RequiredArgsConstructor
