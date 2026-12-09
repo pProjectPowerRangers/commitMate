@@ -1,7 +1,7 @@
 import { Badge, Group, Stack, Tabs, Text, Title } from '@mantine/core'
 import { useParams, useSearchParams } from 'react-router'
-import { PagePlaceholder } from '../components/PagePlaceholder'
 import { IS_BALANCE_MOCK } from '../api/balance'
+import { ApplicantsTab } from '../features/applicants/components/ApplicantsTab'
 import { TeamBalanceTab } from './manage/TeamBalanceTab'
 import NotFoundPage from './NotFoundPage'
 
@@ -42,9 +42,7 @@ export default function ProjectManagePage() {
           <Tabs.Tab value="balance">팀 밸런스</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="applicants" pt="md">
-          <PagePlaceholder title="지원자" owner="서연">
-            <Text size="sm">지원자 카드(매칭 점수·기여도·추천 이유·배지), 정렬, 승인·거절</Text>
-          </PagePlaceholder>
+          <ApplicantsTab projectId={projectId} />
         </Tabs.Panel>
         <Tabs.Panel value="balance" pt="md">
           <TeamBalanceTab projectId={projectId} onReviewApplicants={() => changeTab('applicants')} />
