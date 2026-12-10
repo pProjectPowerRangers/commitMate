@@ -61,4 +61,11 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     // C-4 팀 밸런스: "지원자 2명 검토하기" 버튼에 쓸 검토 중 지원서 수 → SELECT COUNT(*) ...
     long countByProject_IdAndStatus(Long projectId, ApplicationStatus status);
+
+    // B-6 역할 삭제 검사: 이 역할을 가리키는 지원서가 하나라도 있는지 (상태 무관) → SELECT ... LIMIT 1
+    boolean existsByRole_Id(Long roleId);
+
+    // B-6 프로젝트 삭제: 이 프로젝트의 지원서를 전부 지운다.
+    // 이름으로 만든 delete는 한 건씩 읽어서 지운다(엔티티마다 DELETE). 지원서가 많지 않아 이 방식으로 충분하다
+    void deleteByProject_Id(Long projectId);
 }

@@ -45,6 +45,19 @@ public class TeamService {
         return team.addMember(userId, role, now);   // cascade ALL이라 save 없이 커밋 때 INSERT
     }
 
+    /** 팀장 말고 다른 팀원이 있는지 (B-6 프로젝트 삭제 검사) */
+    public boolean hasMembersBesidesLeader(Long projectId) {
+        return teamRepository.findByProjectId(projectId)
+                .map(Team::hasMembersBesidesLeader)
+                .orElse(false);
+    }
+
+    /** 프로젝트를 지우기 전에 팀을 지운다 (B-6). 팀원은 cascade ALL이라 같이 지워진다 */
+    @Transactional
+    public void deleteTeam(Long projectId) {
+        teamRepository.findByProjectId(projectId).ifPresent(teamRepository::delete);
+    }
+
     /** 현재 팀 구성. 팀장이 맨 앞, 나머지는 합류 순 */
     public List<TeamMemberResponse> getMembers(Long projectId) {
         return teamRepository.findByProjectId(projectId)

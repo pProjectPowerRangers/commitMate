@@ -60,6 +60,11 @@ public class Team extends BaseEntity {
         return member;
     }
 
+    /** 팀장 말고 다른 팀원이 있는지 (B-6 삭제 검사: 있으면 409 PROJECT_013) */
+    public boolean hasMembersBesidesLeader() {
+        return members.stream().anyMatch(m -> !m.isLeader());
+    }
+
     /** 이미 이 팀의 팀원(팀장 포함)인지 */
     public boolean hasMember(Long userId) {
         return members.stream().anyMatch(m -> m.getUserId().equals(userId));
