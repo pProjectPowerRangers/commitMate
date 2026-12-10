@@ -2,6 +2,7 @@ package com.commitmate.backend.mypage;
 
 import com.commitmate.backend.application.ApplicationRepository;
 import com.commitmate.backend.application.ApplicationService;
+import com.commitmate.backend.application.ApprovalLocker;
 import com.commitmate.backend.application.ApplicationStatus;
 import com.commitmate.backend.application.dto.ApplicationCreateRequest;
 import com.commitmate.backend.application.dto.MyApplicationResponse;
@@ -43,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>팀장 A가 프로젝트 2개(P1·P2), 팀장 B가 프로젝트 1개(P3)를 만든다. 지원자 U가 세 곳에 지원한다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class})
 @DisplayName("마이페이지 조회 (D-5)")
 class MyPageQueryTest {
 
