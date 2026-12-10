@@ -87,4 +87,11 @@ public class User extends BaseEntity { // BaseEntity를 상속하면 created_at�
         }
         skills.add(new UserSkill(this, skill, level));
     }
+
+    // 프로필 완성 여부: 매칭 점수 계산에 꼭 필요한 3가지가 다 있으면 true
+    public boolean isProfileComplete() {
+        return !skills.isEmpty() // 기술이 1개 이상 있고
+                && weeklyHours != null // 주당 가능 시간이 입력돼 있고
+                && !timeSlots.isEmpty(); // 시간대가 1개 이상 있으면 완성
+    }
 }

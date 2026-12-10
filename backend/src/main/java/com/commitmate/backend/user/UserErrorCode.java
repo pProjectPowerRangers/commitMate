@@ -5,7 +5,8 @@ import org.springframework.http.HttpStatus;
 
 public  enum UserErrorCode implements ErrorCode {
     DUPLICATE_EMAIL("USER_001", HttpStatus.CONFLICT, "이미 가입된 이메일입니다."), // 가입할 때 이메일 중복 → 409
-    DUPLICATE_SKILL("USER_002", HttpStatus.BAD_REQUEST, "같은 기술을 두 번 등록할 수 없습니다."); // 같은 기술 두 번 → 400
+    DUPLICATE_SKILL("USER_002", HttpStatus.BAD_REQUEST, "같은 기술을 두 번 등록할 수 없습니다."),// 같은 기술 두 번 → 400
+    USER_NOT_FOUND("USER_003", HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."); // 없는 회원 번호로 조회 → 404
 
     private final String code;
     private final HttpStatus status;
