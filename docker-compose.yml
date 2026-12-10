@@ -67,7 +67,8 @@ services:
   # Let's Encrypt 인증서 자동 갱신. 12시간마다 확인해서 만료 30일 전부터 갱신한다
   # (첫 발급은 scripts/init-cert.sh. Nginx는 6시간마다 다시 읽어 새 인증서를 쓴다)
   certbot:
-    image: certbot/certbot:latest
+    # 혼자 주기적으로 도는 컨테이너라 버전을 고정한다 (latest면 배포 때 모르게 바뀔 수 있음). 올릴 때 버전만 바꾼다
+    image: certbot/certbot:v5.11.0
     container_name: commitmate-certbot
     volumes:
       - certbot-conf:/etc/letsencrypt
