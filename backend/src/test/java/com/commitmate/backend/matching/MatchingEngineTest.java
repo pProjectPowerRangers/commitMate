@@ -157,6 +157,15 @@ class MatchingEngineTest {
             assertThat(r.total().display()).isEqualTo(69);     // 0.6×65 + 0.2×50 + 0.2×100 = 39 + 10 + 20
         }
 
+        @Test @DisplayName("프로젝트 분야가 null이거나 비어 있으면 ProjectCriteria를 만들 때 바로 IAE (#67 리뷰)")
+        void fieldsRequired() {
+            var avail = new Availability(10, slots("WEEKEND"));
+            assertThatThrownBy(() -> new MatchingService.ProjectCriteria(EXAMPLE_REQS, avail, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new MatchingService.ProjectCriteria(EXAMPLE_REQS, avail, Set.of()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
         @Test @DisplayName("가능 시간·관심 분야 미입력이면 해당 파트 0점 (null 허용)")
         void missingProfileFields() {
             var c = new MatchingService.Candidate(APPLICANT_A, null, null);

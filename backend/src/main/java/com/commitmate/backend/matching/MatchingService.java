@@ -27,6 +27,11 @@ public class MatchingService {
      */
     public record ProjectCriteria(List<SkillRequirement> requirements, Availability availability, Set<String> fields) { // String field → Set<String> fields로 바꿈. (프로젝트 분야를 1~3개 고르니까)
         public ProjectCriteria {
+            // 분야가 null이면 Set.copyOf가 NPE를 던져 원인을 알기 어렵다 → 만들 때 바로 IAE로 막는다 (#67 리뷰)
+            // 빈 Set도 여기서 막는다: 관심 분야 점수의 분모가 "프로젝트 분야 수"라서 0이면 계산이 안 된다
+            if (fields == null || fields.isEmpty()) {
+                throw new IllegalArgumentException("project fields required (1~3)");
+            }
             requirements = List.copyOf(requirements);
             fields = Set.copyOf(fields);    // 받은 Set을 바꿀 수 없는 복사본으로 만듦
             Objects.requireNonNull(availability, "availability");
@@ -64,7 +69,7 @@ public class MatchingService {
     /** matchScore = 0.6 skill + 0.2 interest + 0.2 availability (비율은 yml) */
     public MatchBreakdown match(ProjectCriteria project, Candidate user) {
         Score skill = matching.skillMatch(project.requirements(), user.skills());
-        Score interest = matching.interestMatch(project.fields(), user.interests());    // 공고의 분야 Set과 지원자 관심 분야 Set을 1번 파일의 interestMatch()로 넘겨서 관심 분야 점수를 받
+        Score interest = matching.interestMatch(project.fields(), user.interests());    // 공고의 분야 Set과 지원자 관심 분야 Set을 1번 파일의 interestMatch()로 넘겨서 관심 분야 점수를 받는다.
         Score availability = matching.availabilityMatch(project.availability(), user.availability());
         return new MatchBreakdown(skill, interest, availability, matching.matchScore(skill, interest, availability));
     }
