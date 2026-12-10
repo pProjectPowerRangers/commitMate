@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.*;
  * 프로젝트 관리 화면(지원자 탭·밸런스 탭) API (C-4). 전부 팀장 전용 조회.
  *
  * <p>ApplyException(APPLY_014 등)은 공통 BusinessException이라 GlobalExceptionHandler가 400·403·404로 바꿔 준다.
- * (예전엔 지원 전용 핸들러 범위 때문에 application 패키지 아래에 둬야 했지만, 전환 후에는 위치 제약이 없다)
+ * 단, application 패키지 아래에 그대로 둬야 한다: 낙관적 락 충돌(@Version) 409 APPLY_009는 아직
+ * ApplicationExceptionHandler(basePackageClasses = ApplicationController)가 처리해서, 패키지 밖으로 옮기면 500이 된다 (#86 현서 리뷰).
  *
  * <p>userId는 로그인 토큰에서 나온다(@AuthenticationPrincipal, 자세한 설명은 ApplicationController).
  * 예전 X-User-Id 헤더는 아무 번호나 넣을 수 있어서 남의 번호로 팀장 행세가 가능했다 → 헤더를 아예 안 읽는다.
