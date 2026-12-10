@@ -7,18 +7,20 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;    // TEMP_USER_HEADER가 빠짐
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 /**
  * 프로젝트 관리 화면(지원자 탭·밸런스 탭) API (C-4). 전부 팀장 전용 조회.
  *
- * <p>application 패키지 아래에 둔 이유: ApplicationExceptionHandler가 application 패키지 컨트롤러에만 걸려 있어서,
- * 여기서 던진 ApplyException(APPLY_014 등)도 그 핸들러가 400·403·404로 바꿔 준다.
- * (ApplyException → BusinessException 전환 PR 후에는 위치 제약이 없어짐)
+ * <p>ApplyException(APPLY_014 등)은 공통 BusinessException이라 GlobalExceptionHandler가 400·403·404로 바꿔 준다.
+ * 단, application 패키지 아래에 그대로 둬야 한다: 낙관적 락 충돌(@Version) 409 APPLY_009는 아직
+ * ApplicationExceptionHandler(basePackageClasses = ApplicationController)가 처리해서, 패키지 밖으로 옮기면 500이 된다 (#86 현서 리뷰).
+ *
+ * <p>userId는 로그인 토큰에서 나온다(@AuthenticationPrincipal, 자세한 설명은 ApplicationController).
+ * 예전 X-User-Id 헤더는 아무 번호나 넣을 수 있어서 남의 번호로 팀장 행세가 가능했다 → 헤더를 아예 안 읽는다.
+ * {@code @Parameter(hidden = true)}: Swagger 화면에 userId 입력칸이 안 생기게 (토큰은 Authorization: Bearer 헤더로)
  */
-// 예전 X-User-Id 헤더는 아무 번호나 넣을 수 있어서 남의 토큰으로 팀장 행세가 가능했다 → 헤더를 아예 안 읽는다.
-// @Parameter(hidden = true): Swagger 화면에 userId 입력칸이 안 생기게 (토큰은 Authorization: Bearer 헤더로)
 @Tag(name = "Applicant", description = "지원자 목록·상세, 팀 밸런스 (팀장 전용)")
 @RestController
 @RequiredArgsConstructor

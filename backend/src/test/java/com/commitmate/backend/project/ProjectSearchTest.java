@@ -1,6 +1,7 @@
 package com.commitmate.backend.project;
 
 import com.commitmate.backend.common.JpaAuditingConfig;
+import com.commitmate.backend.global.config.TimeConfig;
 import com.commitmate.backend.common.PageResponse;
 import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.matching.TimeSlot;
@@ -31,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>저장 후 flush·clear 하고 검색해야 1차 캐시가 아닌 실제 쿼리 결과를 확인할 수 있다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, ProjectService.class, TeamService.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class})
 class ProjectSearchTest {
 
     @Autowired EntityManager em;

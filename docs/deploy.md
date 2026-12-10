@@ -1,0 +1,397 @@
+# 배포 절차 (EC2 + Docker Compose)
+
+> 작성 D(우주) · 2026-12-03 · 관련: D-1 [#22](https://github.com/pProjectPowerRangers/commitMate/issues/22), D-6 [#27](https://github.com/pProjectPowerRangers/commitMate/issues/27), D-7 [#43](https://github.com/pProjectPowerRangers/commitMate/issues/43)
+> 시연 전 확인은 [demo-checklist.md](demo-checklist.md), 헬스체크 설계 이유는 [troubleshooting/mysql-healthcheck.md](troubleshooting/mysql-healthcheck.md)
+
+EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다. 배포 주소에서 `/actuator/health`가 `200`이면 정상이다.
+
+처음 한 번은 1장대로 서버를 손으로 만든다. 그 뒤로는 **main에 병합하면 GitHub Actions가 자동으로 배포한다** (2장). 서버에서 직접 `git pull`하는 방법은 비상용이다.
+
+> ⚠️ 탄력적 IP가 없어서(학교 계정 권한) **인스턴스를 중지 → 시작하면 공인 IP가 바뀐다** (재부팅은 유지). 바뀌면 [5. IP가 바뀌었을 때](#5-ip가-바뀌었을-때).
+
+## 0. 구성 한눈에
+
+```
+ GitHub Actions: main CI 통과 → Deploy 워크플로 → SSH(22) → EC2에서 scripts/deploy.sh
+
+ 팀원 (API 호출 · Swagger · curl)
+        │  http://<공인 IP>:8080   ※ 프론트 화면 서빙은 D-8(Nginx + HTTPS)에서 추가
+        ▼
+┌─ EC2 (Ubuntu 24.04) ─────────────────────────────────┐
+│  보안 그룹: 22(SSH, 전체·키 인증만) · 8080(전체)      │
+│                                                      │
+│  docker compose (restart: unless-stopped)            │
+│  ┌───────────────────┐        ┌────────────────────┐ │
+│  │ app :8080         │──────▶│ mysql :3306        │ │
+│  │ Spring Boot, prod │   TCP  │ MySQL 8.4          │ │
+│  └───────────────────┘        │ 볼륨: mysql-data   │ │
+│                               └────────────────────┘ │
+│  .env (비밀번호, git에 안 올라감)                     │
+└──────────────────────────────────────────────────────┘
+```
+
+| 항목 | 값 | 비고 |
+|---|---|---|
+| 앱 포트 | 8080 | 보안 그룹에서 열림 |
+| MySQL 포트 | 호스트 `127.0.0.1:3307` → 컨테이너 3306 | 서버 안에서만 접속된다. 보안 그룹에서도 열지 않는다 |
+| 앱 프로필 | `prod` | DB 접속 정보는 환경 변수로 받음 (`application-prod.yml`) |
+| 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` |
+| 배포 시크릿 | GitHub Actions 시크릿 | `EC2_HOST`, `EC2_SSH_KEY`, `EC2_HOST_KEY` ([1-9](#1-9-자동-배포-연결-처음-한-번)) |
+| 업데이트 배포 | main 병합 → CI 통과 → 자동 | `.github/workflows/deploy.yml` + `scripts/deploy.sh` ([2장](#2-업데이트-배포)) |
+| 서버 시간대 | UTC (EC2·Docker 기본) | 시각은 `Clock`(Asia/Seoul) 기준. `Clock` 없이 `LocalDate.now()`를 쓰는 곳(예: 목록 마감일 필터)은 한국 시간 00~09시에 하루 어긋날 수 있다 |
+| 기동 순서 | mysql이 healthy가 된 뒤 app | 헬스체크: TCP + 앱 계정 + `SELECT 1` |
+| 재부팅 | 두 컨테이너 모두 자동 복구 | Docker 자동 시작(`systemctl enable docker`) + `restart: unless-stopped` |
+
+## 1. 처음 배포
+
+### 1-1. EC2 인스턴스 만들기 (AWS 콘솔)
+
+| 항목 | 값 | 이유 |
+|---|---|---|
+| 리전 | 서울 `ap-northeast-2` | |
+| AMI | Ubuntu Server 24.04 LTS | `docker.io` 패키지로 바로 설치 |
+| 인스턴스 유형 | t3.small (메모리 2GB) 이상 | 서버에서 Gradle 빌드 + MySQL + Spring을 함께 돌린다. 1GB는 빌드 중 메모리 부족 위험 |
+| 키 페어 | 새로 만들고 `.pem` 보관 | 잃어버리면 접속 불가 |
+| 스토리지 | 20GB gp3 | Docker 이미지 + DB 데이터 |
+| 퍼블릭 IP 자동 할당 | **활성화** | 끄면 외부에서 접속할 주소가 없다 |
+
+### 1-2. 보안 그룹 (인바운드)
+
+| 포트 | 소스 | 용도 |
+|---|---|---|
+| 22 | 0.0.0.0/0 | SSH. 자동 배포는 GitHub Actions 러너가 접속하는데 러너 IP가 매번 바뀌어서 특정 IP로 막을 수 없다 |
+| 8080 | 0.0.0.0/0 | 백엔드 (D-8 Nginx 적용 후 80/443으로 교체) |
+
+3307(MySQL)은 추가하지 않는다.
+
+22를 열어 두는 대신 **키 인증만** 받는다. Ubuntu AMI는 기본으로 비밀번호 로그인이 꺼져 있다. 접속한 뒤 한 번 확인한다:
+
+```bash
+sudo sshd -T | grep -i '^passwordauthentication'   # passwordauthentication no 여야 한다
+```
+
+### 1-3. 접속
+
+공인 IP는 콘솔의 인스턴스 상세 → **퍼블릭 IPv4 주소**에서 확인한다.
+
+```powershell
+ssh -i "C:\경로\commitmate-key.pem" ubuntu@<공인 IP>
+```
+
+Windows에서 `.pem` 권한 오류가 나면 파일 속성 → 보안에서 본인 계정만 읽기로 바꾼다.
+
+### 1-4. Docker 설치
+
+```bash
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+sudo systemctl enable --now docker   # 부팅 때 Docker 자동 시작 (재시작 정책이 동작하려면 필수)
+sudo usermod -aG docker ubuntu       # sudo 없이 docker 사용
+exit                                 # 그룹 적용을 위해 다시 접속
+```
+
+다시 접속한 뒤 `docker compose version`이 나오면 성공.
+
+### 1-5. 스왑 2GB (빌드 중 메모리 부족 대비)
+
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+free -h   # Swap 2.0Gi 확인
+```
+
+### 1-6. 코드 받기와 `.env`
+
+```bash
+git clone https://github.com/pProjectPowerRangers/commitMate.git
+cd commitMate
+
+cat > .env <<EOF
+MYSQL_PASSWORD=$(openssl rand -hex 16)
+MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
+JWT_SECRET=$(openssl rand -base64 48)
+EOF
+chmod 600 .env
+```
+
+- 비밀번호는 서버에서 랜덤으로 만들어 채팅·문서에 옮기지 않는다
+- **DB가 만들어진 뒤에는 `.env`만 바꾸지 않는다.** MySQL은 처음 초기화할 때의 비밀번호를 기억해서 앱이 접속하지 못한다. 바꾸는 방법은 [부록 A](#부록-a-db-비밀번호-바꾸기)
+- `JWT_SECRET`은 Access Token 서명 키다 (32바이트 이상, 없으면 앱이 시작하지 않는다). **유출되면 바로 바꾼다.** Refresh Token은 이 키와 상관없는 DB의 랜덤 값이라(#80), 바꿔도 발급된 Access Token(30분)만 무효가 되고 화면이 자동으로 재발급받는다 (`.env` 값을 바꾼 뒤 `docker compose up -d app`)
+
+### 1-7. 실행과 확인
+
+```bash
+docker compose up -d --build
+docker compose ps            # mysql: Up (healthy), app: Up
+docker compose logs -f app   # "Started BackendApplication" 확인 후 Ctrl+C
+curl -i http://localhost:8080/actuator/health
+```
+
+첫 빌드는 Gradle 의존성을 받느라 몇 분 걸린다.
+
+내 PC에서:
+
+```powershell
+curl.exe -i http://<공인 IP>:8080/actuator/health
+```
+
+`200`과 `{"status":"UP"}`가 나오면 끝. **공인 IP는 팀 채널에만 공유한다** (레포는 공개).
+
+### 1-8. 재부팅 확인
+
+```bash
+sudo reboot
+# 1~2분 뒤 다시 접속
+cd ~/commitMate && docker compose ps   # 두 컨테이너가 모두 다시 떠 있어야 함
+```
+
+### 1-9. 자동 배포 연결 (처음 한 번)
+
+GitHub Actions가 서버에 들어올 수 있게 시크릿 3개를 등록한다.
+
+| 시크릿 | 값 | 바뀌는 때 |
+|---|---|---|
+| `EC2_HOST` | 서버 공인 IP | 인스턴스를 중지 → 시작할 때마다 ([5번](#5-ip가-바뀌었을-때)) |
+| `EC2_SSH_KEY` | 배포 전용 개인 키 (사람이 쓰는 `.pem`과 분리) | 키가 유출됐을 때만 |
+| `EC2_HOST_KEY` | 서버 호스트 키 `ssh-ed25519 AAAA...` (가짜 서버 접속 방지) | 인스턴스를 새로 만들 때만. IP가 바뀌어도 그대로 |
+
+**1. 배포 키 만들기 (서버에서)**
+
+```bash
+ssh-keygen -t ed25519 -N "" -C github-actions-deploy -f ~/deploy_key
+echo "restrict $(cat ~/deploy_key.pub)" >> ~/.ssh/authorized_keys   # 포워딩·터미널 없이 명령 실행만 허용
+cat ~/deploy_key      # 전체(-----BEGIN ~ END----- 줄 포함)를 EC2_SSH_KEY에 붙여넣는다
+```
+
+붙여넣은 뒤 서버의 키 파일은 지운다 (공개 키는 `authorized_keys`에 들어갔다):
+
+```bash
+rm ~/deploy_key ~/deploy_key.pub
+```
+
+**2. 호스트 키 확인 (서버에서)**
+
+```bash
+cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub   # 출력 한 줄을 EC2_HOST_KEY에 붙여넣는다
+```
+
+**3. 시크릿 등록 (GitHub)**
+
+레포 Settings → Secrets and variables → Actions → New repository secret에서 세 개를 등록한다. 레포 관리자만 할 수 있다.
+
+**4. 확인**
+
+Actions 탭 → Deploy → Run workflow → Branch `main` → Run workflow. 초록불이 뜨고 실행 요약에 "배포 완료"와 걸린 시간이 나오면 연결된 것이다. 걸린 시간은 [9번](#9-실제-배포-기록)에 옮긴다.
+
+## 2. 업데이트 배포
+
+### 2-1. 자동 배포 (기본)
+
+main에 PR이 병합되면 자동으로 EC2에 배포되며, 수동 작업은 필요하지 않다.
+
+1. main push로 CI(`ci.yml`)가 돈다. **CI가 실패하면 배포하지 않는다**
+2. CI가 성공하면 Deploy 워크플로(`deploy.yml`)가 SSH로 서버에 접속해 `scripts/deploy.sh <커밋>`을 실행한다
+3. `deploy.sh`는 빌드 전에 검사한 뒤([2-3](#2-3-배포가-멈췄을-때)) 그 커밋으로 fast-forward하고 `docker compose up -d --build`를 한다
+4. `/actuator/health`가 `200`이 될 때까지 최대 3분 기다린다. 통과하면 배포 성공을 기록하고 안 쓰는 이미지를 정리한다
+5. Actions 실행 요약에 배포한 커밋과 걸린 시간(SSH 접속 ~ 헬스체크 통과)이 남는다
+
+- 결과는 Actions 탭 → Deploy에서 확인한다. 실패하면 빨간불과 함께 로그에 원인 줄(`Caused by:`)이 나온다
+- **헬스체크가 실패해도 이전 버전으로 자동으로 되돌리지 않는다.** 서비스가 깨졌으면 [3. 롤백](#3-롤백)
+- 배포는 한 번에 하나씩 한다. 진행 중인 배포는 끊지 않고, 병합이 연달아 오면 뒤의 배포가 기다린다. 기다리는 배포는 하나만 남으므로 그 사이 병합은 가장 최근 배포가 대신하고, Actions에는 취소(cancelled)로 보인다
+- CI가 늦게 끝난 예전 커밋의 배포가 뒤늦게 오면 예전 커밋으로 되돌리지 않는다. 더 새 커밋이 헬스체크까지 통과해 있으면 "배포 건너뜀"으로 끝나고, 그 배포가 실패한 상태면 빨간불로 멈춘다 ([2-3](#2-3-배포가-멈췄을-때))
+- DB 데이터(볼륨)는 그대로 유지된다. 배포 중 앱이 수십 초 정도 내려간다. (무중단 아님)
+- 새 환경 변수가 필요한 변경이면 **병합 전에** 서버 `.env`에 먼저 추가한다. 예: `JWT_SECRET`이 없는 서버(#68 이전에 만든 서버)는
+  ```bash
+  echo "JWT_SECRET=$(openssl rand -base64 48)" >> .env
+  ```
+
+### 2-2. 다시 배포하기 (Run workflow)
+
+Actions 탭 → Deploy → Run workflow → Branch `main` → Run workflow. main의 최신 커밋을 배포한다.
+
+- 쓰는 때: 배포 실패 원인을 서버에서 정리한 뒤, IP를 바꾸느라 배포가 실패했던 뒤, 자동 배포 연결을 처음 확인할 때
+- main이 아닌 브랜치를 고르면 배포하지 않고 건너뛴다
+- **Run workflow는 CI 결과를 확인하지 않는다.** 누르기 전에 Actions → CI에서 main 최신 커밋이 초록불인지 본다
+  - 실패했으면 누르지 않는다 (고친 PR이 병합되면 자동 배포된다)
+  - 아직 도는 중이면 기다린다. 성공하면 자동 배포가 따라오므로 누를 필요가 없다
+
+### 2-3. 배포가 멈췄을 때
+
+`deploy.sh`는 위험한 상태면 빌드 전에 멈추고 Actions에 빨간불을 띄운다. 로그의 메시지로 찾는다.
+
+| 메시지 | 원인 | 조치 |
+|---|---|---|
+| 서버 작업 트리에 커밋되지 않은 변경이 있습니다 | 누군가 서버에서 파일을 직접 고쳤다 | 아래 "서버에서 파일을 고치지 않는다" |
+| 서버 .env에 JWT_SECRET이 없습니다 | `.env`에 키가 없다 | [2-1](#2-1-자동-배포-기본)의 `echo` 명령으로 추가 → Run workflow |
+| docker-compose.yml이 JWT_SECRET을 앱에 넘기지 않습니다 | 배포하려는 커밋이 #74 병합 전 것이다 | 최신 main을 Run workflow |
+| 서버는 더 새 커밋에 있지만 배포 성공 기록이 없습니다 | 최신 커밋 배포가 실패한 상태에서 예전 커밋 배포가 왔다 | 최신 배포의 실패 원인을 고친 뒤 Run workflow |
+| 헬스체크 실패 | 앱이 3분 안에 뜨지 않았다 | 로그의 원인 줄 확인, [6번](#6-막혔을-때). 서비스가 깨졌으면 [3. 롤백](#3-롤백) |
+| `Connection timed out` | 서버 IP가 바뀌었거나 인스턴스가 꺼져 있다 | [5번](#5-ip가-바뀌었을-때)대로 `EC2_HOST` 수정 → Run workflow |
+| `Permission denied (publickey)` | `EC2_SSH_KEY`가 틀렸거나 `authorized_keys`에서 빠졌다 | [1-9](#1-9-자동-배포-연결-처음-한-번)의 1번 다시 |
+| `Host key verification failed` | 인스턴스를 새로 만들어 호스트 키가 바뀌었다 (IP만 바뀐 경우에는 생기지 않는다) | 새 서버가 맞는지 확인하고 `EC2_HOST_KEY` 갱신 |
+
+**서버에서 파일을 고치지 않는다.** 서버에서 직접 고친 파일이 남아 있으면 CI를 거치지 않은 코드가 이미지에 들어가므로, 자동 배포는 이후 모든 배포를 멈춘다. `.env`는 git이 무시하는 파일이라 괜찮다. 멈췄다면:
+
+```bash
+cd ~/commitMate
+git status --short   # 무엇이 바뀌었는지
+git diff             # 남길 내용이면 내 PC에서 PR로 옮긴다
+git restore .        # PR로 옮긴 뒤 서버의 수정을 버린다 (새로 만든 파일은 rm으로 지운다)
+```
+
+그다음 Run workflow로 다시 배포한다.
+
+### 2-4. 수동 업데이트 (비상용)
+
+GitHub Actions를 쓸 수 없을 때만 쓴다 (Actions 장애, 시크릿 문제를 당장 고칠 수 없을 때). 자동 배포와 같은 스크립트를 서버에서 직접 실행하면 같은 검사와 헬스체크를 거친다:
+
+```bash
+cd ~/commitMate
+bash scripts/deploy.sh origin/main   # 스크립트가 main을 받아 온 뒤 최신 커밋으로 배포
+```
+
+스크립트까지 쓸 수 없으면 예전 방식으로 올린다. 검사를 건너뛰므로 마지막 수단이다:
+
+```bash
+cd ~/commitMate
+git switch main && git pull --ff-only
+docker compose up -d --build
+docker compose ps
+curl -s http://localhost:8080/actuator/health
+```
+
+이 방식은 배포 성공 기록을 남기지 않는다. Actions가 돌아오면 Run workflow로 한 번 다시 배포해 기록을 맞춘다.
+
+## 3. 롤백
+
+새 버전이 안 뜨거나 핵심 흐름이 깨졌을 때, 직전 정상 커밋으로 되돌린다.
+
+**기본은 main에서 되돌리기다.** 문제 커밋을 `git revert`하는 PR을 올려 병합하면 CI를 거쳐 자동 배포된다. 시간이 걸리므로, 그동안 서비스를 바로 살려야 하면 서버에서 직접 되돌린다:
+
+```bash
+cd ~/commitMate
+git log --oneline -5                 # 되돌릴 커밋 확인
+git switch --detach <정상 커밋 해시>
+docker compose up -d --build
+curl -s http://localhost:8080/actuator/health
+```
+
+- **`docker compose down -v`는 쓰지 않는다.** `-v`는 DB 데이터까지 지운다
+- 되돌린 상태는 다음 자동 배포가 덮어쓴다. 고친 PR(또는 revert PR)이 병합되면 `deploy.sh`가 main으로 돌아가 그 커밋을 배포하므로 따로 돌려놓을 필요는 없다
+- 되돌린 동안 **Run workflow를 누르지 않는다.** main 최신 커밋, 즉 문제 커밋이 다시 배포된다
+- JPA `ddl-auto: update`라서 새 버전이 추가한 컬럼·테이블은 롤백해도 DB에 남는다 (옛 코드는 무시하므로 대부분 문제없음)
+
+## 4. 자주 쓰는 명령
+
+| 하려는 것 | 명령 |
+|---|---|
+| 상태 | `docker compose ps` |
+| 다시 배포 | GitHub Actions → Deploy → Run workflow ([2-2](#2-2-다시-배포하기-run-workflow)) |
+| 마지막으로 성공한 배포 커밋 | `cat .git/commitmate-deployed-sha` · 지금 서버 커밋은 `git log --oneline -1` |
+| 앱 로그 (실시간) | `docker compose logs -f --tail 100 app` |
+| DB 로그 | `docker compose logs --tail 100 mysql` |
+| 앱만 재시작 | `docker compose restart app` |
+| 전부 중지 (데이터 유지) | `docker compose down` |
+| DB 접속 | `docker compose exec mysql sh -c 'mysql -u commitmate -p"$MYSQL_PASSWORD" commitmate'` |
+| 디스크 | `df -h` · `docker system df` |
+| 안 쓰는 이미지 정리 | `docker image prune -f` |
+| 메모리 | `free -h` |
+| DB 비밀번호 변경 | [부록 A](#부록-a-db-비밀번호-바꾸기) (`.env`만 바꾸지 않는다) |
+
+## 5. IP가 바뀌었을 때
+
+학교 계정은 실습 세션이 끝날 때 인스턴스가 자동으로 중지될 수 있다. 시연 전에는 반드시 현재 IP를 확인한다.
+
+1. 새 IP 확인: 콘솔 인스턴스 상세 → 퍼블릭 IPv4 주소. 또는 서버 안에서
+   ```bash
+   TOKEN=$(curl -sX PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+   curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4
+   ```
+2. 새 IP로 SSH 접속, `docker compose ps`로 두 컨테이너가 떠 있는지 확인 (재시작 정책으로 자동 복구됨)
+3. 내 PC에서 `curl.exe -i http://<새 IP>:8080/actuator/health`
+4. **GitHub 시크릿 `EC2_HOST`를 새 IP로 수정**: 레포 Settings → Secrets and variables → Actions → `EC2_HOST` → 연필 아이콘(Update). 안 바꾸면 다음 자동 배포가 `Connection timed out`으로 실패한다. `EC2_HOST_KEY`는 그대로 둔다
+5. IP가 바뀐 동안 실패한 배포가 있었으면 Actions에서 Run workflow ([2-2](#2-2-다시-배포하기-run-workflow))
+6. **팀 채널에 새 주소 공유** (Swagger·프론트 연결·시연 자료의 주소도 함께 바꾼다)
+
+IP 변경을 줄이려면 작업이 끝나도 인스턴스를 중지하지 않고 켜 둔다 (비용은 [8번](#8-비용과-정리)).
+
+## 6. 막혔을 때
+
+| 증상 | 확인할 것 |
+|---|---|
+| 내 PC에서 접속 안 됨 | IP가 바뀌지 않았는지(5번), 보안 그룹 8080 규칙, `docker compose ps` |
+| SSH 접속 안 됨 | IP 변경 여부, 보안 그룹 22번 규칙, `.pem` 권한 |
+| Actions의 Deploy가 빨간불 | 로그 메시지로 [2-3](#2-3-배포가-멈췄을-때) 표에서 찾기 |
+| 빌드 중 `Killed` | 메모리 부족 → `free -h`로 스왑 확인, 인스턴스 유형 |
+| mysql이 계속 `starting` | `docker compose logs mysql`, `.env`만 바꾸고 DB 계정 비밀번호는 그대로가 아닌지 ([부록 A](#부록-a-db-비밀번호-바꾸기)) |
+| app이 계속 재시작 | `docker compose logs app`에서 DB 접속 에러, `jwt.secret은 32바이트 이상` 메시지면 `.env`의 `JWT_SECRET` 확인 |
+| 헬스체크 401 | 보안 설정에서 `/actuator/health`의 `permitAll`이 빠지지 않았는지 (`SecurityConfig`) |
+| 디스크 부족 | `docker system df` → `docker image prune -f` |
+
+해결한 문제는 [troubleshooting/](troubleshooting/)에 "문제 → 원인 → 대안 → 선택 이유 → 전후 결과"로 남긴다.
+
+## 7. 접근 권한
+
+- SSH 키(`.pem`)를 가진 사람만 서버에 들어갈 수 있다. 키는 레포·채팅에 올리지 않는다
+- 서버의 `.env`는 서버에만 있다. 다른 사람이 배포해야 하면 키 전달 방식을 팀에서 먼저 정한다
+- 배포 시크릿 3개는 레포 관리자만 등록·수정할 수 있고, 등록한 뒤에는 관리자도 값을 다시 볼 수 없다
+- 배포 키는 사람이 쓰는 `.pem`과 분리했다. 유출되면 서버 `~/.ssh/authorized_keys`에서 `github-actions-deploy` 줄만 지우고 [1-9](#1-9-자동-배포-연결-처음-한-번)의 1번으로 새로 만든다
+- main에 병합되면 서버에 배포된다. 그래서 main 병합은 리뷰 2명 이상 승인 + CI 통과를 거친다
+
+## 8. 비용과 정리
+
+| 상태 | 요금 |
+|---|---|
+| 실행 중 | 인스턴스 + 디스크 |
+| 중지 | 디스크만 (대신 IP가 바뀜) |
+| 종료 | 없음 (디스크도 삭제) |
+
+- 크레딧이 넉넉하면 프로젝트 기간에는 켜 둔다
+- 프로젝트가 끝나면 인스턴스를 **종료**한다. 필요한 DB 데이터는 먼저 백업:
+  ```bash
+  docker compose exec -T mysql sh -c 'mysqldump --no-tablespaces -u commitmate -p"$MYSQL_PASSWORD" commitmate' > backup.sql
+  ```
+  (`--no-tablespaces`: 앱 계정에는 PROCESS 권한이 없어서 이 옵션이 없으면 덤프가 에러로 끝난다)
+
+## 9. 실제 배포 기록
+
+수치는 실제로 잰 것만 적는다. 자동 배포 소요 시간은 Actions 실행 요약의 "걸린 시간"을 옮긴다.
+
+| 날짜 | 인스턴스 | 첫 빌드 소요 | 재부팅 복구 | 메모 |
+|---|---|---|---|---|
+| 2026-12-02 | (기록 필요) | (기록 필요) | 두 컨테이너 자동 복구 확인 | 탄력적 IP 할당 불가(학교 계정 권한) |
+
+## 부록 A. DB 비밀번호 바꾸기
+
+[1-6](#1-6-코드-받기와-env)에서 말한 대로 `.env`만 바꾸면 앱이 DB에 접속하지 못한다. **데이터가 있는 서버에서는 볼륨도 지우지 않는다.** DB 안의 계정 비밀번호를 먼저 바꾸고, 같은 값으로 `.env`를 바꾼 뒤 컨테이너를 다시 만든다.
+
+```bash
+cd ~/commitMate
+
+# 1. 새 비밀번호 만들기 (화면·채팅에 옮기지 않는다)
+NEW_PW=$(openssl rand -hex 16)
+NEW_ROOT_PW=$(openssl rand -hex 16)
+
+# 2. DB 계정 비밀번호 변경 (지금 root 비밀번호로 접속, SQL은 표준 입력으로 넘겨 프로세스 목록에 남지 않게)
+printf "ALTER USER 'commitmate'@'%%' IDENTIFIED BY '%s';\nALTER USER 'root'@'%%' IDENTIFIED BY '%s';\nALTER USER 'root'@'localhost' IDENTIFIED BY '%s';\n" \
+  "$NEW_PW" "$NEW_ROOT_PW" "$NEW_ROOT_PW" \
+  | docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+
+# 3. .env를 같은 값으로 변경 (확인이 끝나면 백업은 지운다)
+cp .env .env.bak && chmod 600 .env.bak
+sed -i "s/^MYSQL_PASSWORD=.*/MYSQL_PASSWORD=$NEW_PW/; s/^MYSQL_ROOT_PASSWORD=.*/MYSQL_ROOT_PASSWORD=$NEW_ROOT_PW/" .env
+
+# 4. 새 환경 변수로 mysql·app 컨테이너 다시 만들기 (볼륨 유지, 수십 초 중단)
+docker compose up -d
+
+# 5. 확인
+docker compose ps
+curl -s http://localhost:8080/actuator/health
+docker compose exec -T mysql sh -c 'mysql -u commitmate -p"$MYSQL_PASSWORD" commitmate -e "select count(*) from skill"'
+rm .env.bak
+```
+
+- 2번이 에러로 끝나면 3번 이후로 가지 않는다 (DB와 `.env`가 어긋나면 앱이 접속하지 못한다)
+- 앱 계정만 바꾸려면 2번에서 root 두 줄을, 3번에서 `MYSQL_ROOT_PASSWORD` 부분을 뺀다
+- 로컬 compose에서 검증 (2026-12-05): 변경 후 데이터 유지(skill 44개), mysql healthy, `/actuator/health` 200, app 재시작 0회
+- `docker compose down -v`(볼륨 삭제)는 **데이터를 버려도 되는 초기 환경에서만** 쓴다
