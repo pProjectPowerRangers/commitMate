@@ -35,6 +35,8 @@ services:
       # D-13: EC2·Docker 기본은 UTC라서 Clock 없이 LocalDate.now()를 쓰는 곳이 한국 시간 00~09시에 하루 전 날짜가 된다 (#88)
       # JVM은 TZ를 읽어 기본 시간대를 정한다. 로그 시각도 한국 시간으로 찍힌다
       TZ: Asia/Seoul
+      # 시드 계정(leader01 등) 비밀번호. 저장소가 공개라 서버는 기본값(seed1234!) 대신 .env 값을 쓴다 (#84)
+      SEED_PASSWORD: ${SEED_PASSWORD}
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:mysql://mysql:3306/commitmate
       DB_USERNAME: commitmate

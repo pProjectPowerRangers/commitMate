@@ -35,7 +35,7 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 | 앱 포트 | 8080 | 보안 그룹에서 열림 |
 | MySQL 포트 | 호스트 `127.0.0.1:3307` → 컨테이너 3306 | 서버 안에서만 접속된다. 보안 그룹에서도 열지 않는다 |
 | 앱 프로필 | `prod` | DB 접속 정보는 환경 변수로 받음 (`application-prod.yml`) |
-| 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` |
+| 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET`, `SEED_PASSWORD` |
 | 배포 시크릿 | GitHub Actions 시크릿 | `EC2_HOST`, `EC2_SSH_KEY`, `EC2_HOST_KEY` ([1-9](#1-9-자동-배포-연결-처음-한-번)) |
 | 업데이트 배포 | main 병합 → CI 통과 → 자동 | `.github/workflows/deploy.yml` + `scripts/deploy.sh` ([2장](#2-업데이트-배포)) |
 | 서버 시간대 | app·mysql 컨테이너 `Asia/Seoul` (compose의 `TZ`) | EC2 호스트는 UTC 그대로지만 컨테이너 안의 JVM·MySQL·로그 시각은 한국 시간이다. `Clock` 없이 `LocalDate.now()`를 쓰는 곳(예: 목록 마감일 필터)도 한국 날짜로 계산된다 ([#88](https://github.com/pProjectPowerRangers/commitMate/issues/88)) |
@@ -110,12 +110,15 @@ cat > .env <<EOF
 MYSQL_PASSWORD=$(openssl rand -hex 16)
 MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
 JWT_SECRET=$(openssl rand -base64 48)
+SEED_PASSWORD=$(openssl rand -hex 12)
 EOF
 chmod 600 .env
 ```
 
 - 비밀번호는 서버에서 랜덤으로 만들어 채팅·문서에 옮기지 않는다
 - **DB가 만들어진 뒤에는 `.env`만 바꾸지 않는다.** MySQL은 처음 초기화할 때의 비밀번호를 기억해서 앱이 접속하지 못한다. 바꾸는 방법은 [부록 A](#부록-a-db-비밀번호-바꾸기)
+- `SEED_PASSWORD`는 시드 계정(`leader01@seed.commitmate.dev` 등) 비밀번호다. 저장소가 공개라 로컬 기본값(`seed1234!`)을 서버에서 쓰지 않는다. 시연할 때는 서버에서 `grep '^SEED_PASSWORD=' .env`로 확인한다
+  - **첫 배포 전에 넣는다.** 시드는 계정이 없을 때 한 번만 들어가서 나중에 값을 바꿔도 이미 만든 계정의 비밀번호는 바뀌지 않는다. 값이 없으면 기본값이 아니라 **빈 비밀번호**로 만들어진다
 - `JWT_SECRET`은 Access Token 서명 키다 (32바이트 이상, 없으면 앱이 시작하지 않는다). **유출되면 바로 바꾼다.** Refresh Token은 이 키와 상관없는 DB의 랜덤 값이라(#80), 바꿔도 발급된 Access Token(30분)만 무효가 되고 화면이 자동으로 재발급받는다 (`.env` 값을 바꾼 뒤 `docker compose up -d app`)
 
 ### 1-7. 실행과 확인
@@ -203,6 +206,10 @@ main에 PR이 병합되면 자동으로 EC2에 배포되며, 수동 작업은 �
 - 새 환경 변수가 필요한 변경이면 **병합 전에** 서버 `.env`에 먼저 추가한다. 예: `JWT_SECRET`이 없는 서버(#68 이전에 만든 서버)는
   ```bash
   echo "JWT_SECRET=$(openssl rand -base64 48)" >> .env
+  ```
+  시드 비밀번호(`SEED_PASSWORD`, #84 병합 전에 추가)도 같은 방법이다. **시드 계정이 이미 만들어진 서버에서는 효과가 없다** ([1-6](#1-6-코드-받기와-env))
+  ```bash
+  echo "SEED_PASSWORD=$(openssl rand -hex 12)" >> .env
   ```
 
 ### 2-2. 다시 배포하기 (Run workflow)
