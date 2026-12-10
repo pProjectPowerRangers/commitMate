@@ -12,16 +12,22 @@ import com.commitmate.backend.project.ProjectStatus;
 import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserRepository;
-import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 지원하기·지원 취소 (C-2), 승인·거절 (C-3).
@@ -30,7 +36,6 @@ import java.util.List;
  * "지원서 혼자 알 수 있는 규칙"(상태 전이, 동기 500자)은 Application 엔티티에서 검사한다.
  */
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true) // 클래스의 모든 메서드 기본값을 "읽기 전용 트랜잭션"으로
 public class ApplicationService {
 
@@ -39,6 +44,26 @@ public class ApplicationService {
     private final UserRepository userRepository;  // A의 사용자 (#59). 보유 기술 확인용
     private final TeamService teamService;  // B-1 팀 모듈의 입구. 승인된 지원자를 팀원으로 넣을 때 (C-3)
     private final Clock clock;  // 서울 시간 기준 현재 시각 (TimeConfig). 서버가 UTC여도 날짜가 안 밀림
+    private final ApprovalLocker approvalLocker;    // C-6 승인 동시성 (낙관적·비관적 락 선택)
+    private final TransactionTemplate approveTransaction;  // C-6 승인 한 번 = 트랜잭션 하나 (READ COMMITTED, 재시도마다 새로)
+
+    /** 낙관적 락 충돌 시 최대 시도 횟수 (첫 시도 포함) */
+    static final int MAX_APPROVE_ATTEMPTS = 3;
+
+    public ApplicationService(ApplicationRepository applicationRepository, ProjectService projectService,
+                              UserRepository userRepository, TeamService teamService, Clock clock,
+                              ApprovalLocker approvalLocker, PlatformTransactionManager transactionManager) {
+        this.applicationRepository = applicationRepository;
+        this.projectService = projectService;
+        this.userRepository = userRepository;
+        this.teamService = teamService;
+        this.clock = clock;
+        this.approvalLocker = approvalLocker;
+        this.approveTransaction = new TransactionTemplate(transactionManager);
+        // MySQL 기본(REPEATABLE READ)은 트랜잭션에서 처음 읽은 순간의 스냅샷을 계속 보여 줘서,
+        // 비관적 락을 기다린 뒤에도 앞사람이 커밋한 충원 수가 안 보인다 → 승인만 READ COMMITTED로 연다 (C-6)
+        this.approveTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    }
 
     /**
      * 프로젝트에 지원한다. 예전에 취소한 지원서가 있으면 새로 만들지 않고 그 행을 다시 PENDING으로 쓴다.
@@ -100,18 +125,57 @@ public class ApplicationService {
      *   <li>모든 역할 정원이 찼으면 모집 마감(CLOSED) + 남은 검토 중 지원서 전부 거절</li>
      * </ol>
      *
-     * <p>동시 승인(남은 1자리에 승인 두 번)은 ProjectRole·Application의 @Version이 막는다 → 늦은 쪽 APPLY_009 409.
-     * 락 방식 비교·부하 테스트는 C-6에서.
+     * <p>동시 승인 (C-6): 같은 프로젝트의 승인끼리 부딪히지 않게 {@link ApprovalLocker}가 락을 건다.
+     * 낙관적 락 모드면 충돌한 쪽을 새 트랜잭션으로 최대 {@value #MAX_APPROVE_ATTEMPTS}번까지 다시 시도하고,
+     * 그래도 충돌하면 409 APPLY_009. 비관적 락 모드는 줄을 서서 차례대로 처리되어 재시도가 없다.
      *
      * @throws ApplyException 지원서 없음 404, 팀장 아님 403, 모집 중 아님 409
      * @throws InvalidApplicationStateException PENDING이 아니면 (APPLY_008 409)
      * @throws ProjectException 역할 정원 참 (PROJECT_008 409)
      */
-    @Transactional
+    // SUPPORTS: 바깥 트랜잭션이 있으면(테스트) 거기에 합류, 없으면(실제 요청) 트랜잭션 없이 시작해서
+    // 아래 approveTransaction이 시도마다 새 트랜잭션을 연다. 낙관적 락 예외는 커밋 때 나므로 트랜잭션 밖에서 잡아야 재시도할 수 있다.
+    @Transactional(propagation = Propagation.SUPPORTS)
     public ApplicationDecisionResponse approve(Long leaderId, Long applicationId) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return approveTransaction.execute(status -> approveOnce(leaderId, applicationId));
+            } catch (ConcurrencyFailureException e) {
+                // 낙관적 락 충돌(버전 불일치)과 DB 데드락(MySQL에서 역할 행 두 개를 서로 다른 순서로 고칠 때)을 같이 받는다
+                if (!approvalLocker.retriesOnConflict() || attempt >= MAX_APPROVE_ATTEMPTS) {
+                    throw asConflict(e);    // ApplicationExceptionHandler가 409 APPLY_009로 바꾼다
+                }
+                backoff(attempt);
+            }
+        }
+    }
+
+    /** 데드락 등 다른 동시성 예외도 사용자에겐 같은 409 APPLY_009("다른 요청이 먼저 처리됨")로 보이게 바꾼다 */
+    private static ObjectOptimisticLockingFailureException asConflict(ConcurrencyFailureException e) {
+        if (e instanceof ObjectOptimisticLockingFailureException optimistic) {
+            return optimistic;
+        }
+        return new ObjectOptimisticLockingFailureException("승인 동시성 충돌: " + e.getMessage(), e);
+    }
+
+    /** 재시도 전 잠깐 쉰다. 같은 순간에 다시 부딪히지 않게 시간을 조금씩 흩뜨린다 (10~30ms × 시도 횟수) */
+    private void backoff(int attempt) {
+        try {
+            Thread.sleep(ThreadLocalRandom.current().nextLong(10, 31) * attempt);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * 승인 한 번 (트랜잭션 하나). 아래가 전부 한 트랜잭션이라, 중간에 하나라도 실패하면 모두 롤백된다.
+     * 순서는 {@link #approve} 설명과 같다.
+     */
+    private ApplicationDecisionResponse approveOnce(Long leaderId, Long applicationId) {
         // 검사 구역
         Application application = getApplicationAsLeader(leaderId, applicationId);  // 1. 없으면 404, 팀장 아니면 403
         Project project = application.getProject();
+        approvalLocker.lockForApproval(project, application);   // C-6: 아래 검사는 잠근 뒤의 최신 값으로 한다
         if (project.getStatus() != ProjectStatus.RECRUITING) {  // 프로젝트가 모집 중(RECRUITING)인가?
             // 이미 마감·진행 중인 프로젝트에는 팀원을 더 넣지 않는다 (마감 때 남은 지원서도 이미 거절됨)
             throw new ApplyException(ApplyErrorCode.PROJECT_NOT_RECRUITING);

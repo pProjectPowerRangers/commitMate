@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.*;
  * 실제 DB 유니크 제약까지 확인하려고 Mockito 대신 진짜 저장소를 쓴다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class})
 @DisplayName("지원하기·취소 서비스 (C-2)")
 class ApplicationServiceTest {
 
