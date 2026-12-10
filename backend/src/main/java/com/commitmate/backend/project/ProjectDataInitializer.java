@@ -9,6 +9,7 @@ import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -36,7 +37,8 @@ import static com.commitmate.backend.skill.SkillCategory.*;
  *   <li>1번은 계산 규칙 예시표와 같은 팀: 팀장(Java 3, Spring Boot 3), 요구 Java·Spring Boot·React 필수 r2, Docker 우대 r2
  *       → 팀 커버리지 60 (docs/matching/scoring-rules.md 3장).</li>
  *   <li>팀장·팀원 계정은 여기서 직접 만든다(사용자 시드 A-5가 아직 없어서). 이메일 leader01~10, member01~07 @seed.commitmate.dev,
- *       비밀번호는 모두 {@link #SEED_PASSWORD}. A-5에서 같은 이메일을 쓰면 겹치지 않는다.</li>
+ *       비밀번호는 모두 {@code seed.password} 설정값(로컬 기본값 seed1234!, 배포 서버는 환경 변수 SEED_PASSWORD).
+ *       A-5에서 같은 이메일을 쓰면 겹치지 않는다.</li>
  *   <li>날짜는 "오늘" 기준으로 계산한다 → 언제 서버를 띄워도 마감일이 지나 있지 않다.</li>
  *   <li>leader01 계정이 이미 있으면 아무것도 하지 않는다 → 서버를 다시 켜도 두 번 들어가지 않는다.
  *       전체가 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않는다.</li>
@@ -48,8 +50,6 @@ import static com.commitmate.backend.skill.SkillCategory.*;
 @RequiredArgsConstructor
 public class ProjectDataInitializer implements ApplicationRunner {
 
-    /** 시드 계정 공통 비밀번호 (시연용, 진짜 사용자 계정 아님) */
-    public static final String SEED_PASSWORD = "seed1234!";
     static final String EMAIL_DOMAIN = "@seed.commitmate.dev";
 
     private final ProjectRepository projectRepository;
@@ -58,6 +58,14 @@ public class ProjectDataInitializer implements ApplicationRunner {
     private final TeamService teamService;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
+
+    /**
+     * 시드 계정 공통 비밀번호 (시연용, 진짜 사용자 계정 아님).
+     * 저장소가 공개라서 배포 서버는 환경 변수 SEED_PASSWORD로 덮어쓴다(스프링이 seed.password로 자동 연결). 로컬은 기본값 그대로.
+     * final이 아닌 이유: final이면 @RequiredArgsConstructor가 생성자 매개변수로 넣어서 @Value가 안 붙는다.
+     */
+    @Value("${seed.password:seed1234!}")
+    private String seedPassword;
 
     @Override
     @Transactional
@@ -74,7 +82,7 @@ public class ProjectDataInitializer implements ApplicationRunner {
         private final Map<String, Skill> skills = skillRepository.findAll().stream()
                 .collect(Collectors.toMap(Skill::getName, Function.identity()));
         private final LocalDate today = LocalDate.now(clock);
-        private final String encodedPassword = passwordEncoder.encode(SEED_PASSWORD); // BCrypt는 느려서 한 번만
+        private final String encodedPassword = passwordEncoder.encode(seedPassword); // BCrypt는 느려서 한 번만
 
         void all() {
             // 1. 계산 규칙 예시표와 같은 팀 (팀장 Java 3·Spring Boot 3 → 커버리지 60). 팀원 없음
