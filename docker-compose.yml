@@ -36,12 +36,46 @@ services:
       DB_USERNAME: commitmate
       DB_PASSWORD: ${MYSQL_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}   # 32바이트 이상. 없으면 앱이 시작 시 실패 (#68)
+      # D-8: 브라우저는 https://<도메인>에서 Nginx를 거쳐 들어온다
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN:-}
+      # Nginx가 넘긴 X-Forwarded-* 헤더로 원래 요청(https, 도메인, 접속자 IP)을 알아낸다
+      SERVER_FORWARD_HEADERS_STRATEGY: native
     ports:
-      - "8080:8080"
+      # 외부 접속은 Nginx(80/443)로만. 서버 안의 헬스체크(deploy.sh)용으로 127.0.0.1에만 연다
+      - "127.0.0.1:8080:8080"
     depends_on:
       mysql:
         condition: service_healthy
     restart: unless-stopped
 
+  # D-8: 프론트 정적 파일 서빙 + /api를 app으로 넘기는 리버스 프록시 + HTTPS
+  nginx:
+    build: ./frontend
+    container_name: commitmate-nginx
+    environment:
+      DOMAIN: ${DOMAIN:-}   # 비어 있거나 인증서가 없으면 HTTP 전용 설정으로 뜬다
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certbot-conf:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  # Let's Encrypt 인증서 자동 갱신. 12시간마다 확인해서 만료 30일 전부터 갱신한다
+  # (첫 발급은 scripts/init-cert.sh. Nginx는 6시간마다 다시 읽어 새 인증서를 쓴다)
+  certbot:
+    image: certbot/certbot:latest
+    container_name: commitmate-certbot
+    volumes:
+      - certbot-conf:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'
+    restart: unless-stopped
+
 volumes:
   mysql-data:
+  certbot-conf:   # 인증서·계정 키. 지우면 다시 발급해야 한다 (주당 발급 횟수 제한 주의)
+  certbot-www:    # 인증 확인 파일(.well-known)을 certbot과 Nginx가 함께 쓰는 곳
