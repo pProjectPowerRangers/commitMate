@@ -38,6 +38,7 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 | 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` |
 | 배포 시크릿 | GitHub Actions 시크릿 | `EC2_HOST`, `EC2_SSH_KEY`, `EC2_HOST_KEY` ([1-9](#1-9-자동-배포-연결-처음-한-번)) |
 | 업데이트 배포 | main 병합 → CI 통과 → 자동 | `.github/workflows/deploy.yml` + `scripts/deploy.sh` ([2장](#2-업데이트-배포)) |
+| 서버 시간대 | UTC (EC2·Docker 기본) | 지원·승인 시각은 `Clock`(Asia/Seoul) 기준이다. `LocalDate.now()`를 그대로 쓰는 곳(예: 프로젝트 목록의 마감일 필터)은 UTC라서, 한국 시간 00~09시에는 전날 마감된 프로젝트가 목록에 남아 보일 수 있다. 시간대 통일(compose `TZ` 등)은 후속 작업 |
 | 기동 순서 | mysql이 healthy가 된 뒤 app | 헬스체크: TCP + 앱 계정 + `SELECT 1` |
 | 재부팅 | 두 컨테이너 모두 자동 복구 | Docker 자동 시작(`systemctl enable docker`) + `restart: unless-stopped` |
 
@@ -115,7 +116,11 @@ chmod 600 .env
 
 - 비밀번호는 서버에서 랜덤으로 만들어 채팅·문서에 옮기지 않는다
 - **DB가 만들어진 뒤에는 `.env`만 바꾸지 않는다.** MySQL은 처음 초기화할 때의 비밀번호를 기억해서 앱이 접속하지 못한다. 바꾸는 방법은 [부록 A](#부록-a-db-비밀번호-바꾸기)
-- `JWT_SECRET`은 로그인 토큰 서명 키다 (32바이트 이상, 없으면 앱이 시작하지 않는다). **한 번 정하면 바꾸지 않는다.** 바꾸면 발급된 로그인 토큰이 모두 무효가 된다
+- `JWT_SECRET`은 Access Token 서명 키다 (32바이트 이상, 없으면 앱이 시작하지 않는다). **유출되면 바로 바꾼다.** Refresh Token은 이 키와 상관없는 DB의 랜덤 값이라(#80), 바꿔도 발급된 Access Token(30분)만 무효가 되고 화면이 자동으로 재발급받는다 (D-8 HTTPS 전에는 재발급 쿠키가 저장되지 않아 다시 로그인해야 한다). 바꾸는 방법:
+  ```bash
+  sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 48)|" .env
+  docker compose up -d app   # 새 환경 변수로 app 컨테이너만 다시 만든다 (수십 초 중단)
+  ```
 
 ### 1-7. 실행과 확인
 
@@ -324,6 +329,7 @@ IP 변경을 줄이려면 작업이 끝나도 인스턴스를 중지하지 않�
 | 빌드 중 `Killed` | 메모리 부족 → `free -h`로 스왑 확인, 인스턴스 유형 |
 | mysql이 계속 `starting` | `docker compose logs mysql`, `.env`만 바꾸고 DB 계정 비밀번호는 그대로가 아닌지 ([부록 A](#부록-a-db-비밀번호-바꾸기)) |
 | app이 계속 재시작 | `docker compose logs app`에서 DB 접속 에러, `jwt.secret은 32바이트 이상` 메시지면 `.env`의 `JWT_SECRET` 확인 |
+| 배포 주소에서 새로고침하면 로그인이 풀림 | 재발급 쿠키가 `Secure`라서 브라우저가 HTTPS(또는 localhost)에서만 저장한다. D-8(HTTPS) 전 `http://<IP>:8080`에서는 정상 동작이다 |
 | 헬스체크 401 | 보안 설정에서 `/actuator/health`의 `permitAll`이 빠지지 않았는지 (`SecurityConfig`) |
 | 디스크 부족 | `docker system df` → `docker image prune -f` |
 
