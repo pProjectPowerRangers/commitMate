@@ -38,7 +38,7 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 | 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` |
 | 배포 시크릿 | GitHub Actions 시크릿 | `EC2_HOST`, `EC2_SSH_KEY`, `EC2_HOST_KEY` ([1-9](#1-9-자동-배포-연결-처음-한-번)) |
 | 업데이트 배포 | main 병합 → CI 통과 → 자동 | `.github/workflows/deploy.yml` + `scripts/deploy.sh` ([2장](#2-업데이트-배포)) |
-| 서버 시간대 | UTC (EC2·Docker 기본) | 시각은 `Clock`(Asia/Seoul) 기준. `Clock` 없이 `LocalDate.now()`를 쓰는 곳(예: 목록 마감일 필터)은 한국 시간 00~09시에 하루 어긋날 수 있다 |
+| 서버 시간대 | app·mysql 컨테이너 `Asia/Seoul` (compose의 `TZ`) | EC2 호스트는 UTC 그대로지만 컨테이너 안의 JVM·MySQL·로그 시각은 한국 시간이다. `Clock` 없이 `LocalDate.now()`를 쓰는 곳(예: 목록 마감일 필터)도 한국 날짜로 계산된다 ([#88](https://github.com/pProjectPowerRangers/commitMate/issues/88)) |
 | 기동 순서 | mysql이 healthy가 된 뒤 app | 헬스체크: TCP + 앱 계정 + `SELECT 1` |
 | 재부팅 | 두 컨테이너 모두 자동 복구 | Docker 자동 시작(`systemctl enable docker`) + `restart: unless-stopped` |
 

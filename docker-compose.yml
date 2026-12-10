@@ -3,6 +3,7 @@ services:
     image: mysql:8.4
     container_name: commitmate-mysql
     environment:
+      TZ: Asia/Seoul   # D-13: app과 같은 한국 시간. 서버에서 SELECT NOW()로 볼 때 시각이 앱과 같게 (#88)
       MYSQL_DATABASE: commitmate
       MYSQL_USER: commitmate
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
@@ -31,6 +32,9 @@ services:
     build: ./backend
     container_name: commitmate-app
     environment:
+      # D-13: EC2·Docker 기본은 UTC라서 Clock 없이 LocalDate.now()를 쓰는 곳이 한국 시간 00~09시에 하루 전 날짜가 된다 (#88)
+      # JVM은 TZ를 읽어 기본 시간대를 정한다. 로그 시각도 한국 시간으로 찍힌다
+      TZ: Asia/Seoul
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:mysql://mysql:3306/commitmate
       DB_USERNAME: commitmate
