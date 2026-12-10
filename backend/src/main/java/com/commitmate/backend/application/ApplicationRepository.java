@@ -61,4 +61,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     // C-4 팀 밸런스: "지원자 2명 검토하기" 버튼에 쓸 검토 중 지원서 수 → SELECT COUNT(*) ...
     long countByProject_IdAndStatus(Long projectId, ApplicationStatus status);
+
+    // D-5 마이페이지 "내 지원 내역": 내가 낸 지원서 전부(취소·거절 포함), 최근 지원 먼저.
+    // 줄마다 프로젝트 제목·역할을 보여 줘서 project·role을 같이 가져온다 (N+1 방지)
+    @EntityGraph(attributePaths = {"project", "role"})
+    List<Application> findByApplicantIdOrderByAppliedAtDescIdDesc(Long applicantId);
 }
