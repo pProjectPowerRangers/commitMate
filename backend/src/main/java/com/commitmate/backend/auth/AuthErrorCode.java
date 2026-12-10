@@ -10,7 +10,8 @@ public enum AuthErrorCode implements ErrorCode {
     // 이메일이 없을 때와 비밀번호가 틀렸을 때 일부러 같은 메시지 (어느 쪽인지 알려주면 가입된 이메일을 알아낼 수 있음)
     LOGIN_FAILED("AUTH_002", HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
     // 로그인은 했지만 권한이 없음
-    FORBIDDEN("AUTH_003", HttpStatus.FORBIDDEN, "접근 권한이 없습니다.");
+    FORBIDDEN("AUTH_003", HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
+    INVALID_REFRESH_TOKEN("AUTH_004", HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요.");
 
     private final String code;
     private final HttpStatus status;

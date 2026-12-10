@@ -15,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 
+import static com.commitmate.backend.support.LoginUser.loginAs;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -38,7 +39,7 @@ class ApplicationDecisionControllerTest {
         given(applicationService.approve(1L, 5L))   // // approve(1L, 5L)가 호출되면 이 응답을 돌려주라고 가짜 서비스에 미리 정해 둠
                 .willReturn(new ApplicationDecisionResponse(5L, ApplicationStatus.APPROVED, ProjectStatus.CLOSED, 2));
 
-        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/approve").with(loginAs(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.applicationId").value(5))
                 .andExpect(jsonPath("$.status").value("APPROVED"))
@@ -51,7 +52,7 @@ class ApplicationDecisionControllerTest {
         given(applicationService.reject(1L, 5L))
                 .willReturn(new ApplicationDecisionResponse(5L, ApplicationStatus.REJECTED, ProjectStatus.RECRUITING, 0));
 
-        mvc.perform(post("/api/applications/5/reject").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/reject").with(loginAs(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"));
     }
@@ -61,7 +62,7 @@ class ApplicationDecisionControllerTest {
         // 서비스가 가짜라 헤더 값(2)이 팀장인지는 실제로 검사하지 않음. "NOT_LEADER 예외 → 403 APPLY_014" 변환만 확인
         given(applicationService.approve(any(), any())).willThrow(new ApplyException(ApplyErrorCode.NOT_LEADER));
 
-        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 2))
+        mvc.perform(post("/api/applications/5/approve").with(loginAs(2)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("APPLY_014"));
     }
@@ -70,7 +71,7 @@ class ApplicationDecisionControllerTest {
     void roleFull() throws Exception {
         given(applicationService.approve(any(), any())).willThrow(new ProjectException(ProjectErrorCode.ROLE_FULL));
 
-        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/approve").with(loginAs(1)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PROJECT_008"));
     }
@@ -80,7 +81,7 @@ class ApplicationDecisionControllerTest {
         given(applicationService.reject(any(), any()))
                 .willThrow(new InvalidApplicationStateException(ApplicationStatus.APPROVED, "reject"));
 
-        mvc.perform(post("/api/applications/5/reject").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/reject").with(loginAs(1)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("APPLY_008"));
     }
@@ -89,7 +90,7 @@ class ApplicationDecisionControllerTest {
     void alreadyMember() throws Exception {
         given(applicationService.approve(any(), any())).willThrow(new TeamException(TeamErrorCode.ALREADY_MEMBER));
 
-        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/approve").with(loginAs(1)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("TEAM_001"));
     }
@@ -100,15 +101,8 @@ class ApplicationDecisionControllerTest {
         given(applicationService.approve(any(), any()))
                 .willThrow(new ObjectOptimisticLockingFailureException("ProjectRole", 1L));
 
-        mvc.perform(post("/api/applications/5/approve").header("X-User-Id", 1))
+        mvc.perform(post("/api/applications/5/approve").with(loginAs(1)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("APPLY_009"));
-    }
-
-    // TODO(#68 후): JWT 붙으면 X-User-Id 헤더 대신 토큰 → 이 테스트는 "토큰 없음 → 401"로 바뀜
-    @Test @DisplayName("X-User-Id 헤더 없음 → 400")
-    void missingHeader() throws Exception {
-        mvc.perform(post("/api/applications/5/approve"))
-                .andExpect(status().isBadRequest());
     }
 }

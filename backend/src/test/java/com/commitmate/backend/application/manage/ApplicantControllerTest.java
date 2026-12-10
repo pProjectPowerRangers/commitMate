@@ -20,6 +20,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import static com.commitmate.backend.support.LoginUser.loginAs;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -50,7 +51,7 @@ class ApplicantControllerTest {
         given(applicantQueryService.list(1L, 12L, "match", null)).willReturn(new ApplicantListResponse(
                 12L, "match", ApplicationStatus.PENDING, new ApplicantListResponse.TeamCoverage(60, false), List.of(card)));
 
-        mvc.perform(get("/api/projects/12/applicants").param("sort", "match").header("X-User-Id", 1))
+        mvc.perform(get("/api/projects/12/applicants").param("sort", "match").with(loginAs(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sort").value("match"))
                 .andExpect(jsonPath("$.teamCoverage.score").value(60))
@@ -69,7 +70,7 @@ class ApplicantControllerTest {
                 List.of(new BalanceResponse.Suggestion("ROLE_OPEN", 22L, "프론트엔드 자리가 1개 남았어요.")),
                 2, AT));
 
-        mvc.perform(get("/api/projects/12/balance").header("X-User-Id", 1))
+        mvc.perform(get("/api/projects/12/balance").with(loginAs(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.coverage.fullyCovered").value(false))
                 .andExpect(jsonPath("$.suggestions[0].type").value("ROLE_OPEN"))
@@ -82,7 +83,7 @@ class ApplicantControllerTest {
         given(balanceService.balance(any(), any()))
                 .willThrow(new ApplyException(ApplyErrorCode.NOT_LEADER, "팀장만 팀 밸런스를 볼 수 있습니다."));
 
-        mvc.perform(get("/api/projects/12/balance").header("X-User-Id", 2))
+        mvc.perform(get("/api/projects/12/balance").with(loginAs(2)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("APPLY_014"))
                 .andExpect(jsonPath("$.message").value("팀장만 팀 밸런스를 볼 수 있습니다."));
@@ -92,7 +93,7 @@ class ApplicantControllerTest {
     void invalidSort() throws Exception {
         given(applicantQueryService.list(any(), any(), any(), any())).willThrow(new ApplyException(ApplyErrorCode.INVALID_SORT));
 
-        mvc.perform(get("/api/projects/12/applicants").param("sort", "score").header("X-User-Id", 1))
+        mvc.perform(get("/api/projects/12/applicants").param("sort", "score").with(loginAs(1)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("APPLY_015"));
     }
@@ -101,14 +102,8 @@ class ApplicantControllerTest {
     void projectNotFound() throws Exception {
         given(applicantQueryService.detail(any(), any(), any())).willThrow(new ProjectException(ProjectErrorCode.PROJECT_NOT_FOUND));
 
-        mvc.perform(get("/api/projects/99/applicants/1").header("X-User-Id", 1))
+        mvc.perform(get("/api/projects/99/applicants/1").with(loginAs(1)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROJECT_001"));
-    }
-
-    @Test @DisplayName("X-User-Id 헤더 없음 → 400")
-    void missingHeader() throws Exception {
-        mvc.perform(get("/api/projects/12/balance"))
-                .andExpect(status().isBadRequest());
     }
 }

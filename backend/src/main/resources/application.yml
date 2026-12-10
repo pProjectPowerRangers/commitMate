@@ -44,6 +44,7 @@ commitmate:
 # -서버, CI : 환경 변수 JWT_SECRET (스프링이 jwt.secret으로 자동 연결)
 jwt:
   access-token-expiration-minutes: 30
+  refresh-token-expiration-days: 14
 
 # 프론트 주소 (CORS 허용 목록)
 # 배포 서버에서는 환경 변수 CORS_ALLOWED_ORIGINS로 덮어쓴다.

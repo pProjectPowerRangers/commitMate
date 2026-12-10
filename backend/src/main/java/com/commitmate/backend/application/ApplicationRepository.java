@@ -68,4 +68,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     // B-6 프로젝트 삭제: 이 프로젝트의 지원서를 전부 지운다.
     // 이름으로 만든 delete는 한 건씩 읽어서 지운다(엔티티마다 DELETE). 지원서가 많지 않아 이 방식으로 충분하다
     void deleteByProject_Id(Long projectId);
+
+    // D-5 마이페이지 "내 지원 내역": 내가 낸 지원서 전부(취소·거절 포함), 최근 지원 먼저.
+    // 줄마다 프로젝트 제목·역할을 보여 줘서 project·role을 같이 가져온다 (N+1 방지)
+    @EntityGraph(attributePaths = {"project", "role"})
+    List<Application> findByApplicantIdOrderByAppliedAtDescIdDesc(Long applicantId);
 }
