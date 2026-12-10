@@ -13,6 +13,7 @@ cd "$APP_DIR"
 env_value() {
   local v
   v=$(grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '\r') || true
+  v="${v#"${v%%[![:space:]]*}"}"   # 앞 공백을 먼저 지운다 (DOMAIN= "a.org" 도 따옴표 값으로 읽게)
   case "$v" in
     \"*) v=${v#\"}; v=${v%%\"*} ;;
     \'*) v=${v#\'}; v=${v%%\'*} ;;
