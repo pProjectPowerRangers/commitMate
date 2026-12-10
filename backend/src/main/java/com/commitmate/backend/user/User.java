@@ -8,10 +8,7 @@ import com.commitmate.backend.skill.SkillCategory;
 import jakarta.persistence.*;
 import lombok.Getter;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 // 가입할 때는 이메일·비밀번호·이름만 받고, 나머지는 프로필 편집에서 채운다
 @Entity
@@ -93,5 +90,49 @@ public class User extends BaseEntity { // BaseEntity를 상속하면 created_at�
         return !skills.isEmpty() // 기술이 1개 이상 있고
                 && weeklyHours != null // 주당 가능 시간이 입력돼 있고
                 && !timeSlots.isEmpty(); // 시간대가 1개 이상 있으면 완성
+    }
+
+
+    // 프로필 기본 정보 수정 (기술 말고 나머지 전부). 편집 화면이 값을 통째로 보내니까 전부 덮어쓴다
+    public void updateProfile(String major, Integer grade, String intro, String githubUrl,
+                              SkillCategory preferredRole, int weeklyHours,
+                              Set<TimeSlot> timeSlots, Set<ProjectField> interests) {
+        this.major = major; // 학과
+        this.grade = grade; // 학년
+        this.intro = intro; // 소개
+        this.githubUrl = githubUrl; // GitHub
+        this.preferredRole = preferredRole; // 희망 역할
+        this.weeklyHours = weeklyHours; // 주당 시간
+        this.timeSlots.clear(); // 시간대는 값 모음이라 비우고
+        this.timeSlots.addAll(timeSlots); // 새 값으로 채운다 (유니크 제약이 없어서 지웠다 넣어도 괜찮다)
+        this.interests.clear(); // 관심 분야도 비우고
+        this.interests.addAll(interests); // 새 값으로 채운다
+    }
+
+    /**
+     * 보유 기술을 요청 내용으로 맞춘다. "전부 지우고 다시 넣기"를 하지 않는 이유:
+     * JPA는 INSERT를 DELETE보다 먼저 실행해서, 같은 기술을 지웠다 넣으면 유니크 제약 에러가 난다.
+     * 그래서 ① 빠진 기술만 지우고 ② 남은 기술은 레벨만 바꾸고 ③ 새 기술만 추가한다.
+     *
+     * @param newLevels 기술 → 레벨. 같은 트랜잭션에서 꺼낸 Skill이라 같은 기술은 같은 객체다 (그래서 키로 쓸 수 있다)
+     */
+    public void changeSkills(Map<Skill, Integer> newLevels) {
+        // ① 요청에 없는 기술은 목록에서 뺀다 → orphanRemoval이 DB에서도 DELETE
+        skills.removeIf(existing -> !newLevels.containsKey(existing.getSkill()));
+
+        for (Map.Entry<Skill, Integer> entry : newLevels.entrySet()) { // 요청한 기술을 하나씩 보면서
+            UserSkill found = null; // 이미 가진 기술인지 찾을 변수
+            for (UserSkill existing : skills) { // 지금 가진 기술 중에
+                if (existing.getSkill() == entry.getKey()) { // 같은 기술이 있으면
+                    found = existing; // 찾았다
+                    break; // 더 볼 필요 없음
+                }
+            }
+            if (found != null) { // ② 이미 있으면
+                found.changeLevel(entry.getValue()); // 레벨만 바꾼다 → UPDATE (레벨이 같으면 아무 SQL도 안 나감)
+            } else { // ③ 없으면
+                addSkill(entry.getKey(), entry.getValue()); // 새로 추가 → INSERT
+            }
+        }
     }
 }

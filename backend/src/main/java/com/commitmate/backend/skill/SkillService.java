@@ -27,4 +27,14 @@ public class SkillService {
                 .map(SkillResponse::from) //각 Skill을 SkillResponse로 변환
                 .toList();  //변환된 결과를 다시 List로 수집
     }
+
+
+    /**
+     * 기술 번호들로 기술 엔티티를 찾는다 (프로필 수정에서 사용). 없는 번호는 결과에서 빠진다.
+     * 엔티티를 그대로 주는 이유: User가 UserSkill을 만들 때 Skill 엔티티가 필요해서.
+     */
+    @Transactional(readOnly = true)
+    public List<Skill> findAllByIds(List<Long> ids) {
+        return skillRepository.findAllById(ids); // WHERE id IN (...) 한 번으로 가져온다
+    }
 }
