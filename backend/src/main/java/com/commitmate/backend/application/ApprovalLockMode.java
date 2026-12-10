@@ -11,5 +11,5 @@ package com.commitmate.backend.application;
  * </ul>
  */
 public enum ApprovalLockMode {
-    NONE, OPTIMISTIC, PESSIMISTIC
+    NONE, OPTIMISTIC, PESSIMISTIC       // NONE(아무것도 안 함, 예전 그대로), OPTIMISTIC(낙관적 락), PESSIMISTIC(비관적 락)im0-k9o
 }

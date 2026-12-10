@@ -23,17 +23,17 @@ public class ApprovalLocker {
     private final ApprovalLockMode mode;
 
     public ApprovalLocker(EntityManager em,
-                          @Value("${commitmate.approval.lock-mode:PESSIMISTIC}") ApprovalLockMode mode) {
+                          @Value("${commitmate.approval.lock-mode:PESSIMISTIC}") ApprovalLockMode mode) {   // yml 설정값을 읽어서 mode에 넣음. 설정이 없으면 : 뒤의 PESSIMISTIC이 기본값.
         this.em = em;
         this.mode = mode;
     }
 
     public ApprovalLockMode mode() {
         return mode;
-    }
+    }       // 지금 방식을 알려줌.
 
     /** 낙관적 락만 충돌 시 재시도한다. 비관적 락은 줄을 서니까 충돌 자체가 없다 */
-    public boolean retriesOnConflict() {
+    public boolean retriesOnConflict() {    // 충돌하면 다시 시도할지를 ApplicationService에 알려줌.
         return mode == ApprovalLockMode.OPTIMISTIC;
     }
 
@@ -43,7 +43,7 @@ public class ApprovalLocker {
      */
     public void lockForApproval(Project project, Application application) {
         switch (mode) {
-            case NONE -> { }
+            case NONE -> { }    // 빈 괄호 { } = 아무것도 안 함
             case OPTIMISTIC -> project.getRoles().stream()
                     .sorted(Comparator.comparing(ProjectRole::getId))
                     // 커밋 때 "UPDATE project_role SET version = v+1 WHERE id = ? AND version = v"를 역할마다 보낸다.
