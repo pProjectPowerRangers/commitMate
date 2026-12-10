@@ -26,7 +26,7 @@ public class MatchingService {
      *                     TODO(ProjectField): B-1에서 enum이 생기면 Set&lt;ProjectField&gt;로 바꾼다 (이슈 #3)
      */
     public record ProjectCriteria(List<SkillRequirement> requirements, Availability availability, Set<String> fields) { // String field → Set<String> fields로 바꿈. (프로젝트 분야를 1~3개 고르니까)
-        public ProjectCriteria {
+        public ProjectCriteria {    // record의 간결한 생성자
             // 분야가 null이면 Set.copyOf가 NPE를 던져 원인을 알기 어렵다 → 만들 때 바로 IAE로 막는다 (#67 리뷰)
             // 빈 Set도 여기서 막는다: 관심 분야 점수의 분모가 "프로젝트 분야 수"라서 0이면 계산이 안 된다
             if (fields == null || fields.isEmpty()) {
