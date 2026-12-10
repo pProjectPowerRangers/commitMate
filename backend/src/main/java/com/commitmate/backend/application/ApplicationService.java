@@ -3,6 +3,7 @@ package com.commitmate.backend.application;
 import com.commitmate.backend.application.dto.ApplicationCreateRequest;
 import com.commitmate.backend.application.dto.ApplicationDecisionResponse;
 import com.commitmate.backend.application.dto.ApplicationResponse;
+import com.commitmate.backend.application.dto.MyApplicationResponse;
 import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectRole;
 import com.commitmate.backend.project.ProjectService;
@@ -166,6 +167,13 @@ public class ApplicationService {
         application.reject();   // PENDING이 아니면 APPLY_008
         return ApplicationDecisionResponse.of(application, 0);
     }   // 거절된 사람은 apply()의 REJECTED → REJECTED_BEFORE 규칙 때문에 다시 지원할 수 없음.
+
+    /** 마이페이지 "내 지원 내역" (D-5). 취소·거절까지 전부, 최근 지원 먼저 */
+    public List<MyApplicationResponse> getMyApplications(Long userId) {
+        return applicationRepository.findByApplicantIdOrderByAppliedAtDescIdDesc(userId).stream()
+                .map(application -> MyApplicationResponse.of(application, clock.getZone()))
+                .toList();
+    }
 
     /** 지원서를 찾고, 요청한 사람이 그 프로젝트의 팀장인지 확인한다 (승인·거절 공통) */
     private Application getApplicationAsLeader(Long leaderId, Long applicationId) {
