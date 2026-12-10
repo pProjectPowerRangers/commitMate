@@ -19,7 +19,7 @@ app:8080 → 서버 안(127.0.0.1)에만 열림. mysql:3307도 그대로 서버 
 | `frontend/nginx/*.template` | 인증서 없음 → HTTP 전용, 있음 → HTTPS + http 리다이렉트. 시작 때 `40-select-conf.sh`가 고른다 |
 | `docker-compose.yml` | `nginx`, `certbot` 서비스 추가. app 8080은 127.0.0.1에만 |
 | `scripts/init-cert.sh` | 처음 한 번 인증서 발급 후 Nginx를 HTTPS로 전환 |
-| `scripts/deploy.sh` | `.env`의 `DOMAIN` 확인, 헬스체크에 Nginx 응답 추가 |
+| `scripts/deploy.sh` | `.env`의 `DOMAIN` 확인, 헬스체크에 Nginx 경유 공개 API(인증서 발급 후엔 HTTPS 검증) 추가 |
 
 ## 1. 도메인 (DuckDNS, 무료)
 
@@ -43,8 +43,11 @@ app:8080 → 서버 안(127.0.0.1)에만 열림. mysql:3307도 그대로 서버 
 
 ```
 DOMAIN=commitmate.duckdns.org
-CERTBOT_EMAIL=          # 선택. 비우면 이메일 없이 등록
+# 선택. 비우면 이메일 없이 등록
+CERTBOT_EMAIL=
 ```
+
+값 뒤에 주석을 붙이지 말고 주석은 별도 줄에 쓴다 (스크립트는 compose와 같은 규칙으로 `공백 + #` 뒤를 버리지만, 헷갈리지 않게).
 
 `DOMAIN`이 없으면 `deploy.sh`가 배포를 멈춘다. **이 PR이 병합되기 전에 서버 `.env`에 먼저 넣어 둔다.**
 
@@ -61,6 +64,15 @@ bash scripts/init-cert.sh             # 실제 인증서로 교체
 스크립트가 도메인 → 서버 IP 일치를 먼저 확인하고, 발급 후 Nginx를 재시작해 `https 응답: 200 / http 응답: 301`을 확인한다.
 이후 `docker compose up -d --build`(자동 배포)에서도 인증서 볼륨이 유지되므로 HTTPS 설정으로 뜬다.
 
+자동 배포(`deploy.sh`)의 성공 기준:
+
+| Nginx 상태 | 확인하는 요청 | 성공 |
+|---|---|---|
+| 인증서 발급 전 (http 200) | `http://localhost/api/projects` | 200 (Nginx → app 프록시) |
+| 인증서 발급 후 (http 301) | `https://$DOMAIN/api/projects` (서버 자신에게, **인증서 검증 포함**) | 200 |
+
+인증서가 만료됐거나 연습용(staging)이면 검증에 실패해 배포가 실패로 기록된다. **`--staging` 확인 뒤에는 바로 실제 인증서로 교체**하고 다음 배포를 진행한다.
+
 ## 5. 확인
 
 내 PC에서:
@@ -70,6 +82,8 @@ curl.exe -I http://commitmate.duckdns.org/          # 301, Location: https://...
 curl.exe -I https://commitmate.duckdns.org/         # 200
 curl.exe -i https://commitmate.duckdns.org/api/projects   # 200 (공개 목록)
 ```
+
+Swagger는 8080 대신 `https://<도메인>/swagger-ui/index.html`로 연다 (`/swagger-ui`, `/v3/api-docs`를 Nginx가 app으로 넘긴다).
 
 브라우저에서 로그인 → 새로고침 후에도 로그인이 유지되면 재발급 쿠키(Secure, Path=/api/auth)가 HTTPS에서 동작하는 것이다.
 

@@ -15,7 +15,7 @@ FROM nginx:stable-alpine
 
 # 설정은 시작할 때 인증서가 있는지 보고 고른다 (40-select-conf.sh)
 RUN rm -f /etc/nginx/conf.d/default.conf
-COPY nginx/app-locations.conf nginx/http-only.conf.template nginx/https.conf.template /etc/nginx/commitmate/
+COPY nginx/app-locations.conf nginx/proxy-app.conf nginx/http-only.conf.template nginx/https.conf.template /etc/nginx/commitmate/
 COPY nginx/40-select-conf.sh nginx/50-reload-loop.sh /docker-entrypoint.d/
 RUN chmod +x /docker-entrypoint.d/40-select-conf.sh /docker-entrypoint.d/50-reload-loop.sh
 

@@ -9,7 +9,17 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-$HOME/commitMate}"
 cd "$APP_DIR"
 
-env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"'"'"' \r' || true; }
+# .env 값 읽기. docker compose와 같은 규칙: 따옴표 안은 그대로, 따옴표 없는 값은 공백 뒤 # 부터 주석으로 버림
+env_value() {
+  local v
+  v=$(grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '\r') || true
+  case "$v" in
+    \"*) v=${v#\"}; v=${v%%\"*} ;;
+    \'*) v=${v#\'}; v=${v%%\'*} ;;
+    *) v=$(sed -E 's/(^|[[:space:]])#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//' <<< "$v") ;;
+  esac
+  printf '%s' "$v"
+}
 DOMAIN=$(env_value DOMAIN)
 EMAIL=$(env_value CERTBOT_EMAIL)
 
