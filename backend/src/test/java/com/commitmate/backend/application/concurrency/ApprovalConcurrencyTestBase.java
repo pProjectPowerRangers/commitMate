@@ -168,12 +168,12 @@ abstract class ApprovalConcurrencyTestBase {
                 try {
                     applicationService.approve(LEADER, applicationId);
                     return "OK";
-                } catch (BusinessException e) {
-                    return e.getErrorCode().getCode();          // PROJECT_008 ...
-                } catch (ApplyException e) {
+                } catch (ApplyException e) {                    // 자식 예외를 부모(BusinessException)보다 먼저 잡는다 (#86 이후 둘 다 BusinessException)
                     return e.getErrorCode().getCode();          // APPLY_003 ...
                 } catch (InvalidApplicationStateException e) {
-                    return "APPLY_008";                         // 핸들러가 409 APPLY_008로 바꾸는 예외
+                    return "APPLY_008";                         // 409 APPLY_008로 응답되는 예외
+                } catch (BusinessException e) {
+                    return e.getErrorCode().getCode();          // PROJECT_008 ...
                 } catch (ObjectOptimisticLockingFailureException e) {
                     return "APPLY_009";                         // 핸들러가 409 APPLY_009로 바꾸는 예외
                 } catch (Exception e) {
