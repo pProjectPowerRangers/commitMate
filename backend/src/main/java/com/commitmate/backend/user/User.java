@@ -80,6 +80,11 @@ public class User extends BaseEntity { // BaseEntity를 상속하면 created_at�
     }
 
     public void addSkill(Skill skill, int level) {
-        skills.add(new UserSkill(this, skill, level)); // 목록에 넣으면 저장할 때 같이 저장된다(cascade)
+        for (UserSkill existing : skills) {
+            if (existing.getSkill() == skill) {
+                throw new UserException(UserErrorCode.DUPLICATE_SKILL);
+            }
+        }
+        skills.add(new UserSkill(this, skill, level));
     }
 }
