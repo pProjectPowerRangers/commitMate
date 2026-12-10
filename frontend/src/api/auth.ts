@@ -33,6 +33,60 @@ let inflight: InflightRefresh | null = null
 
 class MissingTokenError extends Error {}
 
+// 다른 탭과 동시에 재발급해서 진 경우, 이긴 탭의 응답(Set-Cookie)이 브라우저에 반영될 때까지 기다리는 시간
+const LOST_RACE_RETRY_DELAY_MS = 300
+
+/** 재발급 API가 Refresh Token을 거절함 (401 AUTH_004: 만료·무효, 또는 다른 탭이 먼저 교체함) */
+function isRefreshTokenRejected(error: unknown): boolean {
+  if (!axios.isAxiosError(error) || error.response?.status !== 401) return false
+  const data: unknown = error.response.data
+  return typeof data === 'object' && data !== null && (data as { code?: unknown }).code === 'AUTH_004'
+}
+
+/** ms만큼 기다린다. 그사이 signal이 취소되면(로그아웃) 취소 에러로 reject */
+function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new axios.CanceledError())
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new axios.CanceledError())
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+async function postRefresh(signal: AbortSignal): Promise<string> {
+  const response = await authClient.post('/auth/refresh', null, { signal })
+  const token: unknown = response.data?.accessToken
+  // 리다이렉트된 HTML 등 토큰 없는 2xx 응답을 성공으로 착각하지 않게 확인한다
+  if (typeof token !== 'string' || token === '') throw new MissingTokenError('accessToken 없음')
+  return token
+}
+
+/**
+ * 재발급 요청. AUTH_004면 잠깐 기다렸다가 딱 한 번 다시 보낸다 (#80 리뷰에서 A와 합의).
+ * 같은 브라우저의 두 탭이 동시에 재발급하면 서버(조건부 UPDATE)는 한쪽만 성공시키고 다른 쪽엔 AUTH_004를 준다.
+ * 진 탭의 쿠키는 이미 이긴 탭이 새 값으로 바꿔 놓았으므로, 다시 보내면 새 쿠키로 성공한다.
+ * 진짜 만료·무효면 두 번째도 AUTH_004라 그대로 실패한다. 그사이 세션이 바뀌었으면 다시 보내지 않는다.
+ */
+async function requestRefresh(generation: number, signal: AbortSignal): Promise<string> {
+  try {
+    return await postRefresh(signal)
+  } catch (error) {
+    if (!isRefreshTokenRejected(error) || generation !== getSessionGeneration()) throw error
+    await waitUnlessAborted(LOST_RACE_RETRY_DELAY_MS, signal)
+    if (generation !== getSessionGeneration()) throw error
+    return postRefresh(signal)
+  }
+}
+
 /**
  * 재발급 실패가 "로그인이 끝났다"는 뜻인지.
  * - true: 서버가 4xx로 답함(401·403, 재발급 API가 아직 없는 404 등), 또는 2xx인데 토큰이 없는 응답(로그인 HTML 등).
@@ -48,6 +102,7 @@ function isAuthFailure(error: unknown): boolean {
 /**
  * Access Token을 재발급한다.
  * - 성공하면 새 토큰, 서버가 4xx로 답하면 null (로그인 상태였다면 비로그인으로 바뀜)
+ *   단 401 AUTH_004는 다른 탭과 동시에 재발급해서 진 경우일 수 있어 한 번 다시 시도한 뒤 판단한다 (requestRefresh)
  * - 서버에 닿지 못하거나 5xx면 ApiError로 reject. 세션은 그대로 둔다 (앱 시작 중이었으면 unavailable)
  * - 같은 세션에서 동시에 여러 번 불려도 서버 호출은 한 번만 한다
  * - 응답이 오기 전에 로그아웃·새 로그인으로 세션이 바뀌면 결과를 버리고 null (session.ts의 generation 참고)
@@ -57,14 +112,8 @@ export function refreshAccessToken(): Promise<string | null> {
   if (inflight && inflight.generation === generation) return inflight.promise
 
   const controller = new AbortController()
-  const promise = authClient
-    .post('/auth/refresh', null, { signal: controller.signal })
-    .then((response) => {
-      const token: unknown = response.data?.accessToken
-      // 리다이렉트된 HTML 등 토큰 없는 2xx 응답을 성공으로 착각하지 않게 확인한다
-      if (typeof token !== 'string' || token === '') throw new MissingTokenError('accessToken 없음')
-      return applyRefreshedToken(generation, token) ? token : null
-    })
+  const promise = requestRefresh(generation, controller.signal)
+    .then((token) => (applyRefreshedToken(generation, token) ? token : null))
     .catch((error: unknown) => {
       // 로그아웃으로 취소됐거나 그사이 세션이 바뀌었으면 이 결과는 버린다
       if (axios.isCancel(error) || generation !== getSessionGeneration()) return null
