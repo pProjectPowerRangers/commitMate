@@ -1,0 +1,13 @@
+# 인증서가 아직 없을 때 쓰는 설정 (첫 배포, 로컬 확인용)
+# - 80 포트로 Let's Encrypt 인증 파일에 응답해야 첫 인증서를 받을 수 있다
+# - 화면도 열리지만, 재발급 쿠키가 Secure라 http에서는 로그인 유지가 안 된다 → 실제 사용은 HTTPS로
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    include /etc/nginx/commitmate/app-locations.conf;
+}
