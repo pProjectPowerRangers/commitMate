@@ -46,12 +46,27 @@ public class ProjectSkill {
     private int requiredLevel;
 
     ProjectSkill(Project project, Long skillId, boolean required, int requiredLevel) {
-        if (requiredLevel < MIN_LEVEL || requiredLevel > MAX_LEVEL) {
-            throw new ProjectException(ProjectErrorCode.INVALID_REQUIRED_LEVEL);
-        }
+        validateLevel(requiredLevel);
         this.project = Objects.requireNonNull(project, "project");
         this.skillId = Objects.requireNonNull(skillId, "skillId");
         this.required = required;
         this.requiredLevel = requiredLevel;
+    }
+
+    /** 수정(PUT) 요청에서 받는 요구 기술 한 줄 */
+    public record Spec(Long skillId, boolean required, int requiredLevel) {
+    }
+
+    /** 필수 여부·요구 레벨을 바꾼다 (B-6 수정). 기술 자체가 바뀌면 지우고 새로 추가한다 */
+    void change(boolean required, int requiredLevel) {
+        validateLevel(requiredLevel);
+        this.required = required;
+        this.requiredLevel = requiredLevel;
+    }
+
+    private static void validateLevel(int requiredLevel) {
+        if (requiredLevel < MIN_LEVEL || requiredLevel > MAX_LEVEL) {
+            throw new ProjectException(ProjectErrorCode.INVALID_REQUIRED_LEVEL);
+        }
     }
 }

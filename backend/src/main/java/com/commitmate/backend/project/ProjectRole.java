@@ -59,6 +59,21 @@ public class ProjectRole {
         this.filled = 0;
     }
 
+    /** 수정(PUT) 요청에서 받는 역할 한 줄. 엔티티가 DTO를 몰라도 되게 project 패키지 안의 값으로 받는다 */
+    public record Spec(SkillCategory role, int capacity) {
+    }
+
+    /** 정원을 바꾼다 (B-6 수정). 이미 채워진 자리보다 적게는 못 줄인다 → 409 PROJECT_015 */
+    void changeCapacity(int capacity) {
+        if (capacity < 1) {
+            throw new IllegalArgumentException("모집 인원은 1명 이상이어야 합니다.");
+        }
+        if (capacity < filled) {
+            throw new ProjectException(ProjectErrorCode.CAPACITY_BELOW_FILLED);
+        }
+        this.capacity = capacity;
+    }
+
     /** 한 자리 채운다. 팀장 등록(B-1)과 승인(C-3)이 같이 쓴다 */
     public void increaseFilled() {
         if (isFull()) {
