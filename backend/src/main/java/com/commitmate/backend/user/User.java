@@ -78,11 +78,18 @@ public class User extends BaseEntity { // BaseEntity를 상속하면 created_at�
 
     public void addSkill(Skill skill, int level) {
         for (UserSkill existing : skills) {
-            if (existing.getSkill() == skill) {
-                throw new UserException(UserErrorCode.DUPLICATE_SKILL);
+            if (isSameSkill(existing.getSkill(), skill)) { // 객체가 달라도 id가 같으면 같은 기술
+                throw new UserException(UserErrorCode.DUPLICATE_SKILL); // 저장 전에 막음
             }
         }
         skills.add(new UserSkill(this, skill, level));
+    }
+
+    private static boolean isSameSkill(Skill a, Skill b){
+        if (a == b){
+            return true;
+        }
+        return a.getId() != null && a.getId().equals(b.getId());
     }
 
     // 프로필 완성 여부: 매칭 점수 계산에 꼭 필요한 3가지가 다 있으면 true
