@@ -35,10 +35,10 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 | 앱 포트 | 8080 | 보안 그룹에서 열림 |
 | MySQL 포트 | 호스트 `127.0.0.1:3307` → 컨테이너 3306 | 서버 안에서만 접속된다. 보안 그룹에서도 열지 않는다 |
 | 앱 프로필 | `prod` | DB 접속 정보는 환경 변수로 받음 (`application-prod.yml`) |
-| 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` |
+| 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET`, `SEED_PASSWORD` |
 | 배포 시크릿 | GitHub Actions 시크릿 | `EC2_HOST`, `EC2_SSH_KEY`, `EC2_HOST_KEY` ([1-9](#1-9-자동-배포-연결-처음-한-번)) |
 | 업데이트 배포 | main 병합 → CI 통과 → 자동 | `.github/workflows/deploy.yml` + `scripts/deploy.sh` ([2장](#2-업데이트-배포)) |
-| 서버 시간대 | UTC (EC2·Docker 기본) | 시각은 `Clock`(Asia/Seoul) 기준. `Clock` 없이 `LocalDate.now()`를 쓰는 곳(예: 목록 마감일 필터)은 한국 시간 00~09시에 하루 어긋날 수 있다 |
+| 서버 시간대 | app·mysql 컨테이너 `Asia/Seoul` (compose의 `TZ`) | EC2 호스트는 UTC 그대로지만 컨테이너 안의 JVM·MySQL·로그 시각은 한국 시간이다. `Clock` 없이 `LocalDate.now()`를 쓰는 곳(예: 목록 마감일 필터)도 한국 날짜로 계산된다 ([#88](https://github.com/pProjectPowerRangers/commitMate/issues/88)) |
 | 기동 순서 | mysql이 healthy가 된 뒤 app | 헬스체크: TCP + 앱 계정 + `SELECT 1` |
 | 재부팅 | 두 컨테이너 모두 자동 복구 | Docker 자동 시작(`systemctl enable docker`) + `restart: unless-stopped` |
 
@@ -110,12 +110,15 @@ cat > .env <<EOF
 MYSQL_PASSWORD=$(openssl rand -hex 16)
 MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
 JWT_SECRET=$(openssl rand -base64 48)
+SEED_PASSWORD=$(openssl rand -hex 12)
 EOF
 chmod 600 .env
 ```
 
 - 비밀번호는 서버에서 랜덤으로 만들어 채팅·문서에 옮기지 않는다
 - **DB가 만들어진 뒤에는 `.env`만 바꾸지 않는다.** MySQL은 처음 초기화할 때의 비밀번호를 기억해서 앱이 접속하지 못한다. 바꾸는 방법은 [부록 A](#부록-a-db-비밀번호-바꾸기)
+- `SEED_PASSWORD`는 시드 계정(`leader01@seed.commitmate.dev` 등) 비밀번호다. 저장소가 공개라 로컬 기본값(`seed1234!`)을 서버에서 쓰지 않는다. 시연할 때는 서버에서 `grep '^SEED_PASSWORD=' .env`로 확인한다
+  - **첫 배포 전에 넣는다.** 시드는 계정이 없을 때 한 번만 들어가서 나중에 값을 바꿔도 이미 만든 계정의 비밀번호는 바뀌지 않는다. 값이 없으면 기본값이 아니라 **빈 비밀번호**로 만들어진다
 - `JWT_SECRET`은 Access Token 서명 키다 (32바이트 이상, 없으면 앱이 시작하지 않는다). **유출되면 바로 바꾼다.** Refresh Token은 이 키와 상관없는 DB의 랜덤 값이라(#80), 바꿔도 발급된 Access Token(30분)만 무효가 되고 화면이 자동으로 재발급받는다 (`.env` 값을 바꾼 뒤 `docker compose up -d app`)
 
 ### 1-7. 실행과 확인
@@ -200,9 +203,14 @@ main에 PR이 병합되면 자동으로 EC2에 배포되며, 수동 작업은 �
 - 배포는 한 번에 하나씩 한다. 진행 중인 배포는 끊지 않고, 병합이 연달아 오면 뒤의 배포가 기다린다. 기다리는 배포는 하나만 남으므로 그 사이 병합은 가장 최근 배포가 대신하고, Actions에는 취소(cancelled)로 보인다
 - CI가 늦게 끝난 예전 커밋의 배포가 뒤늦게 오면 예전 커밋으로 되돌리지 않는다. 더 새 커밋이 헬스체크까지 통과해 있으면 "배포 건너뜀"으로 끝나고, 그 배포가 실패한 상태면 빨간불로 멈춘다 ([2-3](#2-3-배포가-멈췄을-때))
 - DB 데이터(볼륨)는 그대로 유지된다. 배포 중 앱이 수십 초 정도 내려간다. (무중단 아님)
+- 시간대를 UTC → Asia/Seoul로 바꾸는 배포([#88](https://github.com/pProjectPowerRangers/commitMate/issues/88))에서는 그 전에 발급된 **Refresh Token의 만료 판정이 모두 9시간 앞당겨진다.** 만료 시각이 UTC 기준으로 저장돼 있는데 비교하는 현재 시각만 9시간 앞서기 때문이다. 남은 기간이 9시간 이하인 토큰은 배포 직후 바로 만료된다. 조기 만료 전에 재발급에 성공한 토큰은 한국 시간 기준으로 갱신되어 그 뒤로는 어긋나지 않는다. 만료된 사용자는 재발급이 실패해 로그인 화면으로 가므로 **한 번 다시 로그인하면 된다** (Access Token은 영향 없음). DB 값을 고치지는 않는다
 - 새 환경 변수가 필요한 변경이면 **병합 전에** 서버 `.env`에 먼저 추가한다. 예: `JWT_SECRET`이 없는 서버(#68 이전에 만든 서버)는
   ```bash
   echo "JWT_SECRET=$(openssl rand -base64 48)" >> .env
+  ```
+  시드 비밀번호(`SEED_PASSWORD`)도 이 변경이 병합되기 전에 같은 방법으로 넣는다. **시드 계정이 이미 만들어진 서버에서는 효과가 없다** ([1-6](#1-6-코드-받기와-env)). #84는 compose가 이 값을 넘기기 전에 배포되어서(2026-12-11), 그때 만들어진 시드 계정은 로컬 기본값(`seed1234!`) 그대로다
+  ```bash
+  echo "SEED_PASSWORD=$(openssl rand -hex 12)" >> .env
   ```
 
 ### 2-2. 다시 배포하기 (Run workflow)
