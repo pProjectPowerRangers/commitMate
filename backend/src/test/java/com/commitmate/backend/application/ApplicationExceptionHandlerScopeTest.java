@@ -14,6 +14,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static com.commitmate.backend.support.LoginUser.loginAs;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -41,7 +42,7 @@ class ApplicationExceptionHandlerScopeTest {
         given(projectManageService.changeStatus(any(), any(), any()))
                 .willThrow(new ObjectOptimisticLockingFailureException(Application.class, 1L));
 
-        mvc.perform(patch("/api/projects/3/status").header("X-User-Id", 1)
+        mvc.perform(patch("/api/projects/3/status").with(loginAs(1))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"" + ProjectStatus.CLOSED + "\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("APPLY_009"));
