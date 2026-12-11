@@ -13,6 +13,8 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * 프로젝트(모집글) 엔티티 (B-1, 상세 설계 6장).
@@ -53,7 +55,7 @@ public class Project extends BaseEntity {
     @Column(name = "field", nullable = false, length = 20)
     private Set<ProjectField> fields = new HashSet<>();
 
-    /** 모집 마감일. 이 날이 지나면 매일 자정 @Scheduled 작업이 마감 처리한다(2주차) */
+    /** 모집 마감일. 이 날이 지나면 매일 자정 ProjectDeadlineScheduler가 마감 처리한다(B-6). 당일까지는 모집 중 */
     @Column(nullable = false)
     private LocalDate deadline;
 
@@ -109,6 +111,77 @@ public class Project extends BaseEntity {
         this.status = ProjectStatus.RECRUITING;
     }
 
+    /**
+     * 모집글 기본 정보를 고친다 (B-6). 모집 중일 때만 → 아니면 409 PROJECT_011.
+     * 분야 개수·날짜 순서 규칙은 등록 때와 같은 검사를 다시 한다.
+     */
+    public void update(String title, String description, Set<ProjectField> fields,
+                       LocalDate deadline, LocalDate startDate, LocalDate endDate,
+                       int weeklyHours, Set<TimeSlot> timeSlots) {
+        requireRecruiting();
+        validateFields(fields);
+        validateDates(deadline, startDate, endDate);
+        this.title = Objects.requireNonNull(title, "title").strip();
+        this.description = Objects.requireNonNull(description, "description").strip();
+        this.fields = new HashSet<>(fields);
+        this.deadline = deadline;
+        this.startDate = startDate;
+        this.endDate = endDate;
+        this.weeklyHours = weeklyHours;
+        this.timeSlots = new HashSet<>(Objects.requireNonNull(timeSlots, "timeSlots"));
+    }
+
+    /**
+     * 요구 기술을 요청 목록으로 맞춘다 (B-6). 요청에 없는 기술은 지우고, 있는 기술은 값만 바꾸고, 새 기술은 추가한다.
+     *
+     * <p>전부 지우고 다시 넣지 않는 이유: Hibernate는 flush할 때 INSERT를 DELETE보다 먼저 보낸다.
+     * 같은 기술을 지웠다가 다시 넣으면 옛 행이 지워지기 전에 새 행이 들어가서 (project_id, skill_id) 유니크에 걸린다.
+     */
+    public void replaceSkills(List<ProjectSkill.Spec> specs) {
+        requireRecruiting();
+        Map<Long, ProjectSkill.Spec> wanted = toUniqueMap(specs, ProjectSkill.Spec::skillId, ProjectErrorCode.DUPLICATE_SKILL);
+
+        skills.removeIf(s -> !wanted.containsKey(s.getSkillId()));   // orphanRemoval → 커밋 때 DELETE
+        wanted.values().forEach(spec -> findSkill(spec.skillId()).ifPresentOrElse(
+                existing -> existing.change(spec.required(), spec.requiredLevel()),
+                () -> addSkill(spec.skillId(), spec.required(), spec.requiredLevel())));
+        validateHasMandatorySkill();
+    }
+
+    /**
+     * 모집 역할을 요청 목록으로 맞춘다 (B-6). 기술과 같은 방식(지우기·바꾸기·추가)이다.
+     *
+     * <ul>
+     *   <li>정원은 충원 수 아래로 못 줄인다 → 409 PROJECT_015</li>
+     *   <li>충원된 사람(팀장 포함)이 있거나 지원서가 있는 역할은 못 지운다 → 409 PROJECT_016.
+     *       지원서가 project_role을 FK로 가리켜서 지우면 DB가 막는다. 팀장 역할은 충원 1 이상이라 자연히 못 지운다.</li>
+     * </ul>
+     *
+     * @param hasApplications 이 역할에 지원서가 있는지. 지원서는 application 모듈 것이라 서비스가 넘겨준다
+     */
+    public void replaceRoles(List<ProjectRole.Spec> specs, Predicate<ProjectRole> hasApplications) {
+        requireRecruiting();
+        Map<SkillCategory, ProjectRole.Spec> wanted = toUniqueMap(specs, ProjectRole.Spec::role, ProjectErrorCode.DUPLICATE_ROLE);
+
+        // 검사를 먼저 다 하고 나서 바꾼다 → 중간에 예외가 나도 엔티티가 반쯤 바뀐 채로 남지 않는다
+        List<ProjectRole> removed = roles.stream().filter(r -> !wanted.containsKey(r.getRole())).toList();
+        for (ProjectRole role : removed) {
+            if (role.getFilled() > 0 || hasApplications.test(role)) {
+                throw new ProjectException(ProjectErrorCode.ROLE_IN_USE);
+            }
+        }
+        for (ProjectRole.Spec spec : wanted.values()) {
+            findRole(spec.role()).filter(r -> spec.capacity() < r.getFilled()).ifPresent(r -> {
+                throw new ProjectException(ProjectErrorCode.CAPACITY_BELOW_FILLED);
+            });
+        }
+
+        roles.removeAll(removed);
+        wanted.values().forEach(spec -> findRole(spec.role()).ifPresentOrElse(
+                existing -> existing.changeCapacity(spec.capacity()),
+                () -> addRole(spec.role(), spec.capacity())));
+    }
+
     /** 모집 역할을 추가한다. (project, role) 유니크라 같은 역할을 두 번 넣으면 예외 */
     public ProjectRole addRole(SkillCategory role, int capacity) {
         boolean exists = roles.stream().anyMatch(r -> r.getRole() == role);
@@ -157,6 +230,10 @@ public class Project extends BaseEntity {
         return roles.stream().filter(r -> r.getRole() == role).findFirst();
     }
 
+    private Optional<ProjectSkill> findSkill(Long skillId) {
+        return skills.stream().filter(s -> s.getSkillId().equals(skillId)).findFirst();
+    }
+
     /**
      * 모든 모집 역할의 정원이 찼는지. C-3 승인 직후 이 값이 true면 close()를 부른다.
      * 모집 역할이 하나도 없으면 false (등록 시 1개 이상이라 실제로는 생기지 않음).
@@ -177,8 +254,53 @@ public class Project extends BaseEntity {
         this.status = ProjectStatus.CLOSED;
     }
 
+    /**
+     * 프로젝트를 시작한다: CLOSED → IN_PROGRESS (B-6). 모집 중이면 먼저 마감해야 한다.
+     * 다른 상태에서 부르면 409 PROJECT_014.
+     */
+    public void start() {
+        if (status != ProjectStatus.CLOSED) {
+            throw new ProjectException(ProjectErrorCode.INVALID_STATUS_TRANSITION);
+        }
+        this.status = ProjectStatus.IN_PROGRESS;
+    }
+
+    /**
+     * 프로젝트를 완료한다: IN_PROGRESS → COMPLETED (B-6). completedAt은 협업 온도 평가 기간(완료 후 14일) 기준.
+     * 다른 상태에서 부르면 409 PROJECT_014.
+     */
+    public void complete(LocalDateTime now) {
+        if (status != ProjectStatus.IN_PROGRESS) {
+            throw new ProjectException(ProjectErrorCode.INVALID_STATUS_TRANSITION);
+        }
+        this.status = ProjectStatus.COMPLETED;
+        this.completedAt = Objects.requireNonNull(now, "now");
+    }
+
+    /** 모집 마감일이 오늘보다 앞인지. 마감일 당일까지는 모집 중이다 (C-2 지원 검사와 같은 기준) */
+    public boolean isDeadlinePassed(LocalDate today) {
+        return deadline.isBefore(today);
+    }
+
     public boolean isLeader(Long userId) {
         return leaderId.equals(userId);
+    }
+
+    private void requireRecruiting() {
+        if (status != ProjectStatus.RECRUITING) {
+            throw new ProjectException(ProjectErrorCode.NOT_RECRUITING);
+        }
+    }
+
+    /** 목록을 키 → 값 Map으로 바꾼다. 같은 키가 두 번 나오면 해당 중복 에러(400). 요청 순서는 유지 */
+    private static <K, V> Map<K, V> toUniqueMap(List<V> values, Function<V, K> key, ProjectErrorCode duplicateError) {
+        Map<K, V> map = new LinkedHashMap<>();
+        for (V value : values) {
+            if (map.putIfAbsent(key.apply(value), value) != null) {
+                throw new ProjectException(duplicateError);
+            }
+        }
+        return map;
     }
 
     private static void validateFields(Set<ProjectField> fields) {

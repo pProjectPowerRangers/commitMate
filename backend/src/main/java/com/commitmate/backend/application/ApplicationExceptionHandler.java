@@ -1,6 +1,7 @@
 package com.commitmate.backend.application;
 
 import com.commitmate.backend.global.exception.ErrorResponse;
+import com.commitmate.backend.project.ProjectController;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -26,7 +27,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * TODO: 공통 핸들러에 낙관적 락 409가 생기면 이 클래스는 삭제.
  */
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(basePackageClasses = ApplicationController.class)
+// 범위: application 패키지(하위 manage 포함) + project 패키지 (C-6).
+// 프로젝트 수정·마감(B-6 ProjectController)도 승인·거절과 겹치면 @Version 충돌이 나서, 빼면 그쪽만 500이 된다
+@RestControllerAdvice(basePackageClasses = {ApplicationController.class, ProjectController.class})
 public class ApplicationExceptionHandler {
 
     /** @Version 충돌. 커밋 시점에 나서 서비스 밖으로 던져진다 → 409 */
