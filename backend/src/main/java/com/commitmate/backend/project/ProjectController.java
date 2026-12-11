@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
@@ -82,7 +83,7 @@ public class ProjectController {
     @ApiResponse(responseCode = "409", description = "모집 중 아님 (PROJECT_011), 정원 < 충원 수 (PROJECT_015), 사용 중인 역할 삭제 (PROJECT_016)")
     @PutMapping("/{projectId}")
     public ProjectDetailResponse update(
-            @Parameter(description = "임시 로그인 사용자 ID") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,   // 로그인한 회원 번호 (토큰에서 꺼냄)
             @PathVariable Long projectId,
             @Valid @RequestBody ProjectUpdateRequest request) {
         return projectManageService.update(userId, projectId, request);
@@ -95,7 +96,7 @@ public class ProjectController {
     @ApiResponse(responseCode = "409", description = "팀원이 있음 (PROJECT_013)")
     @DeleteMapping("/{projectId}")
     public ResponseEntity<Void> delete(
-            @Parameter(description = "임시 로그인 사용자 ID") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,   // 로그인한 회원 번호 (토큰에서 꺼냄)
             @PathVariable Long projectId) {
         projectManageService.delete(userId, projectId);
         return ResponseEntity.noContent().build();
@@ -111,7 +112,7 @@ public class ProjectController {
     @ApiResponse(responseCode = "409", description = "마감하려는데 모집 중 아님 (PROJECT_011), 순서가 안 맞음 (PROJECT_014)")
     @PatchMapping("/{projectId}/status")
     public ProjectStatusResponse changeStatus(
-            @Parameter(description = "임시 로그인 사용자 ID") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,   // 로그인한 회원 번호 (토큰에서 꺼냄)
             @PathVariable Long projectId,
             @Valid @RequestBody ProjectStatusRequest request) {
         return projectManageService.changeStatus(userId, projectId, request.status());
