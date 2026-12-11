@@ -7,8 +7,8 @@ export const LEVEL_LABELS: Record<number, string> = {
     4: '배포·운영까지 해 봤거나 다른 사람에게 설명할 수 있다',
 }
 
-/** 레벨 선택 칸(Select)용 선택지. Mantine Select는 값이 문자열이라 String으로 바꾼다 */
+/** 레벨 고르기(SegmentedControl)용 선택지. 값은 문자열이어야 해서 String으로 바꾼다. 뜻은 LEVEL_LABELS로 따로 보여 준다 */
 export const LEVEL_OPTIONS = [1, 2, 3, 4].map((level) => ({
     value: String(level),
-    label: `Lv.${level} · ${LEVEL_LABELS[level]}`,
+    label: `Lv.${level}`,
 }))
