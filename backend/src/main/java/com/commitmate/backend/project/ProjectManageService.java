@@ -6,6 +6,7 @@ import com.commitmate.backend.project.dto.ProjectUpdateRequest;
 import com.commitmate.backend.team.TeamService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -20,10 +21,16 @@ import java.util.List;
  * 지원·매칭 쪽 테스트가 많이 가져다 쓴다. 여기에 Clock·지원서 의존을 더하면 그 테스트들의 @Import를 전부 고쳐야 한다.
  *
  * <p>검사 순서는 C-3과 같다: 없음 404 → 팀장 아님 403 → 상태·규칙 409.
+ *
+ * <p>동시성 (C-6): 모든 메서드가 프로젝트 행을 SELECT ... FOR UPDATE로 먼저 잠근다 (승인과 같은 잠금).
+ * 잠그지 않으면 "A 정원 줄이기"와 "B 마지막 자리 승인"이 동시에 들어올 때 둘 다 옛 상태를 보고
+ * isAllRolesFull()을 false로 판단해서, 정원은 다 찼는데 모집 중 + 검토 중 지원서가 남는다 (MySQL 30판 중 30판 재현).
+ * READ COMMITTED: MySQL 기본(REPEATABLE READ)은 처음 읽은 순간의 스냅샷을 계속 보여 줘서,
+ * 잠금을 기다린 뒤에도 앞사람이 커밋한 값이 안 보일 수 있다 → 승인(ApplicationService)과 같은 격리 수준으로 맞춘다.
  */
 @Service
 @RequiredArgsConstructor
-@Transactional
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class ProjectManageService {
 
     private final ProjectService projectService;
@@ -102,7 +109,7 @@ public class ProjectManageService {
      */
     public int closeExpiredProjects() {
         LocalDate today = LocalDate.now(clock);
-        List<Project> expired = projectRepository.findByStatusAndDeadlineBefore(ProjectStatus.RECRUITING, today);
+        List<Project> expired = projectRepository.findByStatusAndDeadlineBefore(ProjectStatus.RECRUITING, today);  // FOR UPDATE
         expired.forEach(this::closeAndRejectPending);
         return expired.size();
     }
@@ -113,7 +120,8 @@ public class ProjectManageService {
     }
 
     private Project getProjectAsLeader(Long userId, Long projectId) {
-        Project project = projectService.getProject(projectId);    // 없으면 404 PROJECT_001
+        Project project = projectRepository.findByIdForUpdate(projectId)    // C-6: 행 잠금 (승인과 한 줄로 서기)
+                .orElseThrow(() -> new ProjectException(ProjectErrorCode.PROJECT_NOT_FOUND));   // 없으면 404 PROJECT_001
         if (!project.isLeader(userId)) {
             throw new ProjectException(ProjectErrorCode.NOT_LEADER);   // 403 PROJECT_012
         }

@@ -91,6 +91,27 @@ isAllRolesFull()? FRONTEND 0/1 → false   isAllRolesFull()? BACKEND 1/2 → fal
 - 서비스 테스트처럼 한 트랜잭션에서 승인을 두 번 하면, 첫 승인의 변경이 아직 DB에 안 간 상태에서 refresh가 DB 값으로 덮어썼다
 - 해결: 잠그기 전에 `em.flush()`
 
-## 6. 남은 것
+## 6. 승인 말고 프로젝트 수정·마감도 같은 잠금 (B-6 #93 이후)
+
+B-6에서 팀장의 모집글 수정(정원 줄이기)·상태 변경·자정 자동 마감이 생기면서, 승인과 같은 틈이 하나 더 생겼다.
+
+- 상황: BACKEND 1/3, FRONTEND 0/1. 팀장이 BACKEND 정원을 3 → 1로 줄이는 순간, FRONTEND 지원자 승인이 같이 들어온다
+- 수정 트랜잭션은 "FRONTEND는 아직 비었네", 승인 트랜잭션은 "BACKEND는 아직 비었네"를 보고 둘 다 마감 안 함
+- 서로 다른 역할 행을 고쳐서 `@Version` 충돌도 없다 → **정원은 다 찼는데 모집 중 + 검토 중 지원서 남음**
+
+| | 30판 중 "다 찼는데 모집 중/검토 중 남음" (MySQL 8.4, 3회) |
+|---|---|
+| 수정 쪽 잠금 없음 | 30판 |
+| 수정 쪽도 프로젝트 행 `FOR UPDATE` | 0판, 0판, 0판 |
+
+해결 (`ProjectManageService`, `ProjectRepository`)
+- 수정·삭제·상태 변경은 `findByIdForUpdate`로 프로젝트 행을 먼저 잠그고 읽는다. 자정 자동 마감은 `findByStatusAndDeadlineBefore`에 `@Lock(PESSIMISTIC_WRITE)`
+- 승인과 같은 이유(5-2)로 `READ COMMITTED`
+- 잠금 쿼리는 프로젝트 모듈 안(`ProjectRepository`)에 둔다. 프로젝트 모듈이 application 모듈의 `ApprovalLocker`를 부르면 모듈 규칙(다른 모듈은 Service로)이 깨지고 순환 의존이 생긴다
+- 재현 테스트: `ProjectEditApprovalRaceTest`
+
+그래도 충돌이 나면(예: 비관적 락이 아닌 모드) `ProjectController`에서도 500이 아니라 409 `APPLY_009`가 나가도록 `ApplicationExceptionHandler` 범위에 `ProjectController`를 넣었다 (`ApplicationExceptionHandlerScopeTest`).
+
+## 7. 남은 것
 - 승인과 **새 지원(apply)** 이 동시에 오면, 마감 직후 들어온 지원서가 검토 중으로 남을 수 있다 (자동 거절 목록을 읽은 뒤에 들어온 경우). 이번 범위 밖, 2주차 자동 마감(B)과 같이 정리
 - 응답 시간은 로컬 MySQL(도커) 기준. 배포 서버(EC2 + RDS/컨테이너)에서 다시 재 볼 것
