@@ -30,7 +30,7 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(isolation = Isolation.READ_COMMITTED)
+@Transactional(isolation = Isolation.READ_COMMITTED)    // 격리 수준은 "다른 트랜잭션이 커밋한 값을 언제부터 볼 수 있나"를 정하는 설정
 public class ProjectManageService {
 
     private final ProjectService projectService;
@@ -120,7 +120,7 @@ public class ProjectManageService {
     }
 
     private Project getProjectAsLeader(Long userId, Long projectId) {
-        Project project = projectRepository.findByIdForUpdate(projectId)    // C-6: 행 잠금 (승인과 한 줄로 서기)
+        Project project = projectRepository.findByIdForUpdate(projectId)    // 전: projectService.getProject(projectId) >> C-6: 행 잠금 (승인과 한 줄로 서기)
                 .orElseThrow(() -> new ProjectException(ProjectErrorCode.PROJECT_NOT_FOUND));   // 없으면 404 PROJECT_001
         if (!project.isLeader(userId)) {
             throw new ProjectException(ProjectErrorCode.NOT_LEADER);   // 403 PROJECT_012

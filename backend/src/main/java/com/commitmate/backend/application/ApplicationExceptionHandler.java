@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 // 범위: application 패키지(하위 manage 포함) + project 패키지 (C-6).
-// 프로젝트 수정·마감(B-6 ProjectController)도 승인·거절과 겹치면 @Version 충돌이 나서, 빼면 그쪽만 500이 된다
+// 넓힌 이유: 프로젝트 수정·마감(B-6 ProjectController)도 승인·거절과 겹치면 @Version 충돌이 나서, 빼면 그쪽만 500이 됨.
 @RestControllerAdvice(basePackageClasses = {ApplicationController.class, ProjectController.class})
 public class ApplicationExceptionHandler {
 

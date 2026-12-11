@@ -44,6 +44,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import({ProjectManageService.class, ProjectApplicationsAdapter.class})
 @TestPropertySource(properties = "commitmate.approval.lock-mode=PESSIMISTIC")
 @DisplayName("C-6 수정(정원 줄이기)과 승인 동시 요청")
+// 부모(ApprovalConcurrencyTestBase)한테서 DB 설정·tx·저장소·applicationService를 물려받음
+// → 이 파일엔 "수정+승인 동시" 시나리오만 있으면 됨
+// @Import 2개: 부모가 안 띄우는 #93 수정 서비스(ProjectManageService)랑 그게 쓰는 지원서 처리기(Adapter)를 추가로 띄움
 class ProjectEditApprovalRaceTest extends ApprovalConcurrencyTestBase {
 
     static final int EDIT_ROUNDS = 30;
@@ -94,7 +97,7 @@ class ProjectEditApprovalRaceTest extends ApprovalConcurrencyTestBase {
                     List.of(new SkillRequest(1L, true, 2)));
 
             ExecutorService pool = Executors.newFixedThreadPool(2);
-            CountDownLatch start = new CountDownLatch(1);
+            CountDownLatch start = new CountDownLatch(1);   // // 출발 신호. 두 스레드가 await()에서 기다리다가
             List<Callable<String>> jobs = List.of(
                     () -> { projectManageService.update(LEADER, projectId, shrink); return "EDIT_OK"; },
                     () -> { applicationService.approve(LEADER, frontend); return "APPROVE_OK"; });
@@ -109,7 +112,7 @@ class ProjectEditApprovalRaceTest extends ApprovalConcurrencyTestBase {
                     }
                 }));
             }
-            start.countDown();
+            start.countDown();      // 여기서 한 번에 출발 → 수정과 승인이 "동시에" 들어감
             for (Future<String> f : fs) outcomes.merge(f.get(30, TimeUnit.SECONDS), 1, Integer::sum);
             pool.shutdown();
 
@@ -121,8 +124,9 @@ class ProjectEditApprovalRaceTest extends ApprovalConcurrencyTestBase {
             if (bad) broken++;
         }
         System.out.println("[C6] 수정(정원 줄이기)+승인 동시 30판: " + outcomes + " → 다 찼는데 모집 중/검토 중 남음 " + broken + "판");
-        assertThat(outcomes.getOrDefault("EDIT_OK", 0)).isEqualTo(EDIT_ROUNDS);
-        assertThat(outcomes.getOrDefault("APPROVE_OK", 0)).isEqualTo(EDIT_ROUNDS);
-        assertThat(broken).isZero();
+        // 둘 다 30번 성공했는지도 확인: 한쪽이 에러로 튕기면 마감 누락이 안 생겨서 broken=0이 "가짜 통과"가 됨
+        assertThat(outcomes.getOrDefault("EDIT_OK", 0)).isEqualTo(EDIT_ROUNDS);     // 수정 30번 다 성공
+        assertThat(outcomes.getOrDefault("APPROVE_OK", 0)).isEqualTo(EDIT_ROUNDS);  // 승인 30번 다 성공
+        assertThat(broken).isZero();    // 마감 누락 0판
     }
 }
