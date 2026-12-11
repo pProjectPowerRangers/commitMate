@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.EntityGraph;
 
 import java.util.Optional;
 
@@ -20,4 +21,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * 프로필 조회용: 회원 + 보유 기술(skills) + 기술 이름(skills.skill)을 쿼리 한 번에 가져온다.
+     * 이게 없으면 기술 개수만큼 "기술 이름 SELECT"가 따로 나간다 (N+1).
+     * 시간대·관심 분야는 화면에서 꺼낼 때 한 번씩 더 나간다 (합쳐서 3번).
+     */
+    @EntityGraph(attributePaths = {"skills", "skills.skill"})
+    Optional<User> findWithSkillsById(Long id);
 }

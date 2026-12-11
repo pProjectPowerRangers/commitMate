@@ -23,7 +23,7 @@ import java.util.List;
 
 /**
  * 보안 문 설정. (TempSecurityConfig를 대체)
- *
+ * <p>
  * 우리 방식: 로그인 상태를 서버 세션이 아니라 JWT 토큰으로 확인한다.
  * → 세션·CSRF·폼 로그인·httpBasic은 전부 끈다. (모두 "세션 + 서버가 만든 로그인 화면" 방식용 기능)
  */
@@ -61,6 +61,7 @@ public class SecurityConfig {
                         // 프로젝트 목록·상세 조회는 로그인 없이 구경 가능
                         // ("/api/projects/**" 전체로 열면 나중에 생길 "지원자 목록" 같은 GET까지 열려서 일부러 2개만)
                         .requestMatchers(HttpMethod.GET, "/api/projects", "/api/projects/{projectId}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/skills").permitAll()           // 기술 목록·검색 (프로젝트 목록 필터가 로그인 없이 씀)
                         .anyRequest().authenticated())                                     // 나머지는 전부 출입증 필수
 
                 // ── 4. 막혔을 때 응답을 { code, message }로 ──
@@ -100,7 +101,9 @@ public class SecurityConfig {
         return source;
     }
 
-    /** 401·403 응답을 직접 { "code": "...", "message": "..." } JSON으로 쓴다 */
+    /**
+     * 401·403 응답을 직접 { "code": "...", "message": "..." } JSON으로 쓴다
+     */
     private static void writeError(HttpServletResponse response, ErrorCode errorCode) throws IOException {
         response.setStatus(errorCode.getStatus().value());   // 401 또는 403
         response.setContentType("application/json");
