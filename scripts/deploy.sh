@@ -9,13 +9,35 @@ set -euo pipefail
 SHA_ARG="${1:?배포할 커밋 SHA가 필요합니다}"
 APP_DIR="${APP_DIR:-$HOME/commitMate}"
 HEALTH_URL="http://localhost:8080/actuator/health"
+WEB_URL="http://localhost/"   # D-8 Nginx. 인증서 전이면 화면(200), 후면 https로 이동(301)
+API_PATH="/api/projects"      # 로그인 없이 열리는 공개 API. Nginx → app 프록시까지 확인한다
 HEALTH_TRIES="${HEALTH_TRIES:-36}"   # 5초 간격 → 최대 3분
 
 cd "$APP_DIR"
 
+# .env 값 읽기. docker compose와 같은 규칙: 따옴표 안은 그대로, 따옴표 없는 값은 공백 뒤 # 부터 주석으로 버림
+env_value() {
+  local v
+  v=$(grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '\r') || true
+  v="${v#"${v%%[![:space:]]*}"}"   # 앞 공백을 먼저 지운다 (DOMAIN= "a.org" 도 따옴표 값으로 읽게)
+  case "$v" in
+    \"*) v=${v#\"}; v=${v%%\"*} ;;
+    \'*) v=${v#\'}; v=${v%%\'*} ;;
+    *) v=$(sed -E 's/(^|[[:space:]])#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//' <<< "$v") ;;
+  esac
+  printf '%s' "$v"
+}
+
 # #68 이후 JWT_SECRET이 없으면 앱이 재시작만 반복하므로, 빌드 전에 막는다
 if ! grep -q '^JWT_SECRET=.' .env; then
   echo "::error::서버 .env에 JWT_SECRET이 없습니다 (docs/deploy.md의 .env 만들기 참고)"
+  exit 1
+fi
+
+# D-8 이후 Nginx가 이 값으로 https 주소·CORS 허용 주소를 정한다
+DOMAIN=$(env_value DOMAIN)
+if [ -z "$DOMAIN" ]; then
+  echo "::error::서버 .env에 DOMAIN이 없습니다 (docs/deploy-https.md 참고)"
   exit 1
 fi
 
@@ -74,8 +96,21 @@ docker compose up -d --build
 
 for i in $(seq 1 "$HEALTH_TRIES"); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)
-  if [ "$code" = "200" ]; then
-    echo "헬스체크 통과 (${i}번째 확인)"
+  web=$(curl -s -o /dev/null -w '%{http_code}' "$WEB_URL" || true)
+  case "$web" in
+    # 인증서 발급 후(http → https 이동): 사용자 경로처럼 도메인으로 HTTPS 요청을 보내 인증서까지 검증한다
+    # (--resolve로 DNS 대신 이 서버에 붙음. 만료되거나 신뢰할 수 없는 인증서면 000)
+    301) mode="HTTPS"
+         site_url="https://$DOMAIN$API_PATH"
+         site=$(curl -s -o /dev/null -w '%{http_code}' --resolve "$DOMAIN:443:127.0.0.1" "$site_url" || true) ;;
+    # 첫 인증서 발급 전: HTTP 전용 설정에서 프록시만 확인
+    200) mode="HTTP 전용(인증서 발급 전)"
+         site_url="http://localhost$API_PATH"
+         site=$(curl -s -o /dev/null -w '%{http_code}' "$site_url" || true) ;;
+    *)   mode="응답 없음"; site_url="$WEB_URL"; site="$web" ;;
+  esac
+  if [ "$code" = "200" ] && [ "$site" = "200" ]; then
+    echo "헬스체크 통과 (${i}번째 확인, Nginx $mode, $site_url → $site)"
     echo "$SHA" > "$DEPLOYED_FILE"
     # 빌드마다 쌓이는 이전 이미지 정리 (디스크 20GB). 정리 실패로 성공한 배포가 실패로 보이지 않게 한다
     docker image prune -f > /dev/null || true
@@ -84,7 +119,7 @@ for i in $(seq 1 "$HEALTH_TRIES"); do
   sleep 5
 done
 
-echo "::error::헬스체크 실패: $((HEALTH_TRIES * 5))초 안에 ${HEALTH_URL} 이 200을 주지 않았습니다"
+echo "::error::헬스체크 실패: $((HEALTH_TRIES * 5))초 안에 앱(${HEALTH_URL} → ${code}, 200 기대)·Nginx $mode(${site_url} → ${site}, 200 기대)가 준비되지 않았습니다"
 docker compose ps
 # 스택 트레이스가 길어서 마지막 줄만 보면 원인이 안 보인다 → 원인 줄을 먼저 뽑는다
 echo "--- app 로그에서 원인 줄"
@@ -92,4 +127,6 @@ echo "--- app 로그에서 원인 줄"
 docker compose logs --no-log-prefix app 2>&1 | grep "Caused by:" | awk '!seen[$0]++' | tail -5 || true
 echo "--- app 로그 마지막 30줄"
 docker compose logs --tail 30 app
+echo "--- nginx 로그 마지막 20줄"
+docker compose logs --tail 20 nginx
 exit 1
