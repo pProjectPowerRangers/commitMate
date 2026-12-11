@@ -37,6 +37,10 @@ commitmate:
     availability-points:   # 가능 시간 점수 배분, 합 100
       hours: 70            # 주당 시간 충족
       slot: 30             # 시간대 하나라도 겹침
+  # 승인 동시성 처리 방식 (C-6, docs/troubleshooting/approval-concurrency.md): NONE / OPTIMISTIC / PESSIMISTIC
+  # 10스레드 비교에서 락 충돌 0건·빈자리 100% 채움이라 비관적 락이 기본값
+  approval:
+    lock-mode: PESSIMISTIC
 
 # JWT 설정
 # 비밀 키는 여기에 적지 않음!
