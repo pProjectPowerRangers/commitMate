@@ -1,33 +1,29 @@
 package com.commitmate.backend.user;
 
+import com.commitmate.backend.common.BaseEntity;
+import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
 import jakarta.persistence.*;
 import lombok.Getter;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
-
-// 가입할 때는 이메일·비밀번호·이름만 받고, 나머지는 프로필 편집(A-3)에서 채울 예정
-
+// 가입할 때는 이메일·비밀번호·이름만 받고, 나머지는 프로필 편집에서 채운다
 @Entity
 @Table(name = "users")
 @Getter
-public class User {
+public class User extends BaseEntity { // BaseEntity를 상속하면 created_at이 자동으로 채워진다
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 100)   // 같은 이메일로 두 번 가입 불가
+    @Column(nullable = false, unique = true, length = 100)
     private String email;
 
-    @Column(nullable = false)   // BCrypt로 암호화된 비밀번호 (원래 비밀번호는 저장하지 않음)
+    @Column(nullable = false)
     private String password;
 
     @Column(nullable = false, length = 30)
@@ -35,22 +31,22 @@ public class User {
 
     // 아래는 프로필 편집에서 채우는 값 (가입 직후에는 비어 있음)
 
-    @Column(length = 50)
+    @Column(length = 50) // 학과
     private String major;
 
-    private Integer grade;
+    private Integer grade; // 학년 (비어 있을 수 있어서 int가 아니라 Integer)
 
-    @Column(length = 200)
+    @Column(length = 200) // 한 줄 소개
     private String intro;
 
-    @Column(length = 200)
+    @Column(length = 200) // GitHub 주소
     private String githubUrl;
 
-    @Enumerated(EnumType.STRING)
+    @Enumerated(EnumType.STRING) // DB에 숫자가 아니라 "BACKEND"처럼 이름으로 저장
     @Column(length = 20)
-    private SkillCategory preferredRole;   // 희망 역할
+    private SkillCategory preferredRole; // 희망 역할
 
-    private Integer weeklyHours;           // 주당 가능 시간 1~40
+    private Integer weeklyHours; // 주당 가능 시간 1~40 (가입 직후엔 비어 있음)
 
     // 선호 시간대 여러 개 → user_time_slot 이라는 별도 표에 저장
     @ElementCollection
@@ -59,30 +55,91 @@ public class User {
     @Column(name = "time_slot", length = 20)
     private Set<TimeSlot> timeSlots = new HashSet<>();
 
-    // TODO(A-3 프로필 PR): 관심 분야 Set<ProjectField> interests 추가 (#55 병합 후)
+    // 관심 분야 여러 개 → user_interest 라는 별도 표에 저장
+    @ElementCollection
+    @CollectionTable(name = "user_interest", joinColumns = @JoinColumn(name = "user_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "interest", length = 20)
+    private Set<ProjectField> interests = new HashSet<>();
 
     // 보유 기술 목록. User를 저장하면 UserSkill도 같이 저장된다(cascade)
     // 목록에서 빼면 DB에서도 지워진다(orphanRemoval)
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<UserSkill> skills = new ArrayList<>();
 
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
-    // JPA용 빈 생성자
     protected User() {
     }
 
-    // 회원가입할 때 쓰는 생성자
     public User(String email, String password, String name) {
-        this.email = email;
-        this.password = password;
-        this.name = name;
-        this.createdAt = LocalDateTime.now();
+        this.email = email; // 이메일
+        this.password = password; // 암호화된 비밀번호
+        this.name = name; // 이름
     }
 
-    //보유 기술 하나 추가. 레벨 검사는 UserSkill이
     public void addSkill(Skill skill, int level) {
+        for (UserSkill existing : skills) {
+            if (isSameSkill(existing.getSkill(), skill)) { // 객체가 달라도 id가 같으면 같은 기술
+                throw new UserException(UserErrorCode.DUPLICATE_SKILL); // 저장 전에 막음
+            }
+        }
         skills.add(new UserSkill(this, skill, level));
+    }
+
+    private static boolean isSameSkill(Skill a, Skill b){
+        if (a == b){
+            return true;
+        }
+        return a.getId() != null && a.getId().equals(b.getId());
+    }
+
+    // 프로필 완성 여부: 매칭 점수 계산에 꼭 필요한 3가지가 다 있으면 true
+    public boolean isProfileComplete() {
+        return !skills.isEmpty() // 기술이 1개 이상 있고
+                && weeklyHours != null // 주당 가능 시간이 입력돼 있고
+                && !timeSlots.isEmpty(); // 시간대가 1개 이상 있으면 완성
+    }
+
+
+    // 프로필 기본 정보 수정 (기술 말고 나머지 전부). 편집 화면이 값을 통째로 보내니까 전부 덮어쓴다
+    public void updateProfile(String major, Integer grade, String intro, String githubUrl,
+                              SkillCategory preferredRole, int weeklyHours,
+                              Set<TimeSlot> timeSlots, Set<ProjectField> interests) {
+        this.major = major; // 학과
+        this.grade = grade; // 학년
+        this.intro = intro; // 소개
+        this.githubUrl = githubUrl; // GitHub
+        this.preferredRole = preferredRole; // 희망 역할
+        this.weeklyHours = weeklyHours; // 주당 시간
+        this.timeSlots.clear(); // 시간대는 값 모음이라 비우고
+        this.timeSlots.addAll(timeSlots); // 새 값으로 채운다 (유니크 제약이 없어서 지웠다 넣어도 괜찮다)
+        this.interests.clear(); // 관심 분야도 비우고
+        this.interests.addAll(interests); // 새 값으로 채운다
+    }
+
+    /**
+     * 보유 기술을 요청 내용으로 맞춘다. "전부 지우고 다시 넣기"를 하지 않는 이유:
+     * JPA는 INSERT를 DELETE보다 먼저 실행해서, 같은 기술을 지웠다 넣으면 유니크 제약 에러가 난다.
+     * 그래서 ① 빠진 기술만 지우고 ② 남은 기술은 레벨만 바꾸고 ③ 새 기술만 추가한다.
+     *
+     * @param newLevels 기술 → 레벨. 같은 트랜잭션에서 꺼낸 Skill이라 같은 기술은 같은 객체다 (그래서 키로 쓸 수 있다)
+     */
+    public void changeSkills(Map<Skill, Integer> newLevels) {
+        // ① 요청에 없는 기술은 목록에서 뺀다 → orphanRemoval이 DB에서도 DELETE
+        skills.removeIf(existing -> !newLevels.containsKey(existing.getSkill()));
+
+        for (Map.Entry<Skill, Integer> entry : newLevels.entrySet()) { // 요청한 기술을 하나씩 보면서
+            UserSkill found = null; // 이미 가진 기술인지 찾을 변수
+            for (UserSkill existing : skills) { // 지금 가진 기술 중에
+                if (existing.getSkill() == entry.getKey()) { // 같은 기술이 있으면
+                    found = existing; // 찾았다
+                    break; // 더 볼 필요 없음
+                }
+            }
+            if (found != null) { // ② 이미 있으면
+                found.changeLevel(entry.getValue()); // 레벨만 바꾼다 → UPDATE (레벨이 같으면 아무 SQL도 안 나감)
+            } else { // ③ 없으면
+                addSkill(entry.getKey(), entry.getValue()); // 새로 추가 → INSERT
+            }
+        }
     }
 }
