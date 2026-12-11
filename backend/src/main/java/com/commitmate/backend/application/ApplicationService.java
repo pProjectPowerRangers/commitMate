@@ -87,7 +87,7 @@ public class ApplicationService {
         Application application = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new ApplyException(ApplyErrorCode.APPLICATION_NOT_FOUND));   // 1. 없으면 404
         if (!application.getApplicantId().equals(userId)) {
-            throw new ApplyException(ApplyErrorCode.NOT_APPLICANT);     // // 2. 남의 것이면 403
+            throw new ApplyException(ApplyErrorCode.NOT_APPLICANT);     // 2. 남의 것이면 403
         }
         application.cancel(); // 3. 상태 변경, save 호출 없음: 트랜잭션이 끝날 때 변경 감지(dirty checking)로 UPDATE
     }
@@ -208,7 +208,7 @@ public class ApplicationService {
         // 마감일이 지났는데 자정 마감 작업(2주차)이 아직 안 돈 경우도 막는다. 마감일 당일까지는 지원 가능
         boolean deadlinePassed = project.getDeadline().isBefore(LocalDate.now(clock));
         if (project.getStatus() != ProjectStatus.RECRUITING || deadlinePassed) {
-            throw new ApplyException(ApplyErrorCode.PROJECT_NOT_RECRUITING);    // // 마감 → 409
+            throw new ApplyException(ApplyErrorCode.PROJECT_NOT_RECRUITING);    // 마감 → 409
         }
     }
 

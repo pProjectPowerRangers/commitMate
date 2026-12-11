@@ -32,11 +32,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApplicationDecisionControllerTest {
 
     @Autowired MockMvc mvc;
-    @MockitoBean ApplicationService applicationService; // // 컨트롤러만 띄우고 서비스는 가짜 → DB 없이 "예외 → HTTP 상태·code 변환"만 확인
+    @MockitoBean ApplicationService applicationService; // 컨트롤러만 띄우고 서비스는 가짜 → DB 없이 "예외 → HTTP 상태·code 변환"만 확인
 
     @Test @DisplayName("승인 성공 → 200 + 새 상태·프로젝트 상태·자동 거절 수")
     void approveOk() throws Exception {
-        given(applicationService.approve(1L, 5L))   // // approve(1L, 5L)가 호출되면 이 응답을 돌려주라고 가짜 서비스에 미리 정해 둠
+        given(applicationService.approve(1L, 5L))   // approve(1L, 5L)가 호출되면 이 응답을 돌려주라고 가짜 서비스에 미리 정해 둠
                 .willReturn(new ApplicationDecisionResponse(5L, ApplicationStatus.APPROVED, ProjectStatus.CLOSED, 2));
 
         mvc.perform(post("/api/applications/5/approve").with(loginAs(1)))
