@@ -220,12 +220,18 @@ export default function MyPage() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={2}>마이페이지</Title>
-        <Text c="dimmed" size="sm">
-          내 지원 상태와 소속 팀, 내가 만든 프로젝트를 한곳에서 확인해요.
-        </Text>
-      </div>
+      <Group justify="space-between" align="flex-start">
+        <div>
+          <Title order={2}>마이페이지</Title>
+          <Text c="dimmed" size="sm">
+            내 지원 상태와 소속 팀, 내가 만든 프로젝트를 한곳에서 확인해요.
+          </Text>
+        </div>
+        {/* 프로필 편집으로 가는 입구 (A-4). 가입 직후 말고는 들어갈 길이 없어서 여기에 둔다 */}
+        <Button component={Link} to="/profile/edit" variant="light">
+          프로필 편집
+        </Button>
+      </Group>
 
       <Tabs defaultValue="applications" keepMounted={false}>
         <Tabs.List>
