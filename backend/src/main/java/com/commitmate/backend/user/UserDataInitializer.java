@@ -65,6 +65,7 @@ public class UserDataInitializer implements ApplicationRunner {
         encodedPassword = passwordEncoder.encode(seedPassword); // BCrypt는 느려서 한 번만 하고 모두 같이 쓴다
 
         demoAccounts();
+        applicants();
     }
 
     /**
@@ -83,7 +84,88 @@ public class UserDataInitializer implements ApplicationRunner {
                 "React:1");
     }
 
-    /** 시드 사용자 1명을 프로필까지 채워 저장한다. skillLevels 예: "Java:3, Spring Boot:3" */
+    /**
+     * 지원자 30명. 역할별 BACKEND 9, FRONTEND 9, DEVOPS 3, AI_DATA 4, UI_UX 3, PLANNING 2.
+     * 프로젝트 시드 10개마다 잘 맞는 사람과 덜 맞는 사람이 섞이게 골랐다.
+     * 예: 1번 공고(팀장 Java 3·Spring Boot 3)에서 user01은 매칭 76·기여도 0, user10은 매칭 58·기여도 75
+     */
+    private void applicants() {
+        // BACKEND 9
+        save("user01", "김민서", "컴퓨터공학과", 3, BACKEND, 12, Set.of(WEEKEND), Set.of(WEB),
+                "Java:3, Spring Boot:3, Spring Data JPA:2, MySQL:2"); // 1번 팀과 기술이 겹침 → 매칭↑ 기여도↓
+        save("user02", "이준호", "소프트웨어학과", 4, BACKEND, 15, Set.of(WEEKDAY_EVENING, WEEKEND), Set.of(WEB, INFRA),
+                "Java:4, Spring Boot:3, Docker:2, Redis:2");
+        save("user03", "박서윤", "컴퓨터공학과", 2, BACKEND, 8, Set.of(WEEKEND), Set.of(WEB),
+                "Java:2, Spring Boot:1, MySQL:1");
+        save("user04", "정하준", "정보통신공학과", 3, BACKEND, 10, Set.of(WEEKDAY_EVENING), Set.of(WEB, MOBILE),
+                "Node.js:3, Express:3, MongoDB:3");
+        save("user05", "최유진", "컴퓨터공학과", 4, BACKEND, 12, Set.of(WEEKDAY_EVENING, WEEKEND), Set.of(WEB),
+                "NestJS:3, TypeScript:3, PostgreSQL:2");
+        save("user06", "장민재", "소프트웨어학과", 3, BACKEND, 10, Set.of(WEEKDAY_EVENING), Set.of(AI, WEB),
+                "FastAPI:3, Python:3, PostgreSQL:2");
+        save("user07", "한소희", "컴퓨터공학과", 2, BACKEND, 6, Set.of(WEEKEND), Set.of(WEB, DATA),
+                "Kotlin:2, Spring Boot:2, MySQL:2");
+        save("user08", "송재원", "컴퓨터공학과", 4, BACKEND, 20, Set.of(WEEKDAY_DAY, WEEKDAY_EVENING), Set.of(INFRA),
+                "Go:3, PostgreSQL:3, Docker:2");
+        save("user09", "류지아", "산업공학과", 1, BACKEND, 4, Set.of(WEEKEND), Set.of(WEB),
+                "Django:1, Python:2"); // 새내기: 레벨·시간이 낮은 경우
+
+        // FRONTEND 9
+        save("user10", "김태윤", "컴퓨터공학과", 3, FRONTEND, 10, Set.of(WEEKEND), Set.of(WEB),
+                "React:3, TypeScript:3, JavaScript:3, HTML/CSS:3"); // 1번 팀에 없는 React → 기여도↑
+        save("user11", "이나은", "소프트웨어학과", 2, FRONTEND, 8, Set.of(WEEKDAY_EVENING), Set.of(WEB, GAME),
+                "JavaScript:3, TypeScript:2, HTML/CSS:3");
+        save("user12", "박건우", "컴퓨터공학과", 4, FRONTEND, 15, Set.of(WEEKDAY_EVENING, WEEKEND), Set.of(MOBILE),
+                "Flutter:3, JavaScript:2");
+        save("user13", "정예은", "정보통신공학과", 3, FRONTEND, 10, Set.of(WEEKEND), Set.of(MOBILE, IOT),
+                "React Native:3, JavaScript:3, TypeScript:2");
+        save("user14", "강시우", "소프트웨어학과", 3, FRONTEND, 12, Set.of(WEEKDAY_EVENING, WEEKEND), Set.of(WEB),
+                "Next.js:3, TypeScript:3, Tailwind CSS:2, React:3");
+        save("user15", "조은서", "컴퓨터공학과", 2, FRONTEND, 5, Set.of(WEEKDAY_EVENING), Set.of(WEB),
+                "React:2, JavaScript:2");
+        save("user16", "윤도하", "미디어학과", 1, FRONTEND, 6, Set.of(WEEKEND), Set.of(GAME),
+                "HTML/CSS:2, JavaScript:1");
+        save("user17", "임하윤", "컴퓨터공학과", 4, FRONTEND, 10, Set.of(WEEKDAY_DAY), Set.of(MOBILE),
+                "Swift:3, Figma:2");
+        save("user18", "오지훈", "소프트웨어학과", 3, FRONTEND, 8, Set.of(WEEKDAY_EVENING, WEEKEND), Set.of(WEB, DATA),
+                "Vue.js:3, JavaScript:3, TypeScript:1"); // Vue.js를 원하는 공고가 없음 → 어디서든 매칭이 낮은 경우
+
+        // DEVOPS 3
+        save("user19", "신동현", "컴퓨터공학과", 4, DEVOPS, 15, Set.of(WEEKDAY_DAY, WEEKDAY_EVENING), Set.of(INFRA),
+                "Docker:3, Kubernetes:3, AWS:3, GitHub Actions:2");
+        save("user20", "권나연", "정보통신공학과", 3, DEVOPS, 8, Set.of(WEEKDAY_EVENING), Set.of(INFRA, WEB),
+                "Docker:2, AWS:2, Linux:3, Nginx:2");
+        save("user21", "백승민", "컴퓨터공학과", 2, DEVOPS, 6, Set.of(WEEKEND), Set.of(INFRA, IOT),
+                "Linux:2, Docker:1, GitHub Actions:1");
+
+        // AI_DATA 4
+        save("user22", "서예진", "통계학과", 4, AI_DATA, 12, Set.of(WEEKDAY_EVENING), Set.of(AI),
+                "Python:4, PyTorch:3, LangChain:3");
+        save("user23", "노현수", "데이터사이언스학과", 3, AI_DATA, 10, Set.of(WEEKEND), Set.of(DATA, AI),
+                "Python:3, Pandas:3, scikit-learn:3");
+        save("user24", "유다인", "통계학과", 2, AI_DATA, 6, Set.of(WEEKEND), Set.of(DATA),
+                "Python:2, Pandas:2");
+        save("user25", "진우성", "컴퓨터공학과", 3, AI_DATA, 8, Set.of(WEEKDAY_EVENING), Set.of(AI, IOT),
+                "Python:3, TensorFlow:2, Linux:2");
+
+        // UI_UX 3
+        save("user26", "고은채", "시각디자인과", 3, UI_UX, 10, Set.of(WEEKDAY_DAY), Set.of(MOBILE),
+                "Figma:3, 사용성 테스트:3, 프로토타이핑:2");
+        save("user27", "남윤아", "산업디자인과", 2, UI_UX, 8, Set.of(WEEKEND), Set.of(GAME, WEB),
+                "Figma:3, 와이어프레임:2");
+        save("user28", "양하람", "시각디자인과", 4, UI_UX, 6, Set.of(WEEKDAY_EVENING), Set.of(MOBILE, WEB),
+                "Figma:2, 프로토타이핑:3, 와이어프레임:3");
+
+        // PLANNING 2
+        save("user29", "전수빈", "경영학과", 3, PLANNING, 10, Set.of(WEEKDAY_EVENING, WEEKEND), Set.of(WEB),
+                "요구사항 정의:3, 화면 설계서:2, Notion:3");
+        save("user30", "심재현", "경영정보학과", 2, PLANNING, 5, Set.of(WEEKEND), Set.of(WEB, MOBILE),
+                "Jira:2, Notion:2, Figma:1");
+    }
+
+    /**
+     * 시드 사용자 1명을 프로필까지 채워 저장한다. skillLevels 예: "Java:3, Spring Boot:3"
+     */
     private void save(String id, String name, String major, int grade, SkillCategory preferredRole,
                       int weeklyHours, Set<TimeSlot> timeSlots, Set<ProjectField> interests, String skillLevels) {
         User user = new User(id + EMAIL_DOMAIN, encodedPassword, name);
