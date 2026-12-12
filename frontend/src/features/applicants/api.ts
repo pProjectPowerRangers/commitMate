@@ -5,6 +5,7 @@
 import { api } from '../../api/client'
 import { decideMock, getMockDetail, getMockList } from './mock/applicants.mock'
 import type {
+  AiReason,
   ApplicantDetail,
   ApplicantList,
   ApplicantSort,
@@ -39,6 +40,16 @@ export async function fetchApplicants(
 export async function fetchApplicantDetail(projectId: number, applicationId: number): Promise<ApplicantDetail> {
   if (USE_MOCK) return delay(getMockDetail(applicationId))
   const response = await api.get<ApplicantDetail>(`/projects/${projectId}/applicants/${applicationId}`)
+  return response.data
+}
+
+/**
+ * GET /api/projects/{projectId}/applicants/{applicationId}/ai-reason — AI 두 문장 설명 (F5)
+ * text가 null이면 AI 설명 없음(꺼짐·실패). 목 모드에서는 서버가 없으니 항상 null
+ */
+export async function fetchAiReason(projectId: number, applicationId: number): Promise<AiReason> {
+  if (USE_MOCK) return delay({ text: null })
+  const response = await api.get<AiReason>(`/projects/${projectId}/applicants/${applicationId}/ai-reason`)
   return response.data
 }
 

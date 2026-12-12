@@ -90,6 +90,11 @@ export interface ApplicantDetail extends Omit<ApplicantListItem, 'applicant' | '
   reasons: string[]
 }
 
+/** GET .../ai-reason 응답. text = AI가 쓴 두 문장, 없으면 null (백엔드 AiReasonResponse) */
+export interface AiReason {
+  text: string | null
+}
+
 /** 승인·거절 직후 응답 (백엔드 ApplicationDecisionResponse) */
 export interface ApplicationDecision {
   applicationId: number
