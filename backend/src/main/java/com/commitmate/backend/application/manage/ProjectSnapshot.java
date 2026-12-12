@@ -1,5 +1,6 @@
 package com.commitmate.backend.application.manage;
 
+import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.matching.Availability;
 import com.commitmate.backend.matching.MatchingService;
 import com.commitmate.backend.matching.SkillRequirement;
@@ -10,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 지원자 목록·상세·밸런스가 공통으로 쓰는 "지금 프로젝트와 팀" 한 장 (C-4).
@@ -29,21 +31,25 @@ record ProjectSnapshot(Project project,
 
     /**
      * 팀원 한 명 (또는 지원자 한 명). skills = 기술 id → 레벨(1~4), skillNames = 그 기술들의 이름.
-     * 사용자 행이 없으면(시드·테스트 데이터) 이름 null, 기술 0개로 본다.
+     * interests = 관심 분야 이름("WEB" 등). 매칭 계산기가 아직 문자열을 받아서(이슈 #3) enum 이름으로 바꿔 담는다.
+     * 사용자 행이 없으면(시드·테스트 데이터) 이름 null, 기술 0개, 관심 분야 0개로 본다.
      */
     record Member(Long userId, String nickname, Map<Long, Integer> skills, Map<Long, String> skillNames,
-                  Availability availability) {
+                  Availability availability, Set<String> interests) {
 
         static Member of(Long userId, User user) {
-            if (user == null) return new Member(userId, null, Map.of(), Map.of(), new Availability(null, Set.of()));
+            if (user == null) return new Member(userId, null, Map.of(), Map.of(), new Availability(null, Set.of()), Set.of());
             Map<Long, Integer> skills = new HashMap<>();
             Map<Long, String> names = new HashMap<>();
             user.getSkills().forEach(us -> {        // skills·skill은 fetch join으로 이미 읽어 둠 → 추가 SELECT 없음
                 skills.put(us.getSkill().getId(), us.getLevel());
                 names.put(us.getSkill().getId(), us.getSkill().getName());
             });
+            // interests는 fetch join에 넣지 않았다 → 처음 꺼낼 때 batch fetch(default_batch_fetch_size)로
+            // 이번에 읽은 사용자들 것을 IN 쿼리 한 번에 가져온다 (ApplicantUserRepository 주석 참고)
+            Set<String> interests = user.getInterests().stream().map(ProjectField::name).collect(Collectors.toUnmodifiableSet());
             return new Member(userId, user.getName(), Map.copyOf(skills), Map.copyOf(names),
-                    new Availability(user.getWeeklyHours(), user.getTimeSlots()));
+                    new Availability(user.getWeeklyHours(), user.getTimeSlots()), interests);
         }
     }
 

@@ -123,9 +123,8 @@ public class ApplicantQueryService {
     }
 
     private Evaluated evaluate(ProjectSnapshot snap, Application app, ProjectSnapshot.Member applicant) {
-        // TODO(A-3): User에 관심 분야가 생기면 Set.of() 대신 넣기. 지금은 관심 분야 점수가 항상 0
         MatchingService.Candidate candidate = new MatchingService.Candidate(
-                applicant.skills(), applicant.availability(), Set.of());
+                applicant.skills(), applicant.availability(), applicant.interests());   // 관심 분야(#92 프로필)까지 넣어야 관심 분야 점수가 0이 아니다
         boolean pending = app.isPending();
 
         MatchingService.MatchBreakdown match = matchingService.match(snap.criteria(), candidate);
