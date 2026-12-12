@@ -34,6 +34,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -49,7 +50,7 @@ import static org.assertj.core.api.Assertions.*;
  *   <li>A (Java 4, Spring Boot 4, Docker 1, 주 10시간, 주말) BACKEND 지원, 먼저 → 매칭 59, 기여도 13</li>
  *   <li>B (React 3, Java 1, Docker 2, Kotlin 2, 주 6시간, 주말) FRONTEND 지원, 나중 → 매칭 47, 기여도 100</li>
  * </ul>
- * 관심 분야는 아직 User에 없어서(A-3) 두 사람 다 관심 분야 점수 0.
+ * 기본 상황에선 A·B 둘 다 관심 분야를 안 적어서 관심 분야 점수 0. 관심 분야가 있을 때는 "관심 분야 점수" 묶음에서 본다.
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")   // 쿼리 수 세기용
 @Import({JpaAuditingConfig.class, TimeConfig.class, MatchingConfig.class, MatchingService.class,
@@ -192,6 +193,65 @@ class ApplicantManageServiceTest {
             long withFive = countQueries(() -> queryService.list(leader, projectId, null, null));
 
             System.out.println("[C-4] 지원자 2명 쿼리 " + withTwo + "개, 5명 쿼리 " + withFive + "개");
+            assertThat(withFive).isEqualTo(withTwo);
+        }
+    }
+
+    // ───────────── 관심 분야 점수 ─────────────
+
+    @Nested @DisplayName("관심 분야 점수 (프로필의 관심 분야 연결)")
+    class Interests {
+
+        @Test @DisplayName("B가 프로젝트 분야(WEB)를 관심 분야로 적으면: 관심 분야 100, 매칭 47 → 67, 추천 이유에 \"겹쳐요\"")
+        void overlapping() {
+            interests(userB, ProjectField.WEB, ProjectField.AI);     // 프로젝트 분야는 WEB 하나 → 1 ÷ 1 × 100
+
+            ApplicantDetailResponse res = queryService.detail(leader, projectId, appB);
+
+            assertThat(res.scores()).isEqualTo(new ApplicantDetailResponse.Scores(55, 100, 72));
+            assertThat(res.matchScore()).isEqualTo(67);     // 0.6×55 + 0.2×100 + 0.2×72 = 67.4 → 67
+            assertThat(res.reasons()).contains("관심 분야가 프로젝트와 겹쳐요");
+        }
+
+        @Test @DisplayName("관심 분야가 프로젝트 분야와 하나도 안 겹치면 0점, \"겹쳐요\" 이유 없음")
+        void notOverlapping() {
+            interests(userB, ProjectField.AI, ProjectField.GAME);
+
+            ApplicantDetailResponse res = queryService.detail(leader, projectId, appB);
+
+            assertThat(res.scores().interest()).isZero();
+            assertThat(res.matchScore()).isEqualTo(47);     // 관심 분야를 안 적었을 때와 같다
+            assertThat(res.reasons()).doesNotContain("관심 분야가 프로젝트와 겹쳐요");
+        }
+
+        @Test @DisplayName("목록에도 반영: B만 WEB을 적으면 매칭순이 A(59) > B(47) 에서 B(67) > A(59)로 바뀐다")
+        void listUsesInterests() {
+            interests(userB, ProjectField.WEB);
+
+            ApplicantListResponse res = queryService.list(leader, projectId, "match", null);
+
+            assertThat(res.applicants()).extracting(ApplicantListResponse.Card::applicationId).containsExactly(appB, appA);
+            assertThat(res.applicants()).extracting(ApplicantListResponse.Card::matchScore).containsExactly(67, 59);
+        }
+
+        @Test @DisplayName("관심 분야를 읽어도 쿼리 수는 지원자 수와 상관없이 같다 (batch fetch, N+1 없음)")
+        void constantQueryCountWithInterests() {
+            interests(userA, ProjectField.WEB);
+            interests(userB, ProjectField.WEB, ProjectField.AI);
+            long withTwo = countQueries(() -> queryService.list(leader, projectId, null, null));
+
+            Project project = projectRepository.findById(projectId).orElseThrow();
+            List<Long> added = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                Long u = user("i" + i + "@test.com", "관심" + i, 10, java, 2, react, 1);
+                submit(project, SkillCategory.FRONTEND, u, t0.plusHours(3 + i));
+                added.add(u);
+            }
+            flushAndClear();
+            added.forEach(u -> interests(u, ProjectField.WEB, ProjectField.DATA));  // interests()가 영속성 컨텍스트를 비우니 지원서를 다 넣은 뒤에
+            long withFive = countQueries(() -> queryService.list(leader, projectId, null, null));
+
+            System.out.println("[관심 분야] 지원자 2명 쿼리 " + withTwo + "개, 5명 쿼리 " + withFive + "개");
             assertThat(withFive).isEqualTo(withTwo);
         }
     }
@@ -371,6 +431,13 @@ class ApplicantManageServiceTest {
         }
         em.persist(u);
         return u.getId();
+    }
+
+    /** 관심 분야만 바꾼다. updateProfile은 학과·시간 등 전부를 덮어써서, 테스트에선 필드만 직접 넣음 (weeklyHours와 같은 방식) */
+    void interests(Long userId, ProjectField... fields) {
+        User u = em.find(User.class, userId);
+        ReflectionTestUtils.setField(u, "interests", new HashSet<>(Set.of(fields)));
+        flushAndClear();
     }
 
     /** ProjectService.create처럼 프로젝트와 팀(팀장 포함)을 같이 저장 */
