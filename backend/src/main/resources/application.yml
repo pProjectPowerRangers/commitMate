@@ -26,6 +26,13 @@ management:
 # 매칭 계산 규칙 숫자 (docs/matching/scoring-rules.md 결정 5). 초기값이고 Sprint 2 시드 데이터로 조정 예정
 # 잘못된 값(합이 100이 아님, 필수 < 우대)이면 서버 시작 시 실패한다 → ScoringWeights
 commitmate:
+  # AI 추천 이유 (F5, Amazon Bedrock의 Claude). 기본 꺼짐 → 로컬·CI는 AWS 없이 돈다
+  # 배포 서버에서 켜기: 환경 변수 COMMITMATE_AI_REASON_ENABLED=true, AWS_REGION=ap-northeast-2 (+ EC2 IAM 역할)
+  ai:
+    reason:
+      enabled: false
+      model: anthropic.claude-opus-5-5
+      timeout-seconds: 8   # 넘으면 포기하고 규칙 이유만 보여 줌
   scoring:
     skill-weight:          # 기술 중요도 w
       mandatory: 3         # 필수
@@ -37,13 +44,6 @@ commitmate:
     availability-points:   # 가능 시간 점수 배분, 합 100
       hours: 70            # 주당 시간 충족
       slot: 30             # 시간대 하나라도 겹침
-  # AI 추천 이유 (F5, Amazon Bedrock의 Claude). 기본 꺼짐 → 로컬·CI는 AWS 없이 돈다
-  # 배포 서버에서 켜기: 환경 변수 COMMITMATE_AI_REASON_ENABLED=true, AWS_REGION=ap-northeast-2 (+ EC2 IAM 역할)
-  ai:
-    reason:
-      enabled: false
-      model: anthropic.claude-opus-5-5
-      timeout-seconds: 8   # 넘으면 포기하고 규칙 이유만 보여 줌
 
 # JWT 설정
 # 비밀 키는 여기에 적지 않음!
