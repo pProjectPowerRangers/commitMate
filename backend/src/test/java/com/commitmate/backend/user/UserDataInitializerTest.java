@@ -6,6 +6,7 @@ import com.commitmate.backend.global.config.TimeConfig;
 import com.commitmate.backend.project.ProjectDataInitializer;
 import com.commitmate.backend.skill.SkillCategory;
 import com.commitmate.backend.skill.SkillDataInitializer;
+import com.commitmate.backend.skill.SkillRepository;
 import com.commitmate.backend.team.TeamService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,9 @@ import java.util.stream.Collectors;
 
 import static com.commitmate.backend.skill.SkillCategory.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 /**
  * 사용자 시드(A-5). 테스트 DB가 뜰 때 기술 시드 → 프로젝트 시드(#84) → 사용자 시드가 차례로 한 번 돈다.
@@ -36,6 +40,8 @@ class UserDataInitializerTest {
     UserDataInitializer initializer;
     @Autowired
     PasswordEncoder passwordEncoder;
+    @Autowired
+    SkillRepository skillRepository;
 
     @Test
     @DisplayName("시연 계정 4개 + 지원자 30명 모두 프로필이 완성돼 있고 입력 규칙을 지킨다")
@@ -86,6 +92,22 @@ class UserDataInitializerTest {
         initializer.run(null);
 
         assertThat(userRepository.count()).isEqualTo(17 + 34);
+    }
+
+    /**
+     * 서버 .env에 SEED_PASSWORD가 없으면 compose가 빈 문자열("")을 넘긴다. 이때 기본값(seed1234!)은 쓰이지 않는다.
+     * 빈 비밀번호로 만들면 로그인할 수 없는 계정이 생기고, 다음 시작부터는 건너뛰어서 영원히 고쳐지지 않는다 (#99 서연 리뷰)
+     */
+    @Test
+    @DisplayName("시드 비밀번호가 비어 있으면 아무것도 넣지 않고 서버 시작을 막는다")
+    void blankSeedPasswordFails() {
+        UserRepository emptyUserRepository = mock(UserRepository.class); // existsByEmail이 false → 아직 시드가 없는 서버
+        UserDataInitializer initializer = new UserDataInitializer(emptyUserRepository, skillRepository, passwordEncoder, "");
+
+        assertThatThrownBy(() -> initializer.run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SEED_PASSWORD");
+        verify(emptyUserRepository, never()).save(any()); // 한 명도 저장하지 않았다
     }
 
     /**

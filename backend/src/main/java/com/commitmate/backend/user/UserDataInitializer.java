@@ -57,6 +57,9 @@ public class UserDataInitializer implements ApplicationRunner {
         if (userRepository.existsByEmail("demo-leader" + EMAIL_DOMAIN)) {
             return;
         }
+        if (seedPassword.isBlank()) { // .env에 값이 없으면 compose가 ""를 넘긴다 → 기본값이 아니라 빈 비밀번호가 됨
+            throw new IllegalStateException("seed.password(SEED_PASSWORD)가 비어 있습니다. 서버 .env를 확인하세요");
+        }
 
         skillsByName = new HashMap<>();
         for (Skill skill : skillRepository.findAll()) {
