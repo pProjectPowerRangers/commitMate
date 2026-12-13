@@ -198,7 +198,7 @@ class ApplicantManageServiceTest {
     }
 
     // ───────────── 관심 분야 점수 ─────────────
-
+    // 관심 분야를 연결하면 ① 점수 ② 추천 이유 ③ 목록 정렬이 바뀌고, ④ 쿼리 수는 안 늘어나는지 확인하는 묶음
     @Nested @DisplayName("관심 분야 점수 (프로필의 관심 분야 연결)")
     class Interests {
 

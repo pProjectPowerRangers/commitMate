@@ -122,12 +122,27 @@ public class ApplicantQueryService {
         }
     }
 
+    /**
+     * 지원자 한 명을 평가한다: 매칭 점수 + 기여도 + 추천 이유(배지·문구).
+     *
+     * <p>관심 분야가 점수까지 가는 흐름
+     * <pre>
+     * User.interests (enum WEB, GAME)
+     *   → ProjectSnapshot.Member.of()      enum → 문자열("WEB"), 없으면 빈 Set (null 아님)
+     *   → evaluate() 이 메서드             Candidate(기술, 가능 시간, 관심 분야)로 묶음
+     *   → MatchingService.match()          기술 60% + 관심 분야 20% + 가능 시간 20%
+     *       └ MatchingCalculator.interestMatch()  겹친 분야 수 ÷ 프로젝트 분야 수 × 100
+     *   → MatchingService.insight()        하나라도 겹치면 "관심 분야가 겹쳐요" 이유
+     * </pre>
+     * 기여도(contribution)는 기술만 보므로 관심 분야와 무관하다.
+     * 관심 분야는 fetch join 대신 batch fetch로 읽는다 (ApplicantUserRepository 주석).
+     */
     private Evaluated evaluate(ProjectSnapshot snap, Application app, ProjectSnapshot.Member applicant) {
         MatchingService.Candidate candidate = new MatchingService.Candidate(
-                applicant.skills(), applicant.availability(), applicant.interests());   // 관심 분야(#92 프로필)까지 넣어야 관심 분야 점수가 0이 아니다
+                applicant.skills(), applicant.availability(), applicant.interests());   // 관심 분야(#92 프로필)까지 넣어야 관심 분야 점수가 0이 아니다 (interests를 실제로 사용)
         boolean pending = app.isPending();
 
-        MatchingService.MatchBreakdown match = matchingService.match(snap.criteria(), candidate);
+        MatchingService.MatchBreakdown match = matchingService.match(snap.criteria(), candidate);       // 공고의 분야 Set과 지원자 관심 분야 Set을 MatchingCalculator.interestMatch()로 넘겨서 관심 분야 점수를 받는다.
         Optional<Score> contribution = pending
                 ? matchingService.contribution(snap.requirements(), snap.memberSkills(), applicant.skills())
                 : Optional.empty();
