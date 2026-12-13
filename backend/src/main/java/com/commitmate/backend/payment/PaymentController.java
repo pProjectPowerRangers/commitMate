@@ -1,0 +1,35 @@
+package com.commitmate.backend.payment;
+
+import com.commitmate.backend.payment.dto.PaymentOrderRequest;
+import com.commitmate.backend.payment.dto.PaymentOrderResponse;
+import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/payments")
+public class PaymentController {
+
+    private final PaymentService paymentService;
+
+    public PaymentController(PaymentService paymentService) {
+        this.paymentService = paymentService;
+    }
+
+    /**
+     * 상단 노출 주문 만들기. 응답 값으로 프론트가 토스 결제창을 연다.
+     */
+    @PostMapping("/orders")
+    public ResponseEntity<PaymentOrderResponse> createOrder(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody PaymentOrderRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(paymentService.createOrder(userId, request.projectId()));
+    }
+}
