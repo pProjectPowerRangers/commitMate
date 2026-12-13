@@ -217,17 +217,79 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("토스 승인 뒤 DB 반영이 실패하면(공고 삭제) 토스 결제를 취소하고 CANCELED (PAY_009)")
+    @DisplayName("토스 승인 중에 공고가 삭제돼 DB 반영이 실패하면 토스 결제를 취소하고 CANCELED (PAY_009)")
     void confirm_applyFailed() {
         String orderId = order();
-        projectRepository.deleteById(projectId); // 결제하는 사이에 공고가 지워짐 → 부스트 연장 실패
-        tossApproves();
+        given(tossPaymentsClient.confirm(anyString(), anyString(), anyInt()))
+                .willAnswer(call -> {
+                    projectRepository.deleteById(projectId); // 토스가 승인하는 사이에 공고가 지워짐
+                    return doneResponse();
+                });
         given(tossPaymentsClient.cancel(anyString(), anyString())).willReturn(true);
 
         assertPaymentError(() -> confirm(orderId, PaymentPolicy.BOOST_PRICE), PaymentErrorCode.APPLY_FAILED);
 
         assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.CANCELED); // DONE으로 바뀐 것까지 롤백됨
         verify(tossPaymentsClient, times(1)).cancel(anyString(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("결제창에 있는 사이에 공고가 마감되면 토스를 부르지 않고 PAY_005, 주문은 READY 그대로")
+    void confirm_closedBeforeConfirm() {
+        String orderId = order();
+        closeProject();
+
+        assertPaymentError(() -> confirm(orderId, PaymentPolicy.BOOST_PRICE), PaymentErrorCode.NOT_RECRUITING);
+
+        assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.READY);
+        verify(tossPaymentsClient, never()).confirm(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("토스 승인 중에 공고가 마감되면 부스트를 주지 않고 토스 결제를 취소한다 (PAY_009)")
+    void confirm_closedDuringToss() {
+        String orderId = order();
+        given(tossPaymentsClient.confirm(anyString(), anyString(), anyInt()))
+                .willAnswer(call -> {
+                    closeProject(); // 토스가 승인하는 사이에 정원이 차서 마감됨
+                    return doneResponse();
+                });
+        given(tossPaymentsClient.cancel(anyString(), anyString())).willReturn(true);
+
+        assertPaymentError(() -> confirm(orderId, PaymentPolicy.BOOST_PRICE), PaymentErrorCode.APPLY_FAILED);
+
+        assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.CANCELED);
+        assertThat(projectRepository.findById(projectId).orElseThrow().getBoostedUntil()).isNull();
+    }
+
+    @Test
+    @DisplayName("토스 응답이 DONE이 아니면(입금 대기 등) 부스트를 주지 않고 결제를 취소한다 (PAY_006)")
+    void confirm_notDone() {
+        String orderId = order();
+        given(tossPaymentsClient.confirm(anyString(), anyString(), anyInt()))
+                .willReturn(new TossConfirmResponse(PAYMENT_KEY, "any", "WAITING_FOR_DEPOSIT",
+                        PaymentPolicy.BOOST_PRICE, APPROVED_AT));
+        given(tossPaymentsClient.cancel(anyString(), anyString())).willReturn(true);
+
+        assertPaymentError(() -> confirm(orderId, PaymentPolicy.BOOST_PRICE), PaymentErrorCode.CONFIRM_REJECTED);
+
+        assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.CANCELED);
+        assertThat(projectRepository.findById(projectId).orElseThrow().getBoostedUntil()).isNull();
+    }
+
+    @Test
+    @DisplayName("결제가 끝난 뒤 공고가 마감돼도, 같은 승인 요청이 다시 오면 성공으로 답한다 (새로고침·재시도)")
+    void confirm_doneThenClosed() {
+        String orderId = order();
+        tossApproves();
+        confirm(orderId, PaymentPolicy.BOOST_PRICE);
+        closeProject();
+
+        PaymentConfirmResponse again = confirm(orderId, PaymentPolicy.BOOST_PRICE);
+
+        assertThat(again.status()).isEqualTo(PaymentStatus.DONE);
+        verify(tossPaymentsClient, times(1)).confirm(anyString(), anyString(), anyInt());
     }
 
     // ===== 결제창 실패·취소 =====
@@ -287,6 +349,14 @@ class PaymentServiceTest {
         return projectRepository.save(project).getId();
     }
 
+
+    // 공고를 마감 상태(CLOSED)로 바꾼다
+    private void closeProject() {
+        Project project = projectRepository.findById(projectId).orElseThrow();
+        project.close();
+        projectRepository.save(project);
+    }
+
     private String order() {
         return paymentService.createOrder(LEADER, projectId).orderId();
     }
@@ -297,8 +367,12 @@ class PaymentServiceTest {
 
     // 가짜 토스: 승인 성공
     private void tossApproves() {
-        given(tossPaymentsClient.confirm(anyString(), anyString(), anyInt()))
-                .willReturn(new TossConfirmResponse(PAYMENT_KEY, "any", "DONE", PaymentPolicy.BOOST_PRICE, APPROVED_AT));
+        given(tossPaymentsClient.confirm(anyString(), anyString(), anyInt())).willReturn(doneResponse());
+    }
+
+    // 토스 승인 성공 응답 (카드 결제는 승인되면 바로 DONE)
+    private TossConfirmResponse doneResponse() {
+        return new TossConfirmResponse(PAYMENT_KEY, "any", "DONE", PaymentPolicy.BOOST_PRICE, APPROVED_AT);
     }
 
     // 가짜 토스: 타임아웃 등으로 응답 없음
