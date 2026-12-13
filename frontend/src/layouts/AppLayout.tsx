@@ -1,17 +1,9 @@
-import { ActionIcon, Anchor, AppShell, Button, Container, Group, Loader, Tooltip } from '@mantine/core'
+import { Anchor, AppShell, Button, Container, Group, Loader, Tooltip } from '@mantine/core'
 import { Link, NavLink, Outlet } from 'react-router'
 import { logout, retryRestoreSession } from '../api/auth'
 import { useSession } from '../auth/useSession'
+import { NotificationBell } from '../components/NotificationBell'
 import { DevUserSwitcher } from '../dev/DevUserSwitcher'
-
-function BellIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-    </svg>
-  )
-}
 
 function NavButton({ to, label }: { to: string; label: string }) {
   return (
@@ -61,6 +53,8 @@ function AuthArea() {
 
 /** 모든 화면의 공통 틀: 상단 바 + 본문. PC 전용이라 반응형은 두지 않는다. */
 export function AppLayout() {
+  const { status } = useSession()
+
   return (
     <AppShell header={{ height: 60 }} padding="lg">
       <AppShell.Header>
@@ -79,12 +73,8 @@ export function AppLayout() {
 
             <Group gap="sm" wrap="nowrap">
               {import.meta.env.DEV && <DevUserSwitcher />}
-              {/* 알림(D-9)에서 읽지 않은 수와 목록을 연결한다 */}
-              <Tooltip label="알림 (준비 중)" withArrow>
-                <ActionIcon variant="subtle" color="gray" size="lg" aria-label="알림" disabled>
-                  <BellIcon />
-                </ActionIcon>
-              </Tooltip>
+              {/* 알림(D-9): 로그인했을 때만. 비로그인이면 받을 알림이 없고, 30초 갱신도 401만 낸다 */}
+              {status === 'authenticated' && <NotificationBell />}
               <AuthArea />
             </Group>
           </Group>
