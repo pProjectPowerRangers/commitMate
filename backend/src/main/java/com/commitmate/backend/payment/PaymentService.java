@@ -63,6 +63,11 @@ public class PaymentService {
             throw new PaymentException(PaymentErrorCode.AMOUNT_MISMATCH);
         }
 
+        // 결제창에 있는 사이에 마감됐으면 토스를 부르기 전에 막는다 (돈이 나가지 않음, 주문은 READY 그대로)
+        if (projectService.getProject(payment.getProjectId()).getStatus() != ProjectStatus.RECRUITING) {
+            throw new PaymentException(PaymentErrorCode.NOT_RECRUITING);
+        }
+
         // "찾고 나서 바꾸기"는 동시 요청 둘 다 통과한다 → 조건부 UPDATE로 한 요청만 성공시킨다
         int updated = paymentRepository.changeStatus(orderId, PaymentStatus.READY, PaymentStatus.IN_PROGRESS);
         if (updated == 0) {

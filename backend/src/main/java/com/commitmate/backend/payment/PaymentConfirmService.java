@@ -45,6 +45,13 @@ public class PaymentConfirmService {
                 throw e;
             }
 
+            // 카드는 승인되면 바로 DONE. 다른 상태(예: 가상계좌 입금 대기)면 부스트를 주지 않고 결제를 되돌린다
+            if (!"DONE".equals(toss.status())) {
+                log.warn("토스 승인 응답이 DONE이 아님 orderId={} status={}", orderId, toss.status());
+                rollbackPayment(orderId, toss.paymentKey());
+                throw new PaymentException(PaymentErrorCode.CONFIRM_REJECTED, "결제가 완료되지 않았습니다. (" + toss.status() + ")");
+            }
+
             try {
                 paymentService.complete(orderId, toss.paymentKey(), toSeoulTime(toss.approvedAt()));
             } catch (RuntimeException e) {
