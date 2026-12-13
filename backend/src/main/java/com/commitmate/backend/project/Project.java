@@ -303,8 +303,10 @@ public class Project extends BaseEntity {
 
     /**
      * 공고 부스트를 days일 늘린다 (A-7 결제). 이미 부스트 중이면 남은 기간 뒤에 이어 붙인다.
+     * 모집 중이 아니면 409 NOT_RECRUITING (결제 쪽에서 토스 결제를 취소한다).
      */
     public void extendBoost(LocalDateTime now, int days) {
+        requireRecruiting(); // 결제창에 있는 사이에 마감됐을 수 있다
         LocalDateTime start = (boostedUntil != null && boostedUntil.isAfter(now)) ? boostedUntil : now;
         this.boostedUntil = start.plusDays(days);
     }
