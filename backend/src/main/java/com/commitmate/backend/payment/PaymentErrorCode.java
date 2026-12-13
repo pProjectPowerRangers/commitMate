@@ -1,0 +1,36 @@
+package com.commitmate.backend.payment;
+
+import com.commitmate.backend.global.exception.ErrorCode;
+import org.springframework.http.HttpStatus;
+
+public enum PaymentErrorCode implements ErrorCode {
+    NOT_PROJECT_LEADER("PAY_001", HttpStatus.FORBIDDEN, "팀장만 상단 노출을 결제할 수 있습니다."),
+    PAYMENT_NOT_FOUND("PAY_002", HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다."),
+    AMOUNT_MISMATCH("PAY_003", HttpStatus.BAD_REQUEST, "결제 금액이 주문 금액과 다릅니다."),
+    ALREADY_PROCESSED("PAY_004", HttpStatus.CONFLICT, "이미 처리 중이거나 끝난 주문입니다.");
+
+    private final String code;
+    private final HttpStatus status;
+    private final String message;
+
+    PaymentErrorCode(String code, HttpStatus status, String message) {
+        this.code = code;
+        this.status = status;
+        this.message = message;
+    }
+
+    @Override
+    public String getCode() {
+        return code;
+    }
+
+    @Override
+    public HttpStatus getStatus() {
+        return status;
+    }
+
+    @Override
+    public String getMessage() {
+        return message;
+    }
+}
