@@ -25,8 +25,9 @@ import org.springframework.stereotype.Component;
  * 문구(추천 5~8)는 아래 주석 코드 안에 있다. **굵게**는 화면이 굵은 글씨로 보여 준다.
  * <ul>
  *   <li>[추천 1] 이벤트 이름 (내 추천): ApplicationSubmittedEvent / ApplicationApprovedEvent / ApplicationRejectedEvent</li>
- *   <li>[추천 2] 이벤트 필드 (내 추천): 받는 사람 id, 프로젝트 id·제목, (새 지원만) 역할 한국어 이름, (거절만) 자동 거절 여부</li>
- *   <li>[추천 3] 정원 마감으로 자동 거절된 지원자에게도 알림을 보낸다 (내 추천). 이벤트에 "자동 거절인지" 필드가 필요하다</li>
+ *   <li>[추천 2] 이벤트 필드 (내 추천): 받는 사람 id, 프로젝트 id·제목, (새 지원만) 역할 한국어 이름, (거절만) 일괄 거절 여부</li>
+ *   <li>[추천 3] 모집이 끝나 일괄 거절된 지원자에게도 알림을 보낸다 (내 추천). 정원 충족(승인·프로젝트 수정)뿐 아니라
+ *       프로젝트 마감(팀장 직접 마감·마감일 자동 마감)에 따른 일괄 거절도 똑같이. 이벤트에 "일괄 거절인지" 필드가 필요하다</li>
  *   <li>[추천 4] 취소 후 재지원도 새 지원과 같은 알림을 보낸다 (내 추천). 재지원 때도 같은 이벤트를 발행해 주면 된다</li>
  * </ul>
  */
@@ -58,14 +59,14 @@ public class NotificationEventListener {
     //             event.projectId());
     // }
     //
-    // /** 거절(정원 마감 자동 거절 포함) → 지원자 */
+    // /** 거절(정원 충족·프로젝트 마감에 따른 일괄 거절 포함) → 지원자 */
     // @Async
     // @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     // public void onRejected(ApplicationRejectedEvent event) {
     //     // [추천 7] 거절 문구 (내 추천): "**CommitMate** 지원이 아쉽게도 선정되지 않았어요."
     //     String message = "**%s** 지원이 아쉽게도 선정되지 않았어요.".formatted(event.projectTitle());
-    //     if (event.autoRejected()) {
-    //         // [추천 8] 정원 마감 자동 거절 (내 추천): 거절 문구 아래 줄에 "모집이 마감됐어요." 추가
+    //     if (event.bulkRejected()) {
+    //         // [추천 8] 일괄 거절 (내 추천, 정원 충족·프로젝트 마감 모두): 거절 문구 아래 줄에 "모집이 마감됐어요." 추가
     //         message += "\n모집이 마감됐어요.";
     //     }
     //     notificationService.notify(event.applicantId(), NotificationType.APPLICATION_REJECTED, message, event.projectId());
