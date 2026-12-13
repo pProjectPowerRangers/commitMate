@@ -1,5 +1,7 @@
 package com.commitmate.backend.payment;
 
+import com.commitmate.backend.payment.dto.PaymentConfirmRequest;
+import com.commitmate.backend.payment.dto.PaymentConfirmResponse;
 import com.commitmate.backend.payment.dto.PaymentOrderRequest;
 import com.commitmate.backend.payment.dto.PaymentOrderResponse;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -17,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final PaymentConfirmService paymentConfirmService;
 
-    public PaymentController(PaymentService paymentService) {
+    public PaymentController(PaymentService paymentService, PaymentConfirmService paymentConfirmService) {
         this.paymentService = paymentService;
+        this.paymentConfirmService = paymentConfirmService;
     }
 
     /**
@@ -31,5 +35,12 @@ public class PaymentController {
             @Valid @RequestBody PaymentOrderRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(paymentService.createOrder(userId, request.projectId()));
+    }
+
+    @PostMapping("/confirm")
+    public PaymentConfirmResponse confirm(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody PaymentConfirmRequest request) {
+        return paymentConfirmService.confirm(userId, request);
     }
 }

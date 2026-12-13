@@ -1,5 +1,6 @@
 package com.commitmate.backend.payment;
 
+import com.commitmate.backend.payment.dto.PaymentConfirmResponse;
 import com.commitmate.backend.payment.dto.PaymentOrderResponse;
 import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectService;
@@ -7,16 +8,21 @@ import com.commitmate.backend.project.ProjectStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
+
 @Service
 @Transactional(readOnly = true)
 public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final ProjectService projectService;
+    private final Clock clock;
 
-    public PaymentService(PaymentRepository paymentRepository, ProjectService projectService) {
+    public PaymentService(PaymentRepository paymentRepository, ProjectService projectService, Clock clock) {
         this.paymentRepository = paymentRepository;
         this.projectService = projectService;
+        this.clock = clock;
     }
 
     /**
@@ -35,5 +41,50 @@ public class PaymentService {
 
         Payment payment = paymentRepository.save(new Payment(projectId, userId, PaymentPolicy.BOOST_PRICE));
         return PaymentOrderResponse.from(payment);
+    }
+
+    @Transactional
+    public boolean startConfirm(Long userId, String orderId, int amount) {
+        Payment payment = getPayment(orderId);
+
+        if (!payment.getPayerId().equals(userId)) {
+            throw new PaymentException(PaymentErrorCode.NOT_ORDER_OWNER);
+        }
+        if (payment.getStatus() == PaymentStatus.DONE) {
+            return false;
+        }
+        if (payment.getAmount() != amount) {
+            throw new PaymentException(PaymentErrorCode.AMOUNT_MISMATCH);
+        }
+
+        // "찾고 나서 바꾸기"는 동시 요청 둘 다 통과한다 → 조건부 UPDATE로 한 요청만 성공시킨다
+        int updated = paymentRepository.changeStatus(orderId, PaymentStatus.READY, PaymentStatus.IN_PROGRESS);
+        if (updated == 0) {
+            throw new PaymentException(PaymentErrorCode.ALREADY_PROCESSED);
+        }
+        return true;
+    }
+
+    @Transactional
+    public void complete(String orderId, String paymentKey, LocalDateTime approvedAt) {
+        Payment payment = getPayment(orderId);
+        payment.complete(paymentKey, approvedAt);
+        projectService.extendBoost(payment.getProjectId(), LocalDateTime.now(clock), PaymentPolicy.BOOST_DAYS);
+    }
+
+    @Transactional
+    public void markFailed(String orderId) {
+        paymentRepository.changeStatus(orderId, PaymentStatus.IN_PROGRESS, PaymentStatus.FAILED);
+    }
+
+    public PaymentConfirmResponse getConfirmResult(String orderId) {
+        Payment payment = getPayment(orderId);
+        Project project = projectService.getProject(payment.getProjectId());
+        return PaymentConfirmResponse.of(payment, project.getBoostedUntil());
+    }
+
+    private Payment getPayment(String orderId) {
+        return paymentRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND));
     }
 }

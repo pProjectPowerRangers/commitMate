@@ -37,14 +37,23 @@ public class Payment extends BaseEntity {
 
     private LocalDateTime approvedAt;
 
-    protected Payment(){
+    protected Payment() {
     }
 
-    public Payment(Long projectId, Long payerId, int amount){
+    public Payment(Long projectId, Long payerId, int amount) {
         this.orderId = UUID.randomUUID().toString();
         this.projectId = projectId;
         this.payerId = payerId;
         this.amount = amount;
         this.status = PaymentStatus.READY;
+    }
+
+    public void complete(String paymentKey, LocalDateTime approvedAt) {
+        if (status != PaymentStatus.IN_PROGRESS) {
+            throw new IllegalStateException("IN_PROGRESS가 아닌 주문은 완료할 수 없습니다: " + orderId);
+        }
+        this.status = PaymentStatus.DONE;
+        this.paymentKey = paymentKey;
+        this.approvedAt = approvedAt;
     }
 }

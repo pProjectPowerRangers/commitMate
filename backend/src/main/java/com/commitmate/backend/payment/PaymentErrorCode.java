@@ -10,7 +10,8 @@ public enum PaymentErrorCode implements ErrorCode {
     ALREADY_PROCESSED("PAY_004", HttpStatus.CONFLICT, "이미 처리 중이거나 끝난 주문입니다."),
     NOT_RECRUITING("PAY_005", HttpStatus.CONFLICT, "모집 중인 공고만 상단 노출할 수 있습니다."),
     CONFIRM_REJECTED("PAY_006", HttpStatus.BAD_REQUEST, "결제 승인이 거절됐습니다."),
-    TOSS_UNAVAILABLE("PAY_007", HttpStatus.BAD_GATEWAY, "결제사 응답을 받지 못했습니다. 잠시 후 결제 내역을 확인해 주세요.");
+    TOSS_UNAVAILABLE("PAY_007", HttpStatus.BAD_GATEWAY, "결제사 응답을 받지 못했습니다. 잠시 후 결제 내역을 확인해 주세요."),
+    NOT_ORDER_OWNER("PAY_008",HttpStatus.FORBIDDEN, "내가 만든 주문만 결제할 수 있습니다.");
 
     private final String code;
     private final HttpStatus status;
