@@ -151,19 +151,18 @@ public class UserDataInitializer implements ApplicationRunner {
         save("user25", "진우성", "컴퓨터공학과", 3, AI_DATA, 8, Set.of(WEEKDAY_EVENING), Set.of(AI, IOT),
                 "Python:3, TensorFlow:2, Linux:2");
 
-        // UI_UX 3
-        save("user26", "고은채", "시각디자인과", 3, UI_UX, 10, Set.of(WEEKDAY_DAY), Set.of(MOBILE),
-                "Figma:3, 사용성 테스트:3, 프로토타이핑:2");
-        save("user27", "남윤아", "산업디자인과", 2, UI_UX, 8, Set.of(WEEKEND), Set.of(GAME, WEB),
-                "Figma:3, 와이어프레임:2");
-        save("user28", "양하람", "시각디자인과", 4, UI_UX, 6, Set.of(WEEKDAY_EVENING), Set.of(MOBILE, WEB),
-                "Figma:2, 프로토타이핑:3, 와이어프레임:3");
+        // UI_UX 3 · PLANNING 2: 전문 디자이너·기획자가 아니라 그 역할을 겸하는 개발자 (상세 설계 1장, #99 태준 리뷰)
+        save("user26", "고은채", "컴퓨터공학과", 3, UI_UX, 10, Set.of(WEEKDAY_DAY), Set.of(MOBILE),
+                "React:2, Figma:3, 사용성 테스트:3, 프로토타이핑:2");
+        save("user27", "남윤아", "소프트웨어학과", 2, UI_UX, 8, Set.of(WEEKEND), Set.of(GAME, WEB),
+                "JavaScript:2, Figma:3, 와이어프레임:2");
+        save("user28", "양하람", "컴퓨터공학과", 4, UI_UX, 6, Set.of(WEEKDAY_EVENING), Set.of(MOBILE, WEB),
+                "Swift:2, Figma:2, 프로토타이핑:3, 와이어프레임:3");
 
-        // PLANNING 2
-        save("user29", "전수빈", "경영학과", 3, PLANNING, 10, Set.of(WEEKDAY_EVENING, WEEKEND), Set.of(WEB),
-                "요구사항 정의:3, 화면 설계서:2, Notion:3");
-        save("user30", "심재현", "경영정보학과", 2, PLANNING, 5, Set.of(WEEKEND), Set.of(WEB, MOBILE),
-                "Jira:2, Notion:2, Figma:1");
+        save("user29", "전수빈", "소프트웨어학과", 3, PLANNING, 10, Set.of(WEEKDAY_EVENING, WEEKEND), Set.of(WEB),
+                "Java:2, Spring Boot:2, 요구사항 정의:3, 화면 설계서:2, Notion:3");
+        save("user30", "심재현", "정보통신공학과", 2, PLANNING, 5, Set.of(WEEKEND), Set.of(WEB, MOBILE),
+                "TypeScript:2, React:1, Jira:2, Notion:2");
     }
 
     /**
