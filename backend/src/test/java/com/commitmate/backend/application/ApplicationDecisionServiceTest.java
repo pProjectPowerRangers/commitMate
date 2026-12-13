@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.*;
  * 남은 자리는 2개라서, 두 명을 승인하면 모집이 마감된다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class})
 @DisplayName("지원 승인·거절 서비스 (C-3)")
 class ApplicationDecisionServiceTest {
 
