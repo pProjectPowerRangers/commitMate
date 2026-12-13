@@ -60,6 +60,21 @@ public class TossPaymentsClient {
         }
     }
 
+    public boolean cancel(String paymentKey, String reason) {
+        try {
+            restClient.post()
+                    .uri("/v1/payments/{paymentKey}/cancel", paymentKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("cancelReason", reason))
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (RestClientException e) {
+            log.error("토스 결제 취소 실패 paymentKey={}", paymentKey, e);
+            return false;
+        }
+    }
+
     /**
      * 토스가 보낸 실패 이유를 보여 준다. 응답을 읽지 못하면 기본 문구를 쓴다.
      */

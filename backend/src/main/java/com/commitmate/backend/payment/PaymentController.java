@@ -1,9 +1,6 @@
 package com.commitmate.backend.payment;
 
-import com.commitmate.backend.payment.dto.PaymentConfirmRequest;
-import com.commitmate.backend.payment.dto.PaymentConfirmResponse;
-import com.commitmate.backend.payment.dto.PaymentOrderRequest;
-import com.commitmate.backend.payment.dto.PaymentOrderResponse;
+import com.commitmate.backend.payment.dto.*;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -43,4 +40,13 @@ public class PaymentController {
             @Valid @RequestBody PaymentConfirmRequest request) {
         return paymentConfirmService.confirm(userId, request);
     }
+
+    @PostMapping("/fail")
+    public ResponseEntity<Void> fail(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody PaymentFailRequest request) {
+        paymentService.recordFail(userId, request.orderId(), request.code());
+        return ResponseEntity.noContent().build();
+    }
+
 }

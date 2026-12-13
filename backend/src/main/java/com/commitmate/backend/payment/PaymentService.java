@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 @Service
 @Transactional(readOnly = true)
 public class PaymentService {
-
+    private static final String TOSS_USER_CANCEL_CODE = "PAY_PROCESS_CANCELED"; // 토스: 사용자가 결제창에서 취소함
     private final PaymentRepository paymentRepository;
     private final ProjectService projectService;
     private final Clock clock;
@@ -75,6 +75,22 @@ public class PaymentService {
     @Transactional
     public void markFailed(String orderId) {
         paymentRepository.changeStatus(orderId, PaymentStatus.IN_PROGRESS, PaymentStatus.FAILED);
+    }
+
+    @Transactional
+    public void markCanceled(String orderId) {
+        paymentRepository.changeStatus(orderId, PaymentStatus.IN_PROGRESS, PaymentStatus.CANCELED);
+    }
+
+    @Transactional
+    public void recordFail(Long userId, String orderId, String tossCode) {
+        Payment payment = getPayment(orderId);
+        if (!payment.getPayerId().equals(userId)) {
+            throw new PaymentException(PaymentErrorCode.NOT_ORDER_OWNER);
+        }
+
+        PaymentStatus result = TOSS_USER_CANCEL_CODE.equals(tossCode) ? PaymentStatus.CANCELED : PaymentStatus.FAILED;
+        paymentRepository.changeStatus(orderId, PaymentStatus.READY, result);
     }
 
     public PaymentConfirmResponse getConfirmResult(String orderId) {
