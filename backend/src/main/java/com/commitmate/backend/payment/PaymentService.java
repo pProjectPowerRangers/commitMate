@@ -1,19 +1,25 @@
 package com.commitmate.backend.payment;
 
 import com.commitmate.backend.payment.dto.PaymentConfirmResponse;
+import com.commitmate.backend.payment.dto.PaymentHistoryResponse;
 import com.commitmate.backend.payment.dto.PaymentOrderResponse;
 import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.project.ProjectStatus;
+import com.commitmate.backend.project.dto.ProjectSummaryResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
 public class PaymentService {
+    private static final String DELETED_PROJECT_TITLE = "삭제된 공고";
     private static final String TOSS_USER_CANCEL_CODE = "PAY_PROCESS_CANCELED"; // 토스: 사용자가 결제창에서 취소함
     private final PaymentRepository paymentRepository;
     private final ProjectService projectService;
@@ -97,6 +103,19 @@ public class PaymentService {
         Payment payment = getPayment(orderId);
         Project project = projectService.getProject(payment.getProjectId());
         return PaymentConfirmResponse.of(payment, project.getBoostedUntil());
+    }
+
+    /**
+     * 마이페이지 결제 내역. 공고 제목은 "내 프로젝트"에서 한 번에 가져온다 (결제 건마다 조회하지 않음).
+     */
+    public List<PaymentHistoryResponse> getMyPayments(Long userId) {
+        Map<Long, String> titles = projectService.getMyProjects(userId).stream()
+                .collect(Collectors.toMap(ProjectSummaryResponse::id, ProjectSummaryResponse::title));
+
+        return paymentRepository.findByPayerIdAndStatusNotOrderByIdDesc(userId, PaymentStatus.READY).stream()
+                .map(payment -> PaymentHistoryResponse.of(payment,
+                        titles.getOrDefault(payment.getProjectId(), DELETED_PROJECT_TITLE)))
+                .toList();
     }
 
     private Payment getPayment(String orderId) {

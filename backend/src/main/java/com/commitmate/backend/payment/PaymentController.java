@@ -1,15 +1,17 @@
 package com.commitmate.backend.payment;
 
 import com.commitmate.backend.payment.dto.*;
+import com.commitmate.backend.payment.dto.PaymentHistoryResponse;
+
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/payments")
@@ -47,6 +49,11 @@ public class PaymentController {
             @Valid @RequestBody PaymentFailRequest request) {
         paymentService.recordFail(userId, request.orderId(), request.code());
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me")
+    public List<PaymentHistoryResponse> myPayments(@Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return paymentService.getMyPayments(userId);
     }
 
 }
