@@ -60,7 +60,8 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()                             // 스프링 기본 에러 주소
                         // 프로젝트 목록·상세 조회는 로그인 없이 구경 가능
                         // ("/api/projects/**" 전체로 열면 나중에 생길 "지원자 목록" 같은 GET까지 열려서 일부러 2개만)
-                        .requestMatchers(HttpMethod.GET, "/api/projects", "/api/projects/{projectId}").permitAll()
+                        // {projectId:\\d+}: 숫자만. 그냥 {projectId}면 "/api/projects/recommended" 같은 글자 주소도 공개로 열린다 (C-11 #112 현서 리뷰)
+                        .requestMatchers(HttpMethod.GET, "/api/projects", "/api/projects/{projectId:\\d+}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/skills").permitAll()           // 기술 목록·검색 (프로젝트 목록 필터가 로그인 없이 씀)
                         .anyRequest().authenticated())                                     // 나머지는 전부 출입증 필수
 
