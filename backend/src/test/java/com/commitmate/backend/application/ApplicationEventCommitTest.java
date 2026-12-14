@@ -13,6 +13,7 @@ import com.commitmate.backend.project.ProjectRepository;
 import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -58,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class,
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, SkillService.class, TeamService.class,
         ApplicationService.class, ApprovalLocker.class, ApplicationEventCommitTest.CommittedEvents.class})
 @DisplayName("C-8 커밋된 것만 리스너에 도착 (AFTER_COMMIT)")
 class ApplicationEventCommitTest {
@@ -102,7 +103,9 @@ class ApplicationEventCommitTest {
                     .weeklyHours(10).timeSlots(Set.of(TimeSlot.WEEKEND)).build();
             p.addRole(SkillCategory.BACKEND, 2);    // 팀장 포함 1/2 → 빈자리 1
             p.addRole(SkillCategory.FRONTEND, 1);   // 0/1 → 마지막 자리 승인으로 마감되지 않게 남겨 둠
-            p.addSkill(1L, true, 2);
+            Skill required = new Skill("Req-" + p.getTitle(), SkillCategory.BACKEND);
+            em.persist(required);   // project_skill이 FK로 가리키므로 먼저 저장
+            p.addSkill(required, true, 2);
             p.assignLeaderRole(SkillCategory.BACKEND);
             projectRepository.save(p);
             teamRepository.save(Team.createWithLeader(p, LEADER, SkillCategory.BACKEND, LocalDateTime.now(clock)));
