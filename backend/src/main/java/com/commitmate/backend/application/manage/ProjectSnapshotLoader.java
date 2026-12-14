@@ -45,7 +45,20 @@ class ProjectSnapshotLoader {
         if (!project.isLeader(leaderId)) {                               // 2. 팀장 아니면 403 (C-3 승인·거절과 같은 코드)
             throw new ApplyException(ApplyErrorCode.NOT_LEADER, forbiddenMessage);
         }
+        return snapshotOf(project);
+    }
 
+    /**
+     * 팀장 확인 없이 읽는다 (C-9 내 매칭 미리보기). 누구나 볼 수 있는 프로젝트 상세와 같은 정보(요구 기술·팀 구성)만
+     * 계산에 쓰고, 응답에는 팀원 개인의 기술을 내보내지 않는다 (팀 최고 레벨 숫자만).
+     */
+    ProjectSnapshot loadPublic(Long projectId) {
+        return snapshotOf(projectService.getProject(projectId));        // 없으면 404 PROJECT_001
+    }
+
+    /** 이미 읽은 프로젝트로 스냅샷을 만든다. load·loadPublic 공통 */
+    ProjectSnapshot snapshotOf(Project project) {
+        Long projectId = project.getId();
         List<SkillRequirement> requirements = project.getSkills().stream()
                 .map(s -> new SkillRequirement(s.getSkillId(), s.getRequiredLevel(), s.isRequired()))
                 .toList();

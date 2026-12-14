@@ -26,4 +26,7 @@ interface ApplicantUserRepository extends Repository<User, Long> {
 
     @EntityGraph(attributePaths = {"skills", "skills.skill", "timeSlots"})
     List<User> findWithSkillsByIdIn(Collection<Long> ids);
+
+    /** C-9: 토큰의 회원 번호가 DB에 있는지 (탈퇴 등으로 없으면 404 APPLY_013) */
+    boolean existsById(Long id);
 }
