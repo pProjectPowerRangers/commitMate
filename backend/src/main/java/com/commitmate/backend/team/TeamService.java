@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 팀 모듈의 입구. 다른 모듈은 TeamRepository를 직접 부르지 않고 이 서비스를 통해서만 접근한다(상세 설계 6장).
@@ -86,5 +87,19 @@ public class TeamService {
                         .map(TeamMemberResponse::from)
                         .toList())
                 .orElse(List.of());
+    }
+
+    /** 이 프로젝트 팀의 팀원(팀장 포함)인지 (협업 공간 접근 검사) */
+    public boolean isMember(Long projectId, Long userId) {
+        return teamRepository.findByProjectId(projectId)
+                .map(team -> team.hasMember(userId))
+                .orElse(false);
+    }
+
+    /** 협업 공간 머리말용: 내가 이 프로젝트 팀의 팀원이면 마이페이지 "소속 팀" 한 줄과 같은 모양으로 돌려준다 */
+    public Optional<MyTeamResponse> findMyTeam(Long projectId, Long userId) {
+        return teamRepository.findByProjectId(projectId)
+                .filter(team -> team.hasMember(userId))
+                .map(team -> MyTeamResponse.of(team, findMember(team, userId), clock.getZone()));
     }
 }

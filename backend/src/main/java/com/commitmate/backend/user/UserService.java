@@ -75,4 +75,12 @@ public class UserService {
         return result;
     }
 
+
+    /** 회원 번호 → 이름 (협업 공간 팀원 표시). 없는 번호는 결과에서 빠진다 */
+    @Transactional(readOnly = true)
+    public Map<Long, String> getNames(Collection<Long> userIds) {
+        Map<Long, String> names = new HashMap<>();
+        userRepository.findAllById(userIds).forEach(user -> names.put(user.getId(), user.getName()));
+        return names;
+    }
 }

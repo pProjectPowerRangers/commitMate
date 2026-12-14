@@ -168,9 +168,10 @@ function ApplicationRow({ item }: { item: MyApplication }) {
   )
 }
 
+/** 소속 팀 카드: 누르면 그 팀의 협업 공간으로 간다 (내가 만든 프로젝트 탭은 그대로 모집 화면으로) */
 function TeamRow({ team }: { team: MyTeam }) {
   return (
-    <Card component={Link} to={`/projects/${team.project.id}`} withBorder radius="md" padding="md">
+    <Card component={Link} to={`/workspaces/${team.project.id}`} withBorder radius="md" padding="md">
       <Group justify="space-between" wrap="nowrap">
         <Stack gap={4} style={{ minWidth: 0 }}>
           <Group gap={6} wrap="nowrap">
@@ -188,9 +189,14 @@ function TeamRow({ team }: { team: MyTeam }) {
             {shortDate(team.project.endDate)}
           </Text>
         </Stack>
-        <Badge color={STATUS_COLORS[team.project.status]} variant="light">
-          {STATUS_LABELS[team.project.status]}
-        </Badge>
+        <Group gap="xs" wrap="nowrap">
+          <Button component="span" size="xs" variant="light">
+            협업 공간 →
+          </Button>
+          <Badge color={STATUS_COLORS[team.project.status]} variant="light">
+            {STATUS_LABELS[team.project.status]}
+          </Badge>
+        </Group>
       </Group>
     </Card>
   )
