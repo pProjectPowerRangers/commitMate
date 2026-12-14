@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -75,7 +76,9 @@ public class ProjectService {
         return PageResponse.of(projectRepository.search(condition, pageable), ProjectSummaryResponse::from);
     }
 
-    /** 마이페이지 "내가 만든 프로젝트" (D-5). 목록 카드와 같은 모양, 상태와 상관없이 전부 */
+    /**
+     * 마이페이지 "내가 만든 프로젝트" (D-5). 목록 카드와 같은 모양, 상태와 상관없이 전부
+     */
     public List<ProjectSummaryResponse> getMyProjects(Long leaderId) {
         return projectRepository.findByLeaderIdOrderByCreatedAtDescIdDesc(leaderId).stream()
                 .map(ProjectSummaryResponse::from)
@@ -97,9 +100,23 @@ public class ProjectService {
         return found;
     }
 
-    /** 다른 모듈(지원·매칭)이 프로젝트가 필요할 때 쓰는 입구 */
+    /**
+     * 다른 모듈(지원·매칭)이 프로젝트가 필요할 때 쓰는 입구
+     */
     public Project getProject(Long projectId) {
         return projectRepository.findById(projectId)
                 .orElseThrow(() -> new ProjectException(ProjectErrorCode.PROJECT_NOT_FOUND));
+    }
+
+
+    /**
+     * 결제(A-7)가 끝나면 부르는 입구. 같은 공고의 결제 두 건이 동시에 끝나도
+     * 기간이 덮어쓰이지 않게 행을 잠그고(FOR UPDATE) 최신 값을 읽는다.
+     */
+    @Transactional
+    public void extendBoost(Long projectId, LocalDateTime now, int days) {
+        Project project = projectRepository.findByIdForUpdate(projectId)
+                .orElseThrow(() -> new ProjectException(ProjectErrorCode.PROJECT_NOT_FOUND));
+        project.extendBoost(now, days);
     }
 }
