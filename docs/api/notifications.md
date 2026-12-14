@@ -32,11 +32,18 @@
 - 전체 읽음을 누르면 팝오버를 유지하고 목록과 읽지 않은 수를 다시 조회한다.
 - 새 지원 알림을 누르면 같은 프로젝트의 지원자 탭을 이미 보고 있어도 지원자 데이터를 다시 조회한다.
 
-## 이벤트 연결 (C-8, #39 합의 후)
+## 언제 알림이 생기나 (C-8 이벤트, #104 합의)
 
-알림은 지원·승인·거절 이벤트를 `@TransactionalEventListener(AFTER_COMMIT)` + `@Async`로 받아 만든다.
-커밋된 뒤에만 실행되어 롤백된 승인에는 알림이 생기지 않고, 알림이 실패해도 승인은 그대로다.
+`NotificationEventListener`가 C-8 이벤트([application-events.md](application-events.md))를
+`@TransactionalEventListener(AFTER_COMMIT)` + `@Async`로 받아 만든다.
+커밋된 뒤에만 실행되어 롤백된 지원·승인·거절에는 알림이 생기지 않고, 알림이 실패해도 승인은 그대로다.
 
-이벤트 이름·필드와 알림 문구는 아직 합의 전이라 `NotificationEventListener`에 **주석 초안**으로만 있다.
-확인할 것은 그 파일의 `[추천 1]`~`[추천 8]` 줄 참고(PR에서 줄마다 의견을 달 수 있게 한 줄에 하나씩 적음): 이벤트 이름, 필드(받는 사람·프로젝트 제목·역할 이름·일괄 거절 여부),
-일괄 거절(정원 충족·프로젝트 마감)도 알릴지, 재지원도 "새 지원"으로 알릴지, 문구.
+| 이벤트 | 받는 사람 | `type` | 문구 |
+|---|---|---|---|
+| `ApplicationSubmittedEvent` (새 지원·재지원) | 팀장 | `NEW_APPLICATION` | `**CommitMate**에 **백엔드** 역할 지원자가 있어요.` |
+| `ApplicationApprovedEvent` | 지원자 | `APPLICATION_APPROVED` | `**CommitMate** 지원이 승인됐어요. 팀에 합류했어요!` |
+| `ApplicationRejectedEvent` (`bulkRejected=false`) | 지원자 | `APPLICATION_REJECTED` | `**CommitMate** 지원이 아쉽게도 선정되지 않았어요.` |
+| `ApplicationRejectedEvent` (`bulkRejected=true`, 정원 충족·프로젝트 마감) | 지원자 | `APPLICATION_REJECTED` | 위 문구 + 줄바꿈 + `모집이 마감됐어요.` |
+
+- 지원 취소, 프로젝트 삭제 때 지워지는 검토 중 지원서는 알림이 없다 (합의, 알려진 한계).
+- 확인: `NotificationEventListenerTest` (커밋 → 저장, 롤백·트랜잭션 밖 발행 → 없음)
