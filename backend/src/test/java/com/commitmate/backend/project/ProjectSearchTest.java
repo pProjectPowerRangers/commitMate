@@ -95,6 +95,42 @@ class ProjectSearchTest {
     }
 
     @Test
+    @DisplayName("keyword의 %는 와일드카드가 아니라 글자 그대로 찾는다: \"100%\"로 검색하면 \"1000\"은 안 나온다 (B-11)")
+    void keywordEscapesPercent() {
+        Project percent = save("참여율 100% 목표", "설명", Set.of(ProjectField.WEB), SPRING);
+        save("상금 1000만원", "설명", Set.of(ProjectField.WEB), SPRING);
+        flushAndClear();
+
+        assertThat(search(new ProjectSearchCondition("100%", null, null, null)).getContent())
+                .extracting(Project::getId).containsExactly(percent.getId());
+    }
+
+    @Test
+    @DisplayName("keyword의 _는 아무 한 글자가 아니라 글자 그대로 찾는다 (B-11)")
+    void keywordEscapesUnderscore() {
+        Project snake = save("user_id 설계", "설명", Set.of(ProjectField.WEB), SPRING);
+        save("userXid 설계", "설명", Set.of(ProjectField.WEB), SPRING);
+        flushAndClear();
+
+        assertThat(search(new ProjectSearchCondition("user_id", null, null, null)).getContent())
+                .extracting(Project::getId).containsExactly(snake.getId());
+    }
+
+    @Test
+    @DisplayName("keyword의 역슬래시와 이스케이프 문자(!)도 글자 그대로 찾는다 (B-11)")
+    void keywordBackslashAndEscapeChar() {
+        Project backslash = save("C:\\dev 경로 정리", "설명", Set.of(ProjectField.WEB), SPRING);
+        Project bang = save("Hello!", "설명", Set.of(ProjectField.WEB), SPRING);
+        save("Hello 월드", "C:dev", Set.of(ProjectField.WEB), SPRING);
+        flushAndClear();
+
+        assertThat(search(new ProjectSearchCondition("C:\\dev", null, null, null)).getContent())
+                .extracting(Project::getId).containsExactly(backslash.getId());
+        assertThat(search(new ProjectSearchCondition("hello!", null, null, null)).getContent())
+                .extracting(Project::getId).containsExactly(bang.getId());
+    }
+
+    @Test
     @DisplayName("field는 여러 개 주면 하나라도 겹치는 프로젝트가 나오고, 분야가 여러 개여도 한 번만 나온다")
     void field() {
         Project webAi = save("웹+AI", "설명", Set.of(ProjectField.WEB, ProjectField.AI), SPRING);

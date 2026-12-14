@@ -76,13 +76,37 @@ public class ProjectRepositoryCustomImpl implements ProjectRepositoryCustom {
         };
     }
 
+    /**
+     * 제목·설명에 keyword가 글자 그대로 들어 있으면 포함 (B-11).
+     * containsIgnoreCase는 %·_를 와일드카드로 그대로 넘겨서 "100%"가 "1000"에도 걸린다.
+     * 그래서 직접 이스케이프한 패턴을 만들고 LIKE ... ESCAPE '!'로 검색한다.
+     */
     private BooleanExpression keywordContains(String keyword) {
         if (!StringUtils.hasText(keyword)) {
             return null;
         }
-        String kw = keyword.strip();
-        return project.title.containsIgnoreCase(kw)
-                .or(project.description.containsIgnoreCase(kw));
+        String pattern = "%" + escapeLike(keyword.strip()) + "%";
+        return project.title.likeIgnoreCase(pattern, LIKE_ESCAPE)
+                .or(project.description.likeIgnoreCase(pattern, LIKE_ESCAPE));
+    }
+
+    /**
+     * LIKE 이스케이프 문자. 역슬래시(\)를 쓰면 MySQL이 SQL 문자열 안의 '\'를 한 번 더 이스케이프로 읽어서
+     * DB마다 동작이 달라질 수 있다. 검색어에 거의 안 나오는 '!'를 쓰고, ESCAPE를 직접 지정했으므로
+     * 역슬래시는 특별한 의미 없이 글자 그대로 검색된다.
+     */
+    static final char LIKE_ESCAPE = '!';
+
+    /** LIKE에서 특별한 의미가 있는 글자(이스케이프 문자 자신, %, _) 앞에 이스케이프 문자를 붙인다 */
+    static String escapeLike(String keyword) {
+        StringBuilder sb = new StringBuilder(keyword.length());
+        for (char ch : keyword.toCharArray()) {
+            if (ch == LIKE_ESCAPE || ch == '%' || ch == '_') {
+                sb.append(LIKE_ESCAPE);
+            }
+            sb.append(ch);
+        }
+        return sb.toString();
     }
 
     /** 분야 중 하나라도 겹치면 포함 */
