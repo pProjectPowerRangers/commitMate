@@ -7,7 +7,6 @@ import {
   Center,
   Grid,
   Group,
-  Paper,
   Progress,
   Stack,
   Text,
@@ -22,6 +21,7 @@ import { useSession } from '../auth/useSession'
 import { PageLoader } from '../components/PageLoader'
 import { SkillBadges } from '../components/project/SkillBadges'
 import { ApplyModal } from '../features/applications/ApplyModal'
+import { MyMatchCard } from '../features/my-match/MyMatchCard'
 import { FIELD_LABELS, ROLE_LABELS, STATUS_COLORS, STATUS_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
 import { dDayLabel, daysUntil, shortDate } from '../lib/date'
 import NotFoundPage from './NotFoundPage'
@@ -243,15 +243,8 @@ export default function ProjectDetailPage() {
               </Stack>
             </Card>
 
-            {/* TODO(서연): 내 매칭 미리보기 — 로그인한 사용자와 이 프로젝트의 매칭 점수·이유 */}
-            <Paper withBorder radius="md" p="lg" bg="gray.0">
-              <Text fw={700} size="sm">
-                내 매칭 미리보기
-              </Text>
-              <Text c="dimmed" size="xs">
-                준비 중이에요.
-              </Text>
-            </Paper>
+            {/* C-9 내 매칭 미리보기: 로그인 사용자의 매칭 점수·기여도·이유 (features/my-match) */}
+            <MyMatchCard projectId={project.id} />
           </Stack>
         </Grid.Col>
       </Grid>
