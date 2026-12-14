@@ -304,7 +304,6 @@ class PaymentServiceTest {
         assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.CANCELED);
     }
 
-
     @Test
     @DisplayName("PC에서 결제창을 닫으면(USER_CANCEL) CANCELED")
     void recordFail_windowClosed() {

@@ -44,22 +44,22 @@ export type PaymentHistoryItem = {
 
 /** 상단 노출 주문을 만든다. 응답 값으로 토스 결제창을 연다 */
 export async function createPaymentOrder(projectId: number) {
-  const {data} = await api.post<PaymentOrder>('/payments/orders', {projectId})
+  const { data } = await api.post<PaymentOrder>('/payments/orders', { projectId })
   return data
 }
 
 /** 결제 승인. 금액이 주문과 다르면 400 PAY_003, 다른 승인 요청이 처리 중이면 409 PAY_004 */
 export async function confirmPayment(request: PaymentConfirmRequest) {
-  const {data} = await api.post<PaymentConfirmResult>('/payments/confirm', request)
+  const { data } = await api.post<PaymentConfirmResult>('/payments/confirm', request)
   return data
 }
 
 /** 결제창에서 실패·취소한 주문을 기록한다. code는 토스가 준 코드 (PAY_PROCESS_CANCELED, USER_CANCEL 등) */
 export async function recordPaymentFail(orderId: string, code: string | null) {
-  await api.post('/payments/fail', {orderId, code})
+  await api.post('/payments/fail', { orderId, code })
 }
 
 export async function fetchMyPayments(signal?: AbortSignal) {
-  const {data} = await api.get<PaymentHistoryItem[]>('/payments/me', {signal})
+  const { data } = await api.get<PaymentHistoryItem[]>('/payments/me', { signal })
   return data
 }
