@@ -15,6 +15,7 @@ import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.project.dto.ProjectSummaryResponse;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -43,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>팀장 A가 프로젝트 2개(P1·P2), 팀장 B가 프로젝트 1개(P3)를 만든다. 지원자 U가 세 곳에 지원한다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, SkillService.class, TeamService.class, ApplicationService.class})
 @DisplayName("마이페이지 조회 (D-5)")
 class MyPageQueryTest {
 
@@ -62,13 +63,15 @@ class MyPageQueryTest {
     Long p1, p2, p3;
     Long applicant, other;
 
+    Skill java;   // 프로젝트 요구 기술이자 사용자 보유 기술
+
     @BeforeEach
     void setUp() {
+        java = new Skill("Java", SkillCategory.BACKEND);
+        em.persist(java);   // project_skill이 FK로 가리키므로 프로젝트보다 먼저 저장
         p1 = saveProjectWithTeam(LEADER_A, "첫 프로젝트");
         p2 = saveProjectWithTeam(LEADER_A, "두 번째 프로젝트");
         p3 = saveProjectWithTeam(LEADER_B, "다른 팀장 프로젝트");
-        Skill java = new Skill("Java", SkillCategory.BACKEND);
-        em.persist(java);
         applicant = saveUser("u@test.com", java);
         other = saveUser("o@test.com", java);
     }
@@ -164,7 +167,7 @@ class MyPageQueryTest {
                 .timeSlots(Set.of(TimeSlot.WEEKEND))
                 .build();
         project.addRole(SkillCategory.BACKEND, 3);
-        project.addSkill(1L, true, 2);
+        project.addSkill(java, true, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
         teamRepository.save(Team.createWithLeader(project, leaderId, SkillCategory.BACKEND, LocalDateTime.now(clock)));

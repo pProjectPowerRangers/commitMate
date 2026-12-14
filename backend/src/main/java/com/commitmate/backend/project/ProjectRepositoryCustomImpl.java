@@ -102,7 +102,7 @@ public class ProjectRepositoryCustomImpl implements ProjectRepositoryCustom {
                 .selectOne()
                 .from(projectSkill)
                 .where(projectSkill.project.eq(project),
-                        projectSkill.skillId.in(skillIds))
+                        projectSkill.skill.id.in(skillIds))   // FK 컬럼으로 비교 → skill 테이블 join 없음
                 .exists();
     }
 

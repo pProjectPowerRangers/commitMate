@@ -1,5 +1,6 @@
 package com.commitmate.backend.project;
 
+import com.commitmate.backend.skill.Skill;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -34,9 +35,10 @@ public class ProjectSkill {
     @JoinColumn(name = "project_id", nullable = false)
     private Project project;
 
-    // TODO(#54 반영, 다음 PR에서 교체): @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "skill_id") Skill skill
-    @Column(name = "skill_id", nullable = false)
-    private Long skillId;
+    /** 요구 기술 (상세 설계 6장: Skill N:1). B-1(#55)에서 Long skillId로 두었던 것을 연관관계로 바꿨다 */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "skill_id", nullable = false)
+    private Skill skill;
 
     /** true = 필수(가중치 3), false = 우대(가중치 1) */
     @Column(nullable = false)
@@ -45,12 +47,20 @@ public class ProjectSkill {
     @Column(name = "required_level", nullable = false)
     private int requiredLevel;
 
-    ProjectSkill(Project project, Long skillId, boolean required, int requiredLevel) {
+    ProjectSkill(Project project, Skill skill, boolean required, int requiredLevel) {
         validateLevel(requiredLevel);
         this.project = Objects.requireNonNull(project, "project");
-        this.skillId = Objects.requireNonNull(skillId, "skillId");
+        this.skill = Objects.requireNonNull(skill, "skill");
         this.required = required;
         this.requiredLevel = requiredLevel;
+    }
+
+    /**
+     * 기술 번호. 지연 로딩 프록시에서도 id만 꺼내므로 skill 테이블을 조회하지 않는다.
+     * 매칭·밸런스(ProjectSnapshotLoader)처럼 번호로 비교하는 곳이 그대로 쓸 수 있게 남겨 둔다.
+     */
+    public Long getSkillId() {
+        return skill.getId();
     }
 
     /** 수정(PUT) 요청에서 받는 요구 기술 한 줄 */

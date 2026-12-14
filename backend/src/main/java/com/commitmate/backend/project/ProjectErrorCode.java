@@ -34,7 +34,9 @@ public enum ProjectErrorCode implements ErrorCode{
     /** B-6: 이미 채워진 자리보다 정원을 적게 줄이려 함 */
     CAPACITY_BELOW_FILLED("PROJECT_015", HttpStatus.CONFLICT, "모집 인원을 현재 충원 수보다 적게 줄일 수 없습니다."),
     /** B-6: 충원된 사람(팀장 포함)이나 지원서가 있는 역할을 지우려 함. 지원서가 이 역할을 가리키고 있어서 지우면 FK가 깨진다 */
-    ROLE_IN_USE("PROJECT_016", HttpStatus.CONFLICT, "팀원이나 지원서가 있는 역할은 삭제할 수 없습니다.");
+    ROLE_IN_USE("PROJECT_016", HttpStatus.CONFLICT, "팀원이나 지원서가 있는 역할은 삭제할 수 없습니다."),
+    /** B-1(#55) 후속: 등록·수정 요청의 요구 기술에 없는 기술 번호가 있음 (프로필의 USER_004와 같은 기준) */
+    SKILL_NOT_FOUND("PROJECT_017", HttpStatus.BAD_REQUEST, "존재하지 않는 기술입니다.");
 
     private final String code;
     private final HttpStatus status;

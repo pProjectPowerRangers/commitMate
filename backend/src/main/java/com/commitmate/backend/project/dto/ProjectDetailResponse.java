@@ -70,9 +70,9 @@ public record ProjectDetailResponse(
     }
 
     /** TODO(A-1 머지 후): 기술 이름·카테고리 추가 */
-    public record SkillResponse(Long skillId, boolean required, int requiredLevel) {
+    public record SkillResponse(Long skillId, String name, boolean required, int requiredLevel) {
         static SkillResponse from(ProjectSkill s) {
-            return new SkillResponse(s.getSkillId(), s.isRequired(), s.getRequiredLevel());
+            return new SkillResponse(s.getSkillId(), s.getSkill().getName(), s.isRequired(), s.getRequiredLevel());
         }
     }
 }
