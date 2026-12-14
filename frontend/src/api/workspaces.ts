@@ -1,0 +1,106 @@
+// 협업 공간 API (백엔드 WorkspaceController) — 명세: docs/api/workspace.md
+// 로그인 필요, 그 프로젝트 팀의 팀원(팀장 포함)만. 아니면 403 COLLAB_001.
+// - GET    /api/workspaces                                → 내 협업 공간 목록 (팀원 2명 이상인 팀)
+// - GET    /api/workspaces/{projectId}                    → 한눈에 보기 (팀원·링크·모임 시간·이번 주 출석)
+// - POST   /api/workspaces/{projectId}/links              → 링크 추가 201
+// - DELETE /api/workspaces/{projectId}/links/{linkId}     → 링크 삭제 204 (팀원 누구나)
+// - POST   /api/workspaces/{projectId}/attendance         → 오늘 체크인 (이미 했으면 그 기록)
+// - GET    /api/workspaces/{projectId}/availability       → 팀원 전원의 가능 시간
+// - PUT    /api/workspaces/{projectId}/availability/me    → 내 가능 시간 저장 204
+// - PUT    /api/workspaces/{projectId}/meeting            → 모임 시간 정하기 (팀장만)
+import { api } from './client'
+import type { ProjectStatus, SkillCategory } from './projects'
+
+export type WorkspaceProject = { id: number; title: string; status: ProjectStatus; startDate: string; endDate: string }
+
+export type WorkspaceMember = { userId: number; name: string; role: SkillCategory; leader: boolean }
+
+export type WorkspaceLink = { id: number; title: string; url: string; createdBy: number }
+
+/** 팀장이 고른 주간 모임 시간. dayOfWeek 월=0 ~ 일=6, [startHour, endHour) */
+export type MeetingTime = {
+  dayOfWeek: number
+  startHour: number
+  endHour: number
+  /** 지금 가능 시간 기준으로 그 시간이 모두 되는 팀원 */
+  attendeeIds: number[]
+}
+
+export type AttendanceRecord = { userId: number; date: string; checkedAt: string }
+
+export type WeekAttendance = {
+  /** 이번 주 월요일 (서울 기준) */
+  weekStart: string
+  today: string
+  records: AttendanceRecord[]
+}
+
+export type Workspace = {
+  project: WorkspaceProject
+  myUserId: number
+  leader: boolean
+  members: WorkspaceMember[]
+  links: WorkspaceLink[]
+  meeting: MeetingTime | null
+  attendance: WeekAttendance
+}
+
+export type WorkspaceSummary = {
+  project: WorkspaceProject
+  leader: boolean
+  myRole: SkillCategory
+  members: WorkspaceMember[]
+  todayCheckedIn: number
+  linkCount: number
+  meeting: MeetingTime | null
+  missingAvailabilityCount: number
+}
+
+export type MemberAvailability = { userId: number; name: string; leader: boolean; slots: string | null }
+
+export const workspaceKeys = {
+  list: ['workspaces'] as const,
+  detail: (projectId: number) => ['workspaces', projectId] as const,
+  availability: (projectId: number) => ['workspaces', projectId, 'availability'] as const,
+}
+
+export async function fetchMyWorkspaces(signal?: AbortSignal) {
+  const { data } = await api.get<WorkspaceSummary[]>('/workspaces', { signal })
+  return data
+}
+
+export async function fetchWorkspace(projectId: number, signal?: AbortSignal) {
+  const { data } = await api.get<Workspace>(`/workspaces/${projectId}`, { signal })
+  return data
+}
+
+export async function addLink(projectId: number, request: { title: string; url: string }) {
+  const { data } = await api.post<WorkspaceLink>(`/workspaces/${projectId}/links`, request)
+  return data
+}
+
+export async function deleteLink(projectId: number, linkId: number) {
+  await api.delete(`/workspaces/${projectId}/links/${linkId}`)
+}
+
+export async function checkIn(projectId: number) {
+  const { data } = await api.post<AttendanceRecord>(`/workspaces/${projectId}/attendance`)
+  return data
+}
+
+export async function fetchAvailability(projectId: number, signal?: AbortSignal) {
+  const { data } = await api.get<{ members: MemberAvailability[] }>(`/workspaces/${projectId}/availability`, { signal })
+  return data.members
+}
+
+export async function saveMyAvailability(projectId: number, slots: string) {
+  await api.put(`/workspaces/${projectId}/availability/me`, { slots })
+}
+
+export async function chooseMeetingTime(
+  projectId: number,
+  request: { dayOfWeek: number; startHour: number; endHour: number },
+) {
+  const { data } = await api.put<MeetingTime>(`/workspaces/${projectId}/meeting`, request)
+  return data
+}

@@ -11,8 +11,10 @@ import ProjectListPage from '../pages/ProjectListPage'
 import ProjectManagePage from '../pages/ProjectManagePage'
 import SignupPage from '../pages/SignupPage'
 import UserProfilePage from '../pages/UserProfilePage'
+import WorkspaceListPage from '../pages/WorkspaceListPage'
+import WorkspacePage from '../pages/WorkspacePage'
 
-// MVP 8화면 = 10경로 (로그인/회원가입, 등록/수정이 각각 경로 2개)
+// MVP 8화면 = 10경로 (로그인/회원가입, 등록/수정이 각각 경로 2개) + 협업 공간 2경로(목록·상세)
 // 공개 화면은 비로그인도 볼 수 있고, RequireAuth 아래는 로그인이 필요하다.
 export const router = createBrowserRouter([
   {
@@ -34,6 +36,9 @@ export const router = createBrowserRouter([
           { path: 'projects/:projectId/edit', element: <ProjectFormPage /> },
           { path: 'projects/:projectId/manage', element: <ProjectManagePage /> },
           { path: 'mypage', element: <MyPage /> },
+          // 협업 공간: 목록과 팀별 상세 (팀원만)
+          { path: 'workspaces', element: <WorkspaceListPage /> },
+          { path: 'workspaces/:projectId', element: <WorkspacePage /> },
         ],
       },
 

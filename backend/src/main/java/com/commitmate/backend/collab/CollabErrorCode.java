@@ -1,0 +1,26 @@
+package com.commitmate.backend.collab;
+
+import com.commitmate.backend.global.exception.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+/**
+ * 협업 공간 에러 코드. 응답 모양은 { "code": "COLLAB_001", "message": "..." }.
+ */
+@Getter
+@RequiredArgsConstructor
+public enum CollabErrorCode implements ErrorCode {
+
+    NOT_TEAM_MEMBER("COLLAB_001", HttpStatus.FORBIDDEN, "이 팀의 팀원만 협업 공간에 들어올 수 있습니다."),
+    LEADER_ONLY("COLLAB_002", HttpStatus.FORBIDDEN, "모임 시간은 팀장만 정할 수 있습니다."),
+    LINK_NOT_FOUND("COLLAB_003", HttpStatus.NOT_FOUND, "링크를 찾을 수 없습니다."),
+    INVALID_SLOTS("COLLAB_004", HttpStatus.BAD_REQUEST, "가능 시간 형식이 올바르지 않습니다."),
+    INVALID_MEETING("COLLAB_005", HttpStatus.BAD_REQUEST, "모임 시간이 올바르지 않습니다."),
+    INVALID_LINK("COLLAB_006", HttpStatus.BAD_REQUEST, "링크 주소는 http:// 또는 https://로 시작해야 합니다."),
+    TOO_MANY_LINKS("COLLAB_007", HttpStatus.CONFLICT, "링크는 팀마다 30개까지 추가할 수 있습니다.");
+
+    private final String code;
+    private final HttpStatus status;
+    private final String message;
+}
