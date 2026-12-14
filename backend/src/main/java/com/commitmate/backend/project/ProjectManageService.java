@@ -22,7 +22,8 @@ import java.util.List;
  *
  * <p>검사 순서는 C-3과 같다: 없음 404 → 팀장 아님 403 → 상태·규칙 409.
  *
- * <p>동시성 (C-6): 모든 메서드가 프로젝트 행을 SELECT ... FOR UPDATE로 먼저 잠근다 (승인과 같은 잠금).
+ * <p>동시성 (C-6): 모든 메서드가 프로젝트 행을 SELECT ... FOR UPDATE로 먼저 잠근다
+ * (승인과 같은 잠금. 승인 lock-mode가 PESSIMISTIC일 때 — 기본값).
  * 잠그지 않으면 "A 정원 줄이기"와 "B 마지막 자리 승인"이 동시에 들어올 때 둘 다 옛 상태를 보고
  * isAllRolesFull()을 false로 판단해서, 정원은 다 찼는데 모집 중 + 검토 중 지원서가 남는다 (MySQL 30판 중 30판 재현).
  * READ COMMITTED: MySQL 기본(REPEATABLE READ)은 처음 읽은 순간의 스냅샷을 계속 보여 줘서,
