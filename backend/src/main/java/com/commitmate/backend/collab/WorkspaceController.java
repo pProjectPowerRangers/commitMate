@@ -1,0 +1,87 @@
+package com.commitmate.backend.collab;
+
+import com.commitmate.backend.collab.dto.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 협업 공간 (D). 로그인 필요, 팀원(팀장 포함)만. 사용자는 토큰으로 정해진다.
+ * 명세: docs/api/workspace.md
+ */
+@Tag(name = "Workspace", description = "협업 공간")
+@RestController
+@RequestMapping("/api/workspaces")
+@RequiredArgsConstructor
+public class WorkspaceController {
+
+    private final WorkspaceService workspaceService;
+
+    @Operation(summary = "내 협업 공간 목록", description = "내가 속한 팀 중 팀원이 2명 이상인 프로젝트. 최근 합류 먼저.")
+    @GetMapping
+    public List<WorkspaceSummaryResponse> myWorkspaces(@Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.getMyWorkspaces(userId);
+    }
+
+    @Operation(summary = "한눈에 보기", description = "팀원·링크·모임 시간·이번 주 출석을 한 번에.")
+    @GetMapping("/{projectId}")
+    public WorkspaceResponse workspace(@PathVariable Long projectId,
+                                       @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.getWorkspace(projectId, userId);
+    }
+
+    @Operation(summary = "링크 추가", description = "팀원 누구나. 주소는 http(s)://로 시작, 팀마다 30개까지.")
+    @PostMapping("/{projectId}/links")
+    public ResponseEntity<LinkResponse> addLink(@PathVariable Long projectId,
+                                                @Valid @RequestBody LinkCreateRequest request,
+                                                @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(workspaceService.addLink(projectId, userId, request));
+    }
+
+    @Operation(summary = "링크 삭제", description = "팀원 누구나.")
+    @DeleteMapping("/{projectId}/links/{linkId}")
+    public ResponseEntity<Void> deleteLink(@PathVariable Long projectId, @PathVariable Long linkId,
+                                           @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        workspaceService.deleteLink(projectId, linkId, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "오늘 체크인", description = "하루 한 번. 이미 했으면 그 기록을 그대로 돌려준다.")
+    @PostMapping("/{projectId}/attendance")
+    public AttendanceResponse.Record checkIn(@PathVariable Long projectId,
+                                             @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.checkIn(projectId, userId);
+    }
+
+    @Operation(summary = "팀 가능 시간", description = "팀원 전원의 주간 가능 시간. 아직 안 적은 팀원은 slots = null.")
+    @GetMapping("/{projectId}/availability")
+    public AvailabilityResponse availability(@PathVariable Long projectId,
+                                             @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.getAvailability(projectId, userId);
+    }
+
+    @Operation(summary = "내 가능 시간 저장", description = "slots: '0'/'1' 105글자 (요일 7 × 9~23시 15칸, 칸 = 요일×15 + (시−9), 월=0).")
+    @PutMapping("/{projectId}/availability/me")
+    public ResponseEntity<Void> updateMyAvailability(@PathVariable Long projectId,
+                                                     @Valid @RequestBody AvailabilityUpdateRequest request,
+                                                     @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        workspaceService.updateMyAvailability(projectId, userId, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "모임 시간 정하기", description = "팀장만. 추천 모임 시간 중 하나를 고른다. 다시 고르면 바뀐다.")
+    @PutMapping("/{projectId}/meeting")
+    public MeetingResponse chooseMeetingTime(@PathVariable Long projectId,
+                                             @Valid @RequestBody MeetingTimeRequest request,
+                                             @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.chooseMeetingTime(projectId, userId, request);
+    }
+}

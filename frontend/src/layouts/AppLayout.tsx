@@ -1,4 +1,4 @@
-import { ActionIcon, Anchor, AppShell, Button, Container, Group, Loader, Tooltip } from '@mantine/core'
+import { ActionIcon, Anchor, AppShell, Button, Container, Group, Indicator, Loader, Tooltip } from '@mantine/core'
 import { Link, NavLink, Outlet } from 'react-router'
 import { logout, retryRestoreSession } from '../api/auth'
 import { useSession } from '../auth/useSession'
@@ -13,13 +13,15 @@ function BellIcon() {
   )
 }
 
-function NavButton({ to, label }: { to: string; label: string }) {
+function NavButton({ to, label, isNew = false }: { to: string; label: string; isNew?: boolean }) {
   return (
     <NavLink to={to} end={to === '/'}>
       {({ isActive }) => (
-        <Button component="span" variant={isActive ? 'light' : 'subtle'} size="sm">
-          {label}
-        </Button>
+        <Indicator label="NEW" size={16} color="red" disabled={!isNew} offset={2} fz={10} fw={700}>
+          <Button component="span" variant={isActive ? 'light' : 'subtle'} size="sm">
+            {label}
+          </Button>
+        </Indicator>
       )}
     </NavLink>
   )
@@ -73,6 +75,7 @@ export function AppLayout() {
               <Group gap={4} wrap="nowrap">
                 <NavButton to="/" label="프로젝트 찾기" />
                 <NavButton to="/projects/new" label="프로젝트 등록" />
+                <NavButton to="/workspaces" label="협업 공간" isNew />
                 <NavButton to="/mypage" label="마이페이지" />
               </Group>
             </Group>
