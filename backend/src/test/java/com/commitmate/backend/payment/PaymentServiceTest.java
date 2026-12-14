@@ -304,6 +304,17 @@ class PaymentServiceTest {
         assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.CANCELED);
     }
 
+
+    @Test
+    @DisplayName("PC에서 결제창을 닫으면(USER_CANCEL) CANCELED")
+    void recordFail_windowClosed() {
+        String orderId = order();
+
+        paymentService.recordFail(LEADER, orderId, "USER_CANCEL");
+
+        assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.CANCELED);
+    }
+
     @Test
     @DisplayName("결제창에서 그 밖의 이유로 실패하면 FAILED")
     void recordFail_failed() {
