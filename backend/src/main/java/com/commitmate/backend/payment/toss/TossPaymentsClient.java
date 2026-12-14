@@ -54,7 +54,7 @@ public class TossPaymentsClient {
         } catch (HttpClientErrorException e) { // 토스가 "안 돼"라고 답함 (4xx)
             log.warn("토스 승인 거절 orderId={} body={}", orderId, e.getResponseBodyAsString());
             throw new PaymentException(PaymentErrorCode.CONFIRM_REJECTED, rejectMessage(e));
-        } catch (RestClientException e) { // 답을 못 받음 → 토스에서는 승인됐을 수도 있음 (5단계에서 처리)
+        } catch (RestClientException e) { // 답을 못 받음 → 토스에서는 승인됐을 수도 있음 (PaymentConfirmService가 결제 취소를 시도)
             log.error("토스 승인 응답 없음 orderId={}", orderId, e);
             throw new PaymentException(PaymentErrorCode.TOSS_UNAVAILABLE);
         }
