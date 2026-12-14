@@ -1,6 +1,6 @@
 import { Button, Center, Group, Loader, Stack, Text, Title } from '@mantine/core'
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { confirmPayment } from '../api/payments'
 
@@ -37,9 +37,11 @@ export default function PaymentSuccessPage() {
   const orderId = params.get('orderId')
   const amount = Number(params.get('amount')) // 쿼리는 문자열이라 숫자로 바꾼다. 금액 검사는 서버가 주문 금액과 비교해서 한다
   const projectId = params.get('projectId') // 실패했을 때 돌아갈 곳. 어느 공고를 올릴지는 서버가 주문에 저장된 값으로 정한다
-  const request =
-    paymentKey && orderId && Number.isInteger(amount) && amount > 0 ? { paymentKey, orderId, amount } : null
-
+  // useMemo: URL 값이 같으면 같은 객체를 돌려준다. 그냥 만들면 렌더마다 새 객체라 아래 effect가 매번 다시 실행된다
+  const request = useMemo(
+    () => (paymentKey && orderId && Number.isInteger(amount) && amount > 0 ? { paymentKey, orderId, amount } : null),
+    [paymentKey, orderId, amount],
+  )
   const confirm = useMutation({
     mutationFn: confirmPayment,
     meta: { handlesError: true }, // 결과를 이 화면이 직접 보여 준다 (공통 토스트와 겹치지 않게)
@@ -48,11 +50,12 @@ export default function PaymentSuccessPage() {
   // StrictMode(개발 모드)는 effect를 두 번 실행한다. 승인 요청이 동시에 두 번 가면 두 번째가 409 PAY_004를 받고,
   // useMutation은 마지막 요청의 결과를 보여 줘서 "돈은 나갔는데 실패 화면"이 된다. ref는 두 번째 실행에도 남아 있어 한 번만 보낸다
   const started = useRef(false)
+  const { mutate } = confirm // useMutation의 mutate는 렌더가 바뀌어도 같은 함수다
   useEffect(() => {
     if (started.current) return
     started.current = true
-    if (request) confirm.mutate(request)
-  }, [])
+    if (request) mutate(request)
+  }, [request, mutate])
 
   if (!request) {
     return (

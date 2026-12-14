@@ -23,7 +23,7 @@ export default function PaymentFailPage() {
     if (recorded.current || !orderId) return
     recorded.current = true
     void recordPaymentFail(orderId, code).catch(() => undefined)
-  }, [])
+  }, [orderId,code])
 
   return (
     <Center mih={320}>
