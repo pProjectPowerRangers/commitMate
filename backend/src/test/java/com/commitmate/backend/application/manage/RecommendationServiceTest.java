@@ -16,6 +16,7 @@ import com.commitmate.backend.project.ProjectRepository;
 import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -51,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")   // 쿼리 수 측정용
 @Import({JpaAuditingConfig.class, TimeConfig.class, MatchingConfig.class, MatchingService.class,
-        ProjectService.class, TeamService.class, ProjectSnapshotLoader.class, MyMatchService.class,
+        ProjectService.class, SkillService.class, TeamService.class, ProjectSnapshotLoader.class, MyMatchService.class,
         RecommendationService.class})
 @DisplayName("홈 나에게 맞는 프로젝트 (C-11)")
 class RecommendationServiceTest {
@@ -201,11 +202,11 @@ class RecommendationServiceTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 2);
         project.addRole(SkillCategory.FRONTEND, 2);
-        project.addSkill(java.getId(), true, 2);
-        project.addSkill(spring.getId(), true, 2);
+        project.addSkill(java, true, 2);
+        project.addSkill(spring, true, 2);
         if (needsReact) {
-            project.addSkill(react.getId(), true, 2);
-            project.addSkill(docker.getId(), false, 2);
+            project.addSkill(react, true, 2);
+            project.addSkill(docker, false, 2);
         }
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
