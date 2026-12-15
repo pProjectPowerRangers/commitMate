@@ -1,4 +1,4 @@
-import { Anchor, Badge, Box, Button, Center, Group, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core'
+import { Anchor, Badge, Box, Button, Card, Center, Group, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../api/errors'
@@ -14,9 +14,14 @@ import { LinksCard } from './workspace/LinksCard'
 import { ProgressCard } from './workspace/ProgressCard'
 import { ScheduleTab } from './workspace/ScheduleTab'
 
-type TabValue = 'overview' | 'schedule'
+type TabValue = 'overview' | 'schedule' | 'links'
 
-/** 링크 모음 아래: 팀장이 고른 이번 주 모임 시간 */
+/** 주소의 ?tab= 값을 탭으로 바꾼다. 모르는 값이면 한눈에 보기 */
+function toTab(value: string | null): TabValue {
+  return value === 'schedule' || value === 'links' ? value : 'overview'
+}
+
+/** 팀장이 고른 이번 주 모임 시간 */
 function MeetingBox({ workspace, onOpenSchedule }: { workspace: Workspace; onOpenSchedule: () => void }) {
   const { meeting, members, leader } = workspace
   const all = meeting && meeting.attendeeIds.length === members.length
@@ -55,11 +60,23 @@ function MeetingBox({ workspace, onOpenSchedule }: { workspace: Workspace; onOpe
   )
 }
 
-/** 협업 공간 상세: 한눈에 보기(진행 단계·링크·출석·모임 시간) / 일정 맞추기 (팀원만, 로그인 필요) */
+/** 한눈에 보기 왼쪽 칸: 모임 시간 (링크 카드 아래에 있던 것을 따로 뺐다) */
+function MeetingCard({ workspace, onOpenSchedule }: { workspace: Workspace; onOpenSchedule: () => void }) {
+  return (
+    <Card withBorder radius="md" padding="lg" h="100%">
+      <Stack gap="md">
+        <Title order={4}>모임</Title>
+        <MeetingBox workspace={workspace} onOpenSchedule={onOpenSchedule} />
+      </Stack>
+    </Card>
+  )
+}
+
+/** 협업 공간 상세: 한눈에 보기(진행 단계·모임 시간·출석) / 일정 맞추기 / 링크 (팀원만, 로그인 필요) */
 export default function WorkspacePage() {
   const projectId = Number(useParams().projectId)
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab: TabValue = searchParams.get('tab') === 'schedule' ? 'schedule' : 'overview'
+  const tab = toTab(searchParams.get('tab'))
   const setTab = (value: TabValue) => setSearchParams(value === 'overview' ? {} : { tab: value }, { replace: true })
 
   const workspace = useQuery({
@@ -125,7 +142,7 @@ export default function WorkspacePage() {
         </Group>
       </Group>
 
-      <Tabs value={tab} onChange={(value) => setTab(value === 'schedule' ? 'schedule' : 'overview')} keepMounted={false}>
+      <Tabs value={tab} onChange={(value) => setTab(toTab(value))} keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="overview" fz="md" px="lg">
             한눈에 보기
@@ -133,17 +150,19 @@ export default function WorkspacePage() {
           <Tabs.Tab value="schedule" fz="md" px="lg">
             일정 맞추기
           </Tabs.Tab>
+          <Tabs.Tab value="links" fz="md" px="lg">
+            링크{' '}
+            <Text span c="dimmed" fz="sm">
+              {data.links.length}
+            </Text>
+          </Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="overview" pt="lg">
           <Stack gap="lg">
             <ProgressCard workspace={data} />
             <SimpleGrid cols={2} spacing="lg">
-              <LinksCard
-                projectId={project.id}
-                links={data.links}
-                footer={<MeetingBox workspace={data} onOpenSchedule={() => setTab('schedule')} />}
-              />
+              <MeetingCard workspace={data} onOpenSchedule={() => setTab('schedule')} />
               <AttendanceCard workspace={data} />
             </SimpleGrid>
           </Stack>
@@ -151,6 +170,11 @@ export default function WorkspacePage() {
 
         <Tabs.Panel value="schedule" pt="lg">
           <ScheduleTab workspace={data} />
+        </Tabs.Panel>
+
+        <Tabs.Panel value="links" pt="lg">
+          {/* 모임 시간은 한눈에 보기로 옮겨서 링크 카드 아래(footer)는 비운다 */}
+          <LinksCard projectId={project.id} links={data.links} footer={null} />
         </Tabs.Panel>
       </Tabs>
     </Stack>
