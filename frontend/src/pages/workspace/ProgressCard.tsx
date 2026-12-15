@@ -1,7 +1,21 @@
-import { ActionIcon, Button, Card, Group, Modal, Select, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
+import {
+  ActionIcon,
+  Box,
+  Button,
+  Card,
+  Group,
+  Modal,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+  Tooltip,
+  UnstyledButton,
+} from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { Fragment, useState, type CSSProperties, type FormEvent } from 'react'
 import { updateProgress, type Progress, type Workspace } from '../../api/workspaces'
 import { DEFAULT_STAGES, MAX_STAGES, MIN_STAGES, STAGE_NAME_MAX } from '../../constants/progress'
 
@@ -136,12 +150,83 @@ function EditProgressModal({
   )
 }
 
-/** 협업 공간 맨 위: 프로젝트 진행 단계 (F14). 팀장은 단계를 눌러 바로 옮기거나 목록을 수정한다. 팀원은 보기만 */
+/** 단계 상자의 상태: 끝남 / 지금 / 아직. 마지막 단계에 오면 전부 끝난 것으로 본다 (#125 리뷰) */
+type StepState = 'done' | 'current' | 'todo'
+
+function stepState(index: number, currentIndex: number, isLast: boolean): StepState {
+  if (isLast || index < currentIndex) return 'done'
+  return index === currentIndex ? 'current' : 'todo'
+}
+
+const STEP_STYLES: Record<StepState, CSSProperties> = {
+  done: {
+    background: 'var(--mantine-color-teal-0)',
+    border: '1px solid var(--mantine-color-teal-4)',
+    color: 'var(--mantine-color-teal-9)',
+  },
+  current: {
+    background: 'var(--mantine-color-blue-6)',
+    border: '1px solid var(--mantine-color-blue-6)',
+    color: 'var(--mantine-color-white)',
+    fontWeight: 700,
+  },
+  todo: {
+    background: 'var(--mantine-color-gray-0)',
+    border: '1px dashed var(--mantine-color-gray-4)',
+    color: 'var(--mantine-color-gray-6)',
+  },
+}
+
+// 상자들이 남는 너비를 똑같이 나눠 가지되, 너무 좁아지면 다음 줄로 넘어간다 (단계 최대 10개)
+const STEP_SLOT: CSSProperties = { flex: '1 1 0', minWidth: 88 }
+
+/** 단계 상자 하나. onClick이 있으면(팀장, 지금 단계가 아님) 눌러서 그 단계로 옮긴다 */
+function StepBox({ name, state, onClick }: { name: string; state: StepState; onClick?: () => void }) {
+  const box = (
+    <Box
+      px="sm"
+      py={8}
+      ta="center"
+      fz="sm"
+      title={name}
+      aria-current={state === 'current' ? 'step' : undefined}
+      style={{ ...STEP_STYLES[state], borderRadius: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+    >
+      {state === 'done' && '✓ '}
+      {name}
+    </Box>
+  )
+
+  if (!onClick) return <div style={STEP_SLOT}>{box}</div>
+  return (
+    <Tooltip label="이 단계로 옮기기" openDelay={300}>
+      <UnstyledButton onClick={onClick} style={STEP_SLOT} aria-label={`${name} 단계로 옮기기`}>
+        {box}
+      </UnstyledButton>
+    </Tooltip>
+  )
+}
+
+/** 상자 사이의 선. 앞 단계까지 끝났으면 초록, 아니면 회색 */
+function Connector({ filled }: { filled: boolean }) {
+  return (
+    <Box
+      w={16}
+      h={2}
+      style={{ flexShrink: 0, background: filled ? 'var(--mantine-color-teal-4)' : 'var(--mantine-color-gray-3)' }}
+    />
+  )
+}
+
+/** 협업 공간 맨 위: 프로젝트 진행 단계 (F14). 팀장은 상자를 눌러 바로 옮기거나 목록을 수정한다. 팀원은 보기만 */
 export function ProgressCard({ workspace }: { workspace: Workspace }) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
   const { project, progress, leader } = workspace
   const { stages, currentIndex } = progress
+  const isLast = currentIndex === stages.length - 1
+  // 완료 % = 끝난 단계 수 ÷ 전체. 마지막 단계에 오면 100%
+  const percent = isLast ? 100 : Math.round((currentIndex / stages.length) * 100)
 
   const move = useMutation({
     mutationFn: (index: number) => updateProgress(project.id, { stages, currentIndex: index }),
@@ -153,31 +238,39 @@ export function ProgressCard({ workspace }: { workspace: Workspace }) {
   return (
     <Card withBorder radius="md" padding="lg">
       <Stack gap="md">
-        <Group justify="space-between" align="flex-start">
-          <div>
-            <Title order={4}>진행 단계</Title>
-            <Text size="sm" c="dimmed">
-              지금 <b>{stages[currentIndex]}</b> 단계예요 ({currentIndex + 1}/{stages.length})
-              {leader && ' · 단계를 누르면 그 단계로 옮겨요'}
-            </Text>
-          </div>
-          {leader && (
-            <Button variant="default" size="xs" onClick={() => setEditing(true)}>
-              단계 수정
-            </Button>
-          )}
+        <Group justify="space-between" align="center">
+          <Title order={4}>진행 단계</Title>
+          <Group gap="md" align="center">
+            <Group gap={4} align="baseline">
+              <Text fw={700} fz={26} lh={1} c={isLast ? 'teal.7' : 'blue.7'}>
+                {percent}%
+              </Text>
+              <Text size="sm" c="dimmed">
+                완료
+              </Text>
+            </Group>
+            {leader && (
+              <Button variant="default" size="xs" onClick={() => setEditing(true)}>
+                단계 수정
+              </Button>
+            )}
+          </Group>
         </Group>
 
-        {/* onStepClick이 없으면(팀원, 저장 중) 단계를 눌러도 아무 일도 없다 */}
-        <Stepper
-          active={currentIndex}
-          size="sm"
-          onStepClick={leader && !move.isPending ? (index) => move.mutate(index) : undefined}
-        >
+        <Group gap={0} wrap="wrap" align="center" style={{ rowGap: 8 }}>
           {stages.map((name, index) => (
-            <Stepper.Step key={index} label={name} />
+            <Fragment key={index}>
+              {index > 0 && <Connector filled={isLast || index <= currentIndex} />}
+              <StepBox
+                name={name}
+                state={stepState(index, currentIndex, isLast)}
+                onClick={
+                  leader && index !== currentIndex && !move.isPending ? () => move.mutate(index) : undefined
+                }
+              />
+            </Fragment>
           ))}
-        </Stepper>
+        </Group>
       </Stack>
 
       {editing && <EditProgressModal projectId={project.id} progress={progress} onClose={() => setEditing(false)} />}
