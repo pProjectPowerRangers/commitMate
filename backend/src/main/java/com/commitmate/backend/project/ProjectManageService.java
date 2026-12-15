@@ -5,6 +5,7 @@ import com.commitmate.backend.project.dto.ProjectStatusResponse;
 import com.commitmate.backend.project.dto.ProjectUpdateRequest;
 import com.commitmate.backend.team.TeamService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class ProjectManageService {
     private final TeamService teamService;
     private final ProjectApplications projectApplications;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;   // B-8 완료 이벤트 → 협업 온도
 
     /**
      * 모집글을 고친다. 모집 중일 때만 (아니면 409 PROJECT_011).
@@ -94,6 +96,8 @@ public class ProjectManageService {
             }
             case COMPLETED -> {
                 project.complete(LocalDateTime.now(clock));
+                // B-8: 끝까지 함께한 팀원 온도 +0.2. 같은 트랜잭션에서 처리된다 (ProjectCompletedEvent 주석)
+                eventPublisher.publishEvent(new ProjectCompletedEvent(project.getId(), project.getCompletedAt()));
                 yield 0;
             }
             case RECRUITING -> throw new ProjectException(ProjectErrorCode.INVALID_STATUS_TRANSITION);

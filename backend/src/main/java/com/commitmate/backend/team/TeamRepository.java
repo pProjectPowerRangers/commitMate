@@ -22,4 +22,9 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     @EntityGraph(attributePaths = {"project", "members"})
     @Query("select t from Team t where exists (select m from TeamMember m where m.team = t and m.userId = :userId)")
     List<Team> findAllByMemberUserId(@Param("userId") Long userId);
+
+    /** B-8 프로필 "완료한 프로젝트 수": 내가 팀원(팀장 포함)이고 프로젝트가 COMPLETED인 팀 수 */
+    @Query("select count(t) from Team t where t.project.status = com.commitmate.backend.project.ProjectStatus.COMPLETED"
+            + " and exists (select m from TeamMember m where m.team = t and m.userId = :userId)")
+    long countCompletedByMemberUserId(@Param("userId") Long userId);
 }
