@@ -101,6 +101,14 @@ public class WorkspaceController {
         return ResponseEntity.status(HttpStatus.CREATED).body(workspaceService.addTask(projectId, userId, request));
     }
 
+    @Operation(summary = "할 일 수정", description = "팀원 누구나. 제목·담당자·마감일을 통째로 바꾼다 (상태는 그대로). 담당자·마감일을 비우려면 null.")
+    @PutMapping("/{projectId}/tasks/{taskId}")
+    public TaskResponse editTask(@PathVariable Long projectId, @PathVariable Long taskId,
+                                 @Valid @RequestBody TaskUpdateRequest request,
+                                 @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.editTask(projectId, taskId, userId, request);
+    }
+
     @Operation(summary = "할 일 상태 바꾸기", description = "팀원 누구나. status: TODO / IN_PROGRESS / DONE")
     @PatchMapping("/{projectId}/tasks/{taskId}")
     public TaskResponse changeTaskStatus(@PathVariable Long projectId, @PathVariable Long taskId,

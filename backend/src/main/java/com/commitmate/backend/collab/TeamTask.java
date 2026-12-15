@@ -58,4 +58,10 @@ public class TeamTask extends BaseEntity {
     public void changeStatus(TaskStatus status) {
         this.status = Objects.requireNonNull(status, "status");
     }
+
+    public void edit(String title, Long assigneeId, LocalDate dueDate) {
+        this.title = Objects.requireNonNull(title, "title");
+        this.assigneeId = assigneeId;
+        this.dueDate = dueDate;
+    }
 }

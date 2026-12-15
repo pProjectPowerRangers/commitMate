@@ -245,15 +245,22 @@ public class WorkspaceService {
     @Transactional
     public TaskResponse addTask(Long projectId, Long userId, TaskCreateRequest request) {
         requireMember(projectId, userId);
-        Long assigneeId = request.assigneeId();
-        if (assigneeId != null && !teamService.isMember(projectId, assigneeId)) {
-            throw new CollabException(CollabErrorCode.INVALID_ASSIGNEE);
-        }
+        requireAssignee(projectId, request.assigneeId());
         if (taskRepository.countByProjectId(projectId) >= MAX_TASKS) {
             throw new CollabException(CollabErrorCode.TOO_MANY_TASKS);
         }
         TeamTask task = taskRepository.save(
-                new TeamTask(projectId, request.title().strip(), assigneeId, request.dueDate(), userId));
+                new TeamTask(projectId, request.title().strip(), request.assigneeId(), request.dueDate(), userId));
+        return TaskResponse.from(task);
+    }
+
+    /** 팀원 누구나. 제목·담당자·마감일을 통째로 바꾼다 (상태는 그대로). 담당자 규칙은 만들 때와 같다 */
+    @Transactional
+    public TaskResponse editTask(Long projectId, Long taskId, Long userId, TaskUpdateRequest request) {
+        requireMember(projectId, userId);
+        requireAssignee(projectId, request.assigneeId());
+        TeamTask task = findTask(projectId, taskId);
+        task.edit(request.title().strip(), request.assigneeId(), request.dueDate());
         return TaskResponse.from(task);
     }
 
@@ -271,6 +278,13 @@ public class WorkspaceService {
     public void deleteTask(Long projectId, Long taskId, Long userId) {
         requireMember(projectId, userId);
         taskRepository.delete(findTask(projectId, taskId));
+    }
+
+    /** 담당자는 없어도 되지만, 있으면 이 팀 팀원이어야 한다. 아니면 400 COLLAB_011 */
+    private void requireAssignee(Long projectId, Long assigneeId) {
+        if (assigneeId != null && !teamService.isMember(projectId, assigneeId)) {
+            throw new CollabException(CollabErrorCode.INVALID_ASSIGNEE);
+        }
     }
 
     private TeamTask findTask(Long projectId, Long taskId) {

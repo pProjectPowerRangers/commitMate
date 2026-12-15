@@ -3,6 +3,7 @@ package com.commitmate.backend.collab;
 import com.commitmate.backend.collab.dto.TaskCreateRequest;
 import com.commitmate.backend.collab.dto.TaskResponse;
 import com.commitmate.backend.collab.dto.TaskStatusRequest;
+import com.commitmate.backend.collab.dto.TaskUpdateRequest;
 import com.commitmate.backend.common.JpaAuditingConfig;
 import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.matching.TimeSlot;
@@ -141,6 +142,46 @@ class WorkspaceTaskTest {
         assertNotMember(() -> workspaceService.addTask(p, outsider, new TaskCreateRequest("몰래", null, null)));
         assertNotMember(() -> workspaceService.changeTaskStatus(p, taskId, outsider, new TaskStatusRequest(TaskStatus.DONE)));
         assertNotMember(() -> workspaceService.deleteTask(p, taskId, outsider));
+    }
+
+    @Test @DisplayName("팀원 누구나 제목·담당자·마감일을 고치고, 상태는 그대로, null을 보내면 담당자·마감일이 비워진다")
+    void editTask() {
+        Long taskId = workspaceService.addTask(p, leader,
+                new TaskCreateRequest("ERD", leader, LocalDate.now(clock).plusDays(1))).id();
+        workspaceService.changeTaskStatus(p, taskId, leader, new TaskStatusRequest(TaskStatus.IN_PROGRESS));
+        LocalDate later = LocalDate.now(clock).plusDays(5);
+
+        workspaceService.editTask(p, taskId, member, new TaskUpdateRequest("  ERD 다시  ", member, later));
+        em.flush();
+        em.clear();
+
+        TaskResponse edited = workspaceService.getWorkspace(p, leader).tasks().get(0);
+        assertThat(edited.title()).isEqualTo("ERD 다시");
+        assertThat(edited.assigneeId()).isEqualTo(member);
+        assertThat(edited.dueDate()).isEqualTo(later);
+        assertThat(edited.status()).isEqualTo(TaskStatus.IN_PROGRESS);   // 고쳐도 상태는 그대로
+
+        workspaceService.editTask(p, taskId, member, new TaskUpdateRequest("ERD 다시", null, null));
+        em.flush();
+        em.clear();
+
+        TaskResponse cleared = workspaceService.getWorkspace(p, leader).tasks().get(0);
+        assertThat(cleared.assigneeId()).isNull();
+        assertThat(cleared.dueDate()).isNull();
+    }
+
+    @Test @DisplayName("고칠 때도 담당자는 팀원만(400 COLLAB_011), 다른 팀 할 일은 404 COLLAB_010, 외부인은 403 COLLAB_001")
+    void editRules() {
+        Long taskId = workspaceService.addTask(p, leader, new TaskCreateRequest("ERD", null, null)).id();
+        Long otherTaskId = workspaceService.addTask(other, outsider, new TaskCreateRequest("남의 할 일", null, null)).id();
+
+        assertThatThrownBy(() -> workspaceService.editTask(p, taskId, leader, new TaskUpdateRequest("ERD", outsider, null)))
+                .isInstanceOf(CollabException.class)
+                .extracting("errorCode").isEqualTo(CollabErrorCode.INVALID_ASSIGNEE);
+        assertThatThrownBy(() -> workspaceService.editTask(p, otherTaskId, leader, new TaskUpdateRequest("내 것", null, null)))
+                .isInstanceOf(CollabException.class)
+                .extracting("errorCode").isEqualTo(CollabErrorCode.TASK_NOT_FOUND);
+        assertNotMember(() -> workspaceService.editTask(p, taskId, outsider, new TaskUpdateRequest("몰래", null, null)));
     }
 
     @Test @DisplayName("팀마다 100개까지, 101번째는 409 COLLAB_012")
