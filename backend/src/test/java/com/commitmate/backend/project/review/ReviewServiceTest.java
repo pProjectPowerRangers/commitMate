@@ -19,6 +19,7 @@ import com.commitmate.backend.project.review.dto.ReviewRequestResponse;
 import com.commitmate.backend.project.review.dto.ReviewTargetsResponse;
 import com.commitmate.backend.project.review.dto.ReviewTargetsResponse.Status;
 import com.commitmate.backend.project.review.dto.TemperatureResponse;
+import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
 import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
@@ -89,6 +90,7 @@ class ReviewServiceTest {
     Long late;
     Long outsider;
     Long projectId;
+    int skillSeq;   // 요구 기술 이름이 유니크라 프로젝트마다 다른 이름을 쓴다
 
     @BeforeEach
     void setUp() {
@@ -121,7 +123,9 @@ class ReviewServiceTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 3);
         project.addRole(SkillCategory.FRONTEND, 2);
-        project.addSkill(1L, true, 2);
+        Skill required = new Skill("Req-B8-" + (++skillSeq), SkillCategory.BACKEND);
+        em.persist(required);   // project_skill이 FK로 가리키므로 먼저 저장 (#107)
+        project.addSkill(required, true, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
 

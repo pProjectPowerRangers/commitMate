@@ -7,7 +7,9 @@ import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectRepository;
 import com.commitmate.backend.project.review.dto.ReviewCreateRequest;
+import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillRepository;
 import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
@@ -64,6 +66,7 @@ class ReviewConcurrencyTest {
     @Autowired TeamRepository teamRepository;
     @Autowired UserRepository userRepository;
     @Autowired PeerReviewRepository reviewRepository;
+    @Autowired SkillRepository skillRepository;
     @Autowired ReviewService reviewService;
     @Autowired Clock clock;
 
@@ -81,7 +84,8 @@ class ReviewConcurrencyTest {
                     .weeklyHours(10).timeSlots(Set.of(TimeSlot.WEEKEND))
                     .build();
             project.addRole(SkillCategory.BACKEND, THREADS + 1);
-            project.addSkill(1L, true, 2);
+            // project_skill이 FK로 가리키므로 먼저 저장 (#107). 기술 이름이 유니크라 테스트마다 다른 이름
+            project.addSkill(skillRepository.save(new Skill("Req-" + prefix, SkillCategory.BACKEND)), true, 2);
             project.assignLeaderRole(SkillCategory.BACKEND);
             projectRepository.save(project);
 

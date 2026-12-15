@@ -152,9 +152,9 @@ public class ReviewDataInitializer implements ApplicationRunner {
                 .build();
         project.addRole(BACKEND, 2);
         project.addRole(FRONTEND, 2);
-        project.addSkill(skill("Java").getId(), true, 2);
-        project.addSkill(skill("Spring Boot").getId(), true, 2);
-        project.addSkill(skill("React").getId(), true, 2);
+        project.addSkill(skill("Java"), true, 2);
+        project.addSkill(skill("Spring Boot"), true, 2);
+        project.addSkill(skill("React"), true, 2);
         return project;
     }
 
