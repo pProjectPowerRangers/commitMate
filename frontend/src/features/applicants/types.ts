@@ -33,7 +33,8 @@ export interface SkillSummary {
 /** 목록 카드 한 줄 */
 export interface ApplicantListItem {
   applicationId: number
-  applicant: { userId: number; nickname: string }   // 객체 안에 객체
+  /** temperature: 협업 온도(B-8), 사용자 정보가 없으면 null */
+  applicant: { userId: number; nickname: string; temperature: number | null }   // 객체 안에 객체
   /** code는 역할 enum("FRONTEND"). 화면 글자는 ROLE_LABELS[code]로 (name은 서버가 붙여 준 한국어, 예비용) */
   role: { roleId: number; code: SkillCategory; name: string }
   status: ApplicationStatus

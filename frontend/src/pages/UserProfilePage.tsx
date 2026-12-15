@@ -5,6 +5,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { fetchUserProfile, type Profile } from '../api/profile'
 import { useSession } from '../auth/useSession'
 import { PageLoader } from '../components/PageLoader'
+import { CollabTemperatureSection } from '../components/review/CollabTemperatureSection'
 import { ServerUnavailable } from '../components/ServerUnavailable'
 import { FIELD_LABELS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
 import { LEVEL_LABELS } from '../constants/levels'
@@ -29,7 +30,7 @@ function Empty({children}: { children: ReactNode }) {
   )
 }
 
-/** 프로필 본문: 기본 정보 → 기술 → 관심 분야 → 가능 시간 */
+/** 프로필 본문: 기본 정보 → 협업 온도 → 기술 → 관심 분야 → 가능 시간 */
 function ProfileView({profile}: { profile: Profile }) {
   const subtitle = [profile.major, profile.grade ? `${profile.grade}학년` : null].filter(Boolean).join(' · ')
 
@@ -53,6 +54,10 @@ function ProfileView({profile}: { profile: Profile }) {
           </Anchor>
         )}
       </Stack>
+
+      <Section title="협업 온도">
+        <CollabTemperatureSection userId={profile.userId}/>
+      </Section>
 
       <Section title="기술">
         {profile.skills.length === 0 ? (

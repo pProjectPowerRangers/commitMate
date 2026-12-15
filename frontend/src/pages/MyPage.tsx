@@ -16,6 +16,7 @@ import {
 import type { ProjectStatus } from '../api/projects'
 import { PageLoader } from '../components/PageLoader'
 import { ProjectCard } from '../components/project/ProjectCard'
+import { ReviewRequestList } from '../components/review/ReviewRequestList'
 import { ROLE_LABELS, STATUS_COLORS, STATUS_LABELS } from '../constants/labels'
 import { shortDate } from '../lib/date'
 
@@ -238,6 +239,9 @@ export default function MyPage() {
           프로필 편집
         </Button>
       </Group>
+
+      {/* B-8: 완료 후 14일 안에 평가할 팀원이 남아 있으면 맨 위에 보여 준다 */}
+      <ReviewRequestList />
 
       <Tabs defaultValue="applications" keepMounted={false}>
         <Tabs.List>

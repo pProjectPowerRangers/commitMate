@@ -19,7 +19,7 @@ export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모�
   applicants: [
     {
       applicationId: 301,
-      applicant: { userId: 41, nickname: '지원자B' },
+      applicant: { userId: 41, nickname: '지원자B', temperature: 36.5 },
       role: { roleId: 22, code: 'FRONTEND', name: '프론트엔드' },
       status: 'PENDING',
       appliedAt: '2026-11-30T14:10:00+09:00',
@@ -34,7 +34,7 @@ export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모�
     },
     {
       applicationId: 300,
-      applicant: { userId: 40, nickname: '지원자A' },
+      applicant: { userId: 40, nickname: '지원자A', temperature: 37.3 },
       role: { roleId: 21, code: 'BACKEND', name: '백엔드' },
       status: 'PENDING',
       appliedAt: '2026-11-30T09:00:00+09:00',

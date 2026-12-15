@@ -9,6 +9,7 @@ import ProjectDetailPage from '../pages/ProjectDetailPage'
 import ProjectFormPage from '../pages/ProjectFormPage'
 import ProjectListPage from '../pages/ProjectListPage'
 import ProjectManagePage from '../pages/ProjectManagePage'
+import ProjectReviewPage from '../pages/ProjectReviewPage'
 import SignupPage from '../pages/SignupPage'
 import UserProfilePage from '../pages/UserProfilePage'
 import WorkspaceListPage from '../pages/WorkspaceListPage'
@@ -35,6 +36,8 @@ export const router = createBrowserRouter([
           { path: 'projects/new', element: <ProjectFormPage /> },
           { path: 'projects/:projectId/edit', element: <ProjectFormPage /> },
           { path: 'projects/:projectId/manage', element: <ProjectManagePage /> },
+          // 팀원 평가 (B-8): 완료된 프로젝트의 팀원만
+          { path: 'projects/:projectId/reviews', element: <ProjectReviewPage /> },
           { path: 'mypage', element: <MyPage /> },
           // 협업 공간: 목록과 팀별 상세 (팀원만)
           { path: 'workspaces', element: <WorkspaceListPage /> },
