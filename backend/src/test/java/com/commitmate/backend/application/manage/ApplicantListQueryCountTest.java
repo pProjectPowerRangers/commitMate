@@ -24,13 +24,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -176,10 +174,10 @@ class ApplicantListQueryCountTest {
     /** (기술, 레벨) 쌍 + 시간대 2개 + 관심 분야 2개를 가진 사용자 */
     Long user(String email, String name, Object... skillLevels) {
         User u = new User(email, "encoded-password", name);
-        ReflectionTestUtils.setField(u, "weeklyHours", 10);
         // 시간대·관심 분야를 꼭 채운다. 비어 있으면 읽을 게 없어 N+1이 안 드러남!
-        ReflectionTestUtils.setField(u, "timeSlots", new HashSet<>(Set.of(TimeSlot.WEEKEND, TimeSlot.WEEKDAY_EVENING)));
-        ReflectionTestUtils.setField(u, "interests", new HashSet<>(Set.of(ProjectField.WEB, ProjectField.AI)));
+        // 리플렉션 대신 프로필 수정과 같은 updateProfile()로 넣는다 (#105 현서 리뷰). 학과·학년·소개·GitHub·희망 역할은 이 테스트와 무관해서 null
+        u.updateProfile(null, null, null, null, null, 10,
+                Set.of(TimeSlot.WEEKEND, TimeSlot.WEEKDAY_EVENING), Set.of(ProjectField.WEB, ProjectField.AI));
         for (int i = 0; i < skillLevels.length; i += 2) {
             u.addSkill((Skill) skillLevels[i], (Integer) skillLevels[i + 1]);
         }
