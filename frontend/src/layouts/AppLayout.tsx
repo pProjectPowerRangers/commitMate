@@ -1,19 +1,17 @@
-import { Anchor, AppShell, Button, Container, Group, Indicator, Loader, Tooltip } from '@mantine/core'
+import { Anchor, AppShell, Button, Container, Group, Loader, Tooltip } from '@mantine/core'
 import { Link, NavLink, Outlet } from 'react-router'
 import { logout, retryRestoreSession } from '../api/auth'
 import { useSession } from '../auth/useSession'
 import { NotificationBell } from '../components/NotificationBell'
 import { DevUserSwitcher } from '../dev/DevUserSwitcher'
 
-function NavButton({ to, label, isNew = false }: { to: string; label: string; isNew?: boolean }) {
+function NavButton({ to, label }: { to: string; label: string }) {
   return (
     <NavLink to={to} end={to === '/'}>
       {({ isActive }) => (
-        <Indicator label="NEW" size={16} color="red" disabled={!isNew} offset={2} fz={10} fw={700}>
-          <Button component="span" variant={isActive ? 'light' : 'subtle'} size="sm">
-            {label}
-          </Button>
-        </Indicator>
+        <Button component="span" variant={isActive ? 'light' : 'subtle'} size="sm">
+          {label}
+        </Button>
       )}
     </NavLink>
   )
@@ -69,7 +67,7 @@ export function AppLayout() {
               <Group gap={4} wrap="nowrap">
                 <NavButton to="/" label="프로젝트 찾기" />
                 <NavButton to="/projects/new" label="프로젝트 등록" />
-                <NavButton to="/workspaces" label="협업 공간" isNew />
+                <NavButton to="/workspaces" label="협업 공간" />
                 <NavButton to="/mypage" label="마이페이지" />
               </Group>
             </Group>
