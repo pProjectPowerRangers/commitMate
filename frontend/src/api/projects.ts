@@ -123,3 +123,16 @@ export async function createProject(request: ProjectCreateRequest) {
   const { data } = await api.post<ProjectDetail>('/projects', request)
   return data
 }
+
+/** 상태 변경 응답 (B-6 ProjectStatusResponse). 마감할 때 자동 거절된 검토 중 지원서 수 */
+export type ProjectStatusResult = { projectId: number; status: ProjectStatus; autoRejectedCount: number }
+
+/**
+ * 팀장이 상태를 바꾼다: CLOSED(마감, 모집 중일 때) · IN_PROGRESS(시작, 마감일 때) · COMPLETED(완료, 진행 중일 때).
+ * 완료하면 팀원 전원 협업 온도 +0.2, 14일 동안 서로 평가할 수 있다 (B-8).
+ * 실패: 403 PROJECT_012(팀장 아님), 409 PROJECT_011·PROJECT_014(순서가 안 맞음)
+ */
+export async function changeProjectStatus(projectId: number, status: Exclude<ProjectStatus, 'RECRUITING'>) {
+  const { data } = await api.patch<ProjectStatusResult>(`/projects/${projectId}/status`, { status })
+  return data
+}

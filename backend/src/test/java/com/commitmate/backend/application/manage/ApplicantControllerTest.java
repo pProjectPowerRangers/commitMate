@@ -43,7 +43,7 @@ class ApplicantControllerTest {
     @Test @DisplayName("목록 200: 명세의 필드 이름, appliedAt은 +09:00, 기여도 null도 그대로")
     void listOk() throws Exception {
         var card = new ApplicantListResponse.Card(301L,
-                new ApplicantListResponse.Applicant(41L, "지원자B"),
+                new ApplicantListResponse.Applicant(41L, "지원자B", 36.5),
                 new ApplicantListResponse.Role(22L, "FRONTEND", "프론트엔드"),
                 ApplicationStatus.PENDING, AT, 47, null,
                 new ApplicantListResponse.Summary(List.of(new ApplicantListResponse.Have("React", true)), List.of("Java"), true),
@@ -56,6 +56,7 @@ class ApplicantControllerTest {
                 .andExpect(jsonPath("$.sort").value("match"))
                 .andExpect(jsonPath("$.teamCoverage.score").value(60))
                 .andExpect(jsonPath("$.applicants[0].applicant.nickname").value("지원자B"))
+                .andExpect(jsonPath("$.applicants[0].applicant.temperature").value(36.5))   // 협업 온도(B-8)
                 .andExpect(jsonPath("$.applicants[0].role.name").value("프론트엔드"))
                 .andExpect(jsonPath("$.applicants[0].appliedAt").value("2026-11-30T14:10:00+09:00"))
                 .andExpect(jsonPath("$.applicants[0].contribution").isEmpty())

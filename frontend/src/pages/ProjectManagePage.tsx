@@ -1,6 +1,7 @@
 import { Badge, Group, Stack, Tabs, Text, Title } from '@mantine/core'
 import { useParams, useSearchParams } from 'react-router'
 import { IS_BALANCE_MOCK } from '../api/balance'
+import { ProjectStatusControl } from '../components/project/ProjectStatusControl'
 import { ApplicantsTab } from '../features/applicants/components/ApplicantsTab'
 import { BoostCard } from '../features/payment/BoostCard'
 import { TeamBalanceTab } from './manage/TeamBalanceTab'
@@ -35,7 +36,11 @@ export default function ProjectManagePage() {
 
   return (
     <Stack gap="md">
-      <Title order={2}>프로젝트 관리 (#{projectId})</Title>
+      <Group justify="space-between" align="center">
+        <Title order={2}>프로젝트 관리 (#{projectId})</Title>
+        {/* 상태 변경(마감·시작·완료)과 완료 뒤 팀원 평가 입구 (B-6·B-8) */}
+        <ProjectStatusControl projectId={projectId} />
+      </Group>
       <BoostCard projectId={projectId} />
 
       {/* keepMounted=false: 보고 있는 탭의 데이터만 불러온다 */}
