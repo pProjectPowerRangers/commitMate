@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Collapse, Group, Stack, Table, Text, Title } from '@mantine/core'
+import { Badge, Button, Card, Collapse, Group, Stack, Table, Text, Title, Tooltip } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -15,17 +15,20 @@ function addDays(date: string, days: number) {
 const dayOfMonth = (date: string) => Number(date.slice(8, 10))
 const timeOf = (isoDateTime: string) => isoDateTime.slice(11, 16)
 
-/** 한눈에 보기 오른쪽 칸: 오늘 체크인 한 줄 + 펼치면 이번 주 출석표 */
+/** 한눈에 보기 오른쪽 칸: 오늘 체크인(한 사람·안 한 사람) + 펼치면 이번 주 출석표 */
 export function AttendanceCard({ workspace }: { workspace: Workspace }) {
   const queryClient = useQueryClient()
   const [weekOpened, { toggle: toggleWeek }] = useDisclosure(false)
-  const { attendance, members, myUserId, project } = workspace
+  const { attendance, members, myUserId, project, meeting } = workspace
   const days = Array.from({ length: 7 }, (_, i) => addDays(attendance.weekStart, i))
   const elapsed = days.filter((day) => day <= attendance.today).length
 
   const checked = new Set(attendance.records.map((r) => `${r.userId}:${r.date}`))
-  const todayRecords = attendance.records.filter((r) => r.date === attendance.today)
   const nameOf = new Map(members.map((m) => [m.userId, m.name]))
+  // 지금 팀원 기준으로 센다: 팀을 나간 사람의 기록이 남아 있어도 "3/2"처럼 넘치지 않게
+  const todayRecords = attendance.records.filter((r) => r.date === attendance.today && nameOf.has(r.userId))
+  const notYet = members.filter((m) => !checked.has(`${m.userId}:${attendance.today}`))
+  const allCheckedIn = members.length > 0 && notYet.length === 0
   const checkedInToday = checked.has(`${myUserId}:${attendance.today}`)
 
   const check = useMutation({
@@ -51,23 +54,32 @@ export function AttendanceCard({ workspace }: { workspace: Workspace }) {
         </Group>
 
         <Stack gap={6}>
-          <Text fw={700} size="sm">
-            오늘({Number(attendance.today.slice(5, 7))}/{dayOfMonth(attendance.today)}) 체크인 {todayRecords.length}/
-            {members.length}
-          </Text>
-          {todayRecords.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              아직 아무도 체크인하지 않았어요.
+          <Group gap="xs">
+            <Text fw={700} size="sm">
+              오늘({Number(attendance.today.slice(5, 7))}/{dayOfMonth(attendance.today)}) 체크인 {todayRecords.length}/
+              {members.length}
             </Text>
-          ) : (
-            <Group gap={6}>
-              {todayRecords.map((record) => (
-                <Badge key={record.userId} variant="light" color="teal" tt="none" size="lg">
-                  {nameOf.get(record.userId) ?? '알 수 없음'} {timeOf(record.checkedAt)}
+            {allCheckedIn && (
+              <Text size="sm" fw={700} c="teal.7">
+                오늘 팀 전원 출석 🎉
+              </Text>
+            )}
+          </Group>
+          {/* 칩에는 이름만. 체크인 시각은 마우스를 올리면 보인다 (칩이 많아져도 덜 복잡하게) */}
+          <Group gap={6}>
+            {todayRecords.map((record) => (
+              <Tooltip key={record.userId} label={`${timeOf(record.checkedAt)} 체크인`} openDelay={200}>
+                <Badge variant="light" color="teal" tt="none" size="lg">
+                  ✓ {nameOf.get(record.userId)}
                 </Badge>
-              ))}
-            </Group>
-          )}
+              </Tooltip>
+            ))}
+            {notYet.map((member) => (
+              <Badge key={member.userId} variant="outline" color="gray" tt="none" size="lg">
+                {member.name}
+              </Badge>
+            ))}
+          </Group>
         </Stack>
 
         <Button variant="subtle" color="gray" size="xs" onClick={toggleWeek} style={{ alignSelf: 'flex-start' }}>
@@ -91,6 +103,12 @@ export function AttendanceCard({ workspace }: { workspace: Workspace }) {
                     bg={day === attendance.today ? 'gray.1' : undefined}
                   >
                     {DAY_LABELS[i]} {dayOfMonth(day)}
+                    {/* 팀장이 고른 모임 요일 (dayOfWeek 월=0, days도 월요일부터라 i와 같다) */}
+                    {meeting?.dayOfWeek === i && (
+                      <Badge display="block" mx="auto" mt={2} size="xs" variant="light" color="teal" tt="none">
+                        모임
+                      </Badge>
+                    )}
                   </Table.Th>
                 ))}
                 <Table.Th ta="right" c="dimmed" fw={500}>
