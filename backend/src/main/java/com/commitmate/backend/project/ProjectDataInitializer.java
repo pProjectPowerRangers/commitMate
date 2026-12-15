@@ -43,6 +43,8 @@ import static com.commitmate.backend.skill.SkillCategory.*;
  *   <li>leader01 계정이 이미 있으면 아무것도 하지 않는다 → 서버를 다시 켜도 두 번 들어가지 않는다.
  *       전체가 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않는다.</li>
  *   <li>기술 이름으로 기술을 찾으므로 기술 시드({@code SkillDataInitializer}, Order 1)가 먼저 돌아야 한다.</li>
+ *   <li>팀장·팀원 17명은 프로필이 완성된 상태로 넣는다(B-14). 주당 시간·시간대·관심 분야는 자기 프로젝트와 같게,
+ *       희망 역할은 팀에서 맡은 역할로 채운다 → 로그인하면 프로필 편집이 아니라 홈으로 간다.</li>
  * </ul>
  */
 @Component
@@ -72,6 +74,9 @@ public class ProjectDataInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         if (userRepository.existsByEmail("leader01" + EMAIL_DOMAIN)) {
             return;
+        }
+        if (seedPassword.isBlank()) { // .env에 값이 없으면 compose가 ""를 넘긴다 → 기본값이 아니라 빈 비밀번호가 됨 (#99 리뷰)
+            throw new IllegalStateException("seed.password(SEED_PASSWORD)가 비어 있습니다. 서버 .env를 확인하세요");
         }
         new Seed().all();
     }
@@ -267,6 +272,7 @@ public class ProjectDataInitializer implements ApplicationRunner {
         private void open(Project project, User leader, SkillCategory leaderRole) {
             project.validateHasMandatorySkill();
             project.assignLeaderRole(leaderRole);
+            completeProfile(leader, project, leaderRole);
             projectRepository.save(project);
             teamService.createTeam(project, leader.getId(), leaderRole);
         }
@@ -274,10 +280,20 @@ public class ProjectDataInitializer implements ApplicationRunner {
         /** 지원 승인(ApplicationService.approve)과 같은 순서: 자리 채움 → 팀원 추가 → 다 찼으면 마감 */
         private void join(Project project, User member, SkillCategory role) {
             project.findRole(role).orElseThrow().increaseFilled();
+            completeProfile(member, project, role);
             teamService.addMember(project.getId(), member.getId(), role, LocalDateTime.now(clock));
             if (project.isAllRolesFull()) {
                 project.close();
             }
+        }
+
+        /**
+         * 프로필 완성(isProfileComplete): 주당 시간·시간대·관심 분야는 프로젝트와 같게, 희망 역할은 팀에서 맡은 역할.
+         * 학과·학년·소개·GitHub는 선택이라 비운다. user()에서 이미 저장한 엔티티라 변경 감지로 반영된다.
+         */
+        private void completeProfile(User user, Project project, SkillCategory role) {
+            user.updateProfile(null, null, null, null, role,
+                    project.getWeeklyHours(), project.getTimeSlots(), project.getFields());
         }
 
         private Skill skill(String name) {
