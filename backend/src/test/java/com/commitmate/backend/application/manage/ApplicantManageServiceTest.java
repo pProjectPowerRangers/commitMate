@@ -272,7 +272,7 @@ class ApplicantManageServiceTest {
             assertThat(res.coverage()).isEqualTo(new ApplicantDetailResponse.Coverage(60, 100));
             assertThat(res.role().remaining()).isEqualTo(1);
             assertThat(res.motivation()).isEqualTo("같이 하고 싶어요");
-            assertThat(res.applicant().temperature()).isNull();
+            assertThat(res.applicant().temperature()).isEqualTo(36.5);   // 협업 온도(B-8): 평가 전 기본값
             assertThat(res.skills()).extracting(ApplicantDetailResponse.SkillRow::name, ApplicantDetailResponse.SkillRow::effect)
                     .containsExactly(
                             tuple("React", SkillEffect.FILLS),

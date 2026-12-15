@@ -8,6 +8,10 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
+# 토스 클라이언트 키 (test_ck_, 브라우저용 공개 키). Vite는 빌드할 때 VITE_ 값을 JS에 넣으므로 빌드 단계에서 받는다
+# 시크릿 키(test_sk_)는 여기에 넣지 않는다 (백엔드 app만 TOSS_SECRET_KEY로 받음)
+ARG VITE_TOSS_CLIENT_KEY=
+ENV VITE_TOSS_CLIENT_KEY=$VITE_TOSS_CLIENT_KEY
 RUN npm run build
 
 # 2단계: 실행 (Nginx만)

@@ -28,7 +28,21 @@ public class TeamService {
     /** 프로젝트 등록 시 팀을 만들고 작성자를 팀장으로 등록한다 */
     @Transactional  // 클래스에 readOnly = true가 기본으로 걸려 있어서, 쓰기를 하는 메서드는 이걸 다시 붙여서 덮어씀.
     public Team createTeam(Project project, Long leaderId, SkillCategory leaderRole) {
-        return teamRepository.save(Team.createWithLeader(project, leaderId, leaderRole, LocalDateTime.now(clock)));
+        return createTeam(project, leaderId, leaderRole, LocalDateTime.now(clock));
+    }
+
+    /**
+     * 팀장 합류 시각을 정해서 팀을 만든다. 시드 데이터용 (B-8: "7일 이상 함께한 팀"을 바로 시연하려면 과거 시각이 필요).
+     * 실제 등록은 위의 createTeam(지금 시각)을 쓴다
+     */
+    @Transactional
+    public Team createTeam(Project project, Long leaderId, SkillCategory leaderRole, LocalDateTime joinedAt) {
+        return teamRepository.save(Team.createWithLeader(project, leaderId, leaderRole, joinedAt));
+    }
+
+    /** 내가 끝까지 함께한(완료된) 프로젝트 수 (B-8 프로필) */
+    public long countCompletedProjects(Long userId) {
+        return teamRepository.countCompletedByMemberUserId(userId);
     }
 
     /**

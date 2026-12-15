@@ -7,11 +7,18 @@ import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
 import jakarta.persistence.*;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.DynamicUpdate;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 // 가입할 때는 이메일·비밀번호·이름만 받고, 나머지는 프로필 편집에서 채운다
+// @DynamicUpdate: 저장할 때 바뀐 칸만 UPDATE한다 (B-8, #120 리뷰).
+// 기본은 모든 칸을 UPDATE해서, 프로필 수정 중에 평가가 들어오면 프로필 저장이 옛 온도·평가 수로 덮어썼다.
+// 온도·평가 수는 UserRepository.addTemperature만 바꾼다
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 @Getter
 public class User extends BaseEntity { // BaseEntity를 상속하면 created_at이 자동으로 채워진다
@@ -61,6 +68,18 @@ public class User extends BaseEntity { // BaseEntity를 상속하면 created_at�
     @Enumerated(EnumType.STRING)
     @Column(name = "interest", length = 20)
     private Set<ProjectField> interests = new HashSet<>();
+
+    // 협업 온도 (B-8, 상세 설계 4장). 모두 36.5에서 시작하고 0~99 사이에서 오르내린다.
+    // 자바에서 고치지 않고 UserRepository.addTemperature가 DB에서 더한다 (동시에 평가가 들어와도 안 덮어쓰게) → 수정 메서드 없음
+    // @ColumnDefault: 이미 회원이 있는 DB에 칼럼이 추가될 때(ddl-auto: update) 기존 행도 36.5로 채워지게 한다
+    @ColumnDefault("36.5")
+    @Column(nullable = false, precision = 3, scale = 1)
+    private BigDecimal temperature = new BigDecimal("36.5");
+
+    // 받은 평가 수. 3건 미만이면 프로필에 "아직 협업 기록이 적어요"를 붙인다. 온도와 같은 UPDATE에서 +1
+    @ColumnDefault("0")
+    @Column(name = "review_count", nullable = false)
+    private int reviewCount;
 
     // 보유 기술 목록. User를 저장하면 UserSkill도 같이 저장된다(cascade)
     // 목록에서 빼면 DB에서도 지워진다(orphanRemoval)

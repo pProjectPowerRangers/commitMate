@@ -1,6 +1,7 @@
 // 지원자 목록 카드 한 장: 닉네임·역할·지원일, 매칭 점수, 기여도, 기술 요약 태그, 배지, 승인·거절.
 // 카드를 누르면 상세(ApplicantDetailDrawer)가 열린다.
 import { Badge, Card, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { TemperatureBadge } from '../../../components/review/TemperatureMeter'
 import { ROLE_LABELS } from '../../../constants/labels'
 import { BADGE_LABEL, STATUS_BADGE, formatAppliedAt } from '../labels'
 import type { ApplicantListItem } from '../types'
@@ -40,6 +41,7 @@ export function ApplicantCard({ projectId, item, onOpen }: Props) {
           <Group gap="xs">
             <Text fw={600}>{item.applicant.nickname}</Text>
             <Badge variant="light">{ROLE_LABELS[item.role.code]}</Badge>  {/* 서버가 준 "FRONTEND"를 표에서 찾아 "프론트엔드"로 바꿈 */}
+            {item.applicant.temperature !== null && <TemperatureBadge value={item.applicant.temperature} />}  {/* 협업 온도(B-8). 점수엔 안 넣고 표시만 */}
             {item.status !== 'PENDING' && (   // 검토 중이 아니면 "승인"/"거절" 테두리 배지를 보여줌.
               <Badge variant="outline" color={status.color}>
                 {status.label}

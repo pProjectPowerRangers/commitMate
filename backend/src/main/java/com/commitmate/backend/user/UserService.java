@@ -6,6 +6,7 @@ import com.commitmate.backend.skill.SkillService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 @Service
@@ -75,6 +76,31 @@ public class UserService {
         return result;
     }
 
+
+    /** 협업 온도 현재 값 (B-8 프로필 표시용). 없는 번호면 404 USER_003 */
+    @Transactional(readOnly = true)
+    public UserTemperature getTemperature(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserException(UserErrorCode.USER_NOT_FOUND));
+        return new UserTemperature(user.getId(), user.getTemperature(), user.getReviewCount());
+    }
+
+    /**
+     * 협업 온도를 바꾼다 (B-8). 0~99 밖으로 나가면 끝값으로 자른다. 부르는 쪽 트랜잭션에 같이 들어간다.
+     *
+     * @param review 평가 한 건이면 true → 받은 평가 수도 +1 (프로젝트 완료 보너스는 false)
+     */
+    @Transactional
+    public void adjustTemperature(Long userId, BigDecimal delta, boolean review) {
+        userRepository.addTemperature(userId, delta, review ? 1 : 0, MIN_TEMPERATURE, MAX_TEMPERATURE);
+    }
+
+    /**
+     * 협업 온도 0~99℃ (상세 설계 4장). 온도 규칙은 project.review.ReviewRules에 있지만,
+     * user 모듈이 project 모듈을 모르게(의존 방향 project → user) 범위만 여기 따로 둔다
+     */
+    private static final BigDecimal MIN_TEMPERATURE = BigDecimal.ZERO;
+    private static final BigDecimal MAX_TEMPERATURE = new BigDecimal("99");
 
     /** 회원 번호 → 이름 (협업 공간 팀원 표시). 없는 번호는 결과에서 빠진다 */
     @Transactional(readOnly = true)

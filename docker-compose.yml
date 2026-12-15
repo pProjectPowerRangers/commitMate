@@ -57,7 +57,10 @@ services:
 
   # D-8: 프론트 정적 파일 서빙 + /api를 app으로 넘기는 리버스 프록시 + HTTPS
   nginx:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}   # 토스 테스트 클라이언트 키(test_ck_). 비면 상단 노출 버튼이 꺼진 채로 빌드된다
     container_name: commitmate-nginx
     environment:
       DOMAIN: ${DOMAIN:-}   # 비어 있거나 인증서가 없으면 HTTP 전용 설정으로 뜬다
