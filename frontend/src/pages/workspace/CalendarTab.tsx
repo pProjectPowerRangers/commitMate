@@ -1,23 +1,36 @@
 import { ActionIcon, Badge, Box, Button, Card, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
-import type { MeetingTime, Workspace, WorkspaceProject } from '../../api/workspaces'
+import type { MeetingTime, Task, Workspace, WorkspaceProject } from '../../api/workspaces'
 import { isBetween, monthCells, monthOf, shiftMonth, type CalendarCell } from '../../lib/calendar'
 import { DAY_LABELS } from '../../lib/schedule'
 
-/** 달력 칸 하나: 날짜, 프로젝트 기간이면 파란 배경, 시작·종료일 배지, 모임 요일이면 모임 시간 */
+/** 한 칸에 보여 줄 할 일 수. 넘치면 "외 N개" */
+const MAX_TASKS_IN_CELL = 2
+
+/** 마감 할 일 배지 색: 완료면 회색(✓), 안 끝났는데 지났으면 빨강, 나머지는 보라 */
+function taskColor(task: Task, today: string) {
+  if (task.status === 'DONE') return 'gray'
+  return task.dueDate !== null && task.dueDate < today ? 'red' : 'violet'
+}
+
+/** 달력 칸 하나: 날짜, 프로젝트 기간이면 파란 배경, 시작·종료일, 모임 요일이면 모임 시간, 그날 마감인 할 일 */
 function DayCell({
                    cell,
                    project,
                    meeting,
+                   tasks,
                    today,
                  }: {
   cell: CalendarCell
   project: WorkspaceProject
   meeting: MeetingTime | null
+  tasks: Task[]
   today: string
 }) {
   const inProject = isBetween(cell.date, project.startDate, project.endDate)
   const isToday = cell.date === today
+  const shown = tasks.slice(0, MAX_TASKS_IN_CELL)
+  const hidden = tasks.length - shown.length
 
   return (
     <Box
@@ -28,6 +41,7 @@ function DayCell({
         background: inProject ? 'var(--mantine-color-blue-0)' : undefined,
         border: isToday ? '2px solid var(--mantine-color-blue-6)' : '1px solid var(--mantine-color-gray-2)',
         opacity: cell.inMonth ? 1 : 0.4,
+        minWidth: 0, // 긴 할 일 제목이 칸을 밀어내지 않게 (아래 배지가 …로 줄어든다)
       }}
     >
       <Text size="xs" fw={isToday ? 700 : 500} c={cell.dayOfWeek === 6 ? 'red.6' : undefined}>
@@ -50,19 +64,48 @@ function DayCell({
             모임 {meeting.startHour}~{meeting.endHour}시
           </Badge>
         )}
+        {shown.map((task) => (
+          <Badge
+            key={task.id}
+            size="xs"
+            color={taskColor(task, today)}
+            variant="light"
+            tt="none"
+            maw="100%"
+            title={task.title}
+          >
+            {task.status === 'DONE' ? '✓ ' : ''}
+            {task.title}
+          </Badge>
+        ))}
+        {hidden > 0 && (
+          <Text size="xs" c="dimmed">
+            외 {hidden}개
+          </Text>
+        )}
       </Stack>
     </Box>
   )
 }
 
-/** 협업 공간 "달력" 탭 (F16): 프로젝트 기간과 매주 모임 시간을 월 달력에 보여 준다. 새 API 없이 협업 공간 응답만 쓴다 */
+/**
+ * 협업 공간 "달력" 탭 (F16): 프로젝트 기간, 매주 모임 시간, 마감일이 있는 할 일(F9)을 월 달력에 보여 준다.
+ * 새 API 없이 협업 공간 응답만 쓴다
+ */
 export function CalendarTab({ workspace }: { workspace: Workspace }) {
-  const { project, meeting, attendance } = workspace
+  const { project, meeting, attendance, tasks } = workspace
   const today = attendance.today // 서버(서울) 기준 오늘. 브라우저 시간대와 상관없이 같은 날
   // 아직 시작 전인 프로젝트면 시작하는 달부터 보여 준다
   const firstMonth = monthOf(today < project.startDate ? project.startDate : today)
   const [month, setMonth] = useState(firstMonth)
   const cells = monthCells(month)
+
+  // 마감일별로 할 일을 모아 둔다 (칸마다 전체 목록을 다시 훑지 않게)
+  const tasksByDate = new Map<string, Task[]>()
+  for (const task of tasks) {
+    if (task.dueDate === null) continue
+    tasksByDate.set(task.dueDate, [...(tasksByDate.get(task.dueDate) ?? []), task])
+  }
 
   return (
     <Card withBorder radius="md" padding="lg">
@@ -105,6 +148,14 @@ export function CalendarTab({ workspace }: { workspace: Workspace }) {
                 매주 모임
               </Text>
             </Group>
+            <Group gap={6}>
+              <Badge size="xs" color="violet" variant="light" tt="none">
+                할 일
+              </Badge>
+              <Text size="xs" c="dimmed">
+                마감일
+              </Text>
+            </Group>
           </Group>
         </Group>
 
@@ -115,7 +166,14 @@ export function CalendarTab({ workspace }: { workspace: Workspace }) {
             </Text>
           ))}
           {cells.map((cell) => (
-            <DayCell key={cell.date} cell={cell} project={project} meeting={meeting} today={today} />
+            <DayCell
+              key={cell.date}
+              cell={cell}
+              project={project}
+              meeting={meeting}
+              tasks={tasksByDate.get(cell.date) ?? []}
+              today={today}
+            />
           ))}
         </SimpleGrid>
 

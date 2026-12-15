@@ -10,6 +10,7 @@
 // - PUT    /api/workspaces/{projectId}/meeting            → 모임 시간 정하기 (팀장만)
 // - PUT    /api/workspaces/{projectId}/progress           → 진행 단계 저장 (팀장만, 목록 전체 + 지금 단계)
 // - POST   /api/workspaces/{projectId}/tasks              → 할 일 만들기 201 (팀원 누구나)
+// - PUT    /api/workspaces/{projectId}/tasks/{taskId}     → 할 일 수정 (제목·담당자·마감일 통째로, 상태는 그대로)
 // - PATCH  /api/workspaces/{projectId}/tasks/{taskId}     → 할 일 상태 바꾸기
 // - DELETE /api/workspaces/{projectId}/tasks/{taskId}     → 할 일 삭제 204
 import { api } from './client'
@@ -54,6 +55,9 @@ export type Task = {
   status: TaskStatus
   createdBy: number
 }
+
+/** 할 일 만들기·수정에 보내는 내용. 담당자·마감일을 비우려면 null */
+export type TaskInput = { title: string; assigneeId: number | null; dueDate: string | null }
 
 export type Workspace = {
   project: WorkspaceProject
@@ -134,11 +138,13 @@ export async function updateProgress(projectId: number, request: Progress) {
   return data
 }
 
-export async function addTask(
-  projectId: number,
-  request: { title: string; assigneeId: number | null; dueDate: string | null },
-) {
+export async function addTask(projectId: number, request: TaskInput) {
   const { data } = await api.post<Task>(`/workspaces/${projectId}/tasks`, request)
+  return data
+}
+
+export async function editTask(projectId: number, taskId: number, request: TaskInput) {
+  const { data } = await api.put<Task>(`/workspaces/${projectId}/tasks/${taskId}`, request)
   return data
 }
 

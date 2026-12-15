@@ -1,5 +1,19 @@
-import { ActionIcon, Badge, Button, Card, Group, Modal, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import {
+  ActionIcon,
+  Badge,
+  Button,
+  Card,
+  Group,
+  Modal,
+  Select,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+  Tooltip,
+  UnstyledButton,
+} from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
@@ -7,6 +21,7 @@ import {
   addTask,
   changeTaskStatus,
   deleteTask,
+  editTask,
   workspaceKeys,
   type Task,
   type TaskStatus,
@@ -57,7 +72,96 @@ function DueBadge({ dueDate, done, today }: { dueDate: string; done: boolean; to
   )
 }
 
-/** 할 일 카드 하나: 제목, 담당자, 마감일, 앞뒤 열로 옮기기, 삭제 */
+/**
+ * 할 일 추가·수정 모달. task를 주면 그 값으로 채워서 수정, 없으면 새로 추가.
+ * 열 때마다 새로 만들어서(부모가 `&&`로 그림) 입력칸이 항상 지금 값으로 시작한다
+ */
+function TaskFormModal({
+                         projectId,
+                         members,
+                         task,
+                         onClose,
+                       }: {
+  projectId: number
+  members: WorkspaceMember[]
+  task?: Task
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [title, setTitle] = useState(task?.title ?? '')
+  const [assignee, setAssignee] = useState<string | null>(task?.assigneeId != null ? String(task.assigneeId) : null)
+  const [dueDate, setDueDate] = useState(task?.dueDate ?? '')
+  const [touched, setTouched] = useState(false)
+
+  const save = useMutation({
+    mutationFn: () => {
+      const input = {
+        title: title.trim(),
+        assigneeId: assignee === null ? null : Number(assignee),
+        dueDate: dueDate || null, // 날짜 칸이 비어 있으면 ''라서 null로 바꿔 보낸다
+      }
+      return task ? editTask(projectId, task.id, input) : addTask(projectId, input)
+    },
+    onSuccess: (saved) => {
+      notifications.show({
+        color: 'teal',
+        message: task ? `"${saved.title}" 할 일을 고쳤어요` : `"${saved.title}" 할 일을 추가했어요`,
+      })
+      onClose()
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) }),
+  })
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    setTouched(true)
+    if (!title.trim()) return
+    save.mutate()
+  }
+
+  return (
+    <Modal opened onClose={onClose} title={task ? '할 일 수정' : '할 일 추가'} centered>
+      <form onSubmit={submit}>
+        <Stack gap="md">
+          <TextInput
+            label="할 일"
+            placeholder="예: 로그인 API 만들기"
+            value={title}
+            maxLength={TITLE_MAX}
+            error={touched && !title.trim() ? '할 일을 적어 주세요' : null}
+            data-autofocus
+            onChange={(event) => setTitle(event.currentTarget.value)}
+          />
+          <Select
+            label="담당자"
+            placeholder="담당 없음"
+            data={members.map((m) => ({ value: String(m.userId), label: m.name }))}
+            value={assignee}
+            clearable
+            onChange={setAssignee}
+          />
+          <TextInput
+            label="마감일"
+            description="없어도 돼요. 있으면 달력에도 보여요"
+            type="date"
+            value={dueDate}
+            onChange={(event) => setDueDate(event.currentTarget.value)}
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose} disabled={save.isPending}>
+              닫기
+            </Button>
+            <Button type="submit" loading={save.isPending}>
+              {task ? '저장' : '추가'}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
+/** 할 일 카드 하나: 제목(누르면 수정), 담당자, 마감일, 앞뒤 열로 옮기기, 삭제 */
 function TaskCard({
                     task,
                     projectId,
@@ -70,6 +174,7 @@ function TaskCard({
   today: string
 }) {
   const queryClient = useQueryClient()
+  const [editing, setEditing] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) })
   const index = COLUMNS.findIndex((column) => column.status === task.status)
   const prev = COLUMNS[index - 1]
@@ -94,15 +199,19 @@ function TaskCard({
     <Card withBorder radius="sm" padding="sm">
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <Text
-            size="sm"
-            fw={600}
-            td={done ? 'line-through' : undefined}
-            c={done ? 'dimmed' : undefined}
-            style={{ wordBreak: 'break-all' }}
-          >
-            {task.title}
-          </Text>
+          <Tooltip label="눌러서 고치기" openDelay={300}>
+            <UnstyledButton onClick={() => setEditing(true)} aria-label={`${task.title} 고치기`}>
+              <Text
+                size="sm"
+                fw={600}
+                td={done ? 'line-through' : undefined}
+                c={done ? 'dimmed' : undefined}
+                style={{ wordBreak: 'break-all' }}
+              >
+                {task.title}
+              </Text>
+            </UnstyledButton>
+          </Tooltip>
           <ActionIcon
             variant="subtle"
             color="gray"
@@ -139,111 +248,26 @@ function TaskCard({
           )}
         </Group>
       </Stack>
+
+      {editing && (
+        <TaskFormModal projectId={projectId} members={members} task={task} onClose={() => setEditing(false)} />
+      )}
     </Card>
   )
 }
 
-/** 할 일 추가: 제목은 꼭, 담당자·마감일은 없어도 된다. 새 할 일은 "할 일" 열에 들어간다 */
-function AddTaskModal({
-                        projectId,
-                        members,
-                        opened,
-                        onClose,
-                      }: {
-  projectId: number
-  members: WorkspaceMember[]
-  opened: boolean
-  onClose: () => void
-}) {
-  const queryClient = useQueryClient()
-  const [title, setTitle] = useState('')
-  const [assignee, setAssignee] = useState<string | null>(null)
-  const [dueDate, setDueDate] = useState('')
-  const [touched, setTouched] = useState(false)
-
-  const add = useMutation({
-    mutationFn: () =>
-      addTask(projectId, {
-        title: title.trim(),
-        assigneeId: assignee === null ? null : Number(assignee),
-        dueDate: dueDate || null, // 날짜 칸이 비어 있으면 ''라서 null로 바꿔 보낸다
-      }),
-    onSuccess: (task) => {
-      notifications.show({ color: 'teal', message: `"${task.title}" 할 일을 추가했어요` })
-      close()
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) }),
-  })
-
-  function close() {
-    setTitle('')
-    setAssignee(null)
-    setDueDate('')
-    setTouched(false)
-    onClose()
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    setTouched(true)
-    if (!title.trim()) return
-    add.mutate()
-  }
-
-  return (
-    <Modal opened={opened} onClose={close} title="할 일 추가" centered>
-      <form onSubmit={submit}>
-        <Stack gap="md">
-          <TextInput
-            label="할 일"
-            placeholder="예: 로그인 API 만들기"
-            value={title}
-            maxLength={TITLE_MAX}
-            error={touched && !title.trim() ? '할 일을 적어 주세요' : null}
-            data-autofocus
-            onChange={(event) => setTitle(event.currentTarget.value)}
-          />
-          <Select
-            label="담당자"
-            placeholder="담당 없음"
-            data={members.map((m) => ({ value: String(m.userId), label: m.name }))}
-            value={assignee}
-            clearable
-            onChange={setAssignee}
-          />
-          <TextInput
-            label="마감일"
-            description="없어도 돼요. 있으면 달력에도 보여요"
-            type="date"
-            value={dueDate}
-            onChange={(event) => setDueDate(event.currentTarget.value)}
-          />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={close} disabled={add.isPending}>
-              닫기
-            </Button>
-            <Button type="submit" loading={add.isPending}>
-              추가
-            </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
-  )
-}
-
-/** 협업 공간 "할 일" 탭 (F9): 할 일 / 진행 중 / 완료 3열 보드. 팀원 누구나 만들고, 옮기고, 지운다 */
+/** 협업 공간 "할 일" 탭 (F9): 할 일 / 진행 중 / 완료 3열 보드. 팀원 누구나 만들고, 고치고, 옮기고, 지운다 */
 export function TasksTab({ workspace }: { workspace: Workspace }) {
-  const [opened, { open, close }] = useDisclosure(false)
+  const [adding, setAdding] = useState(false)
   const { project, members, tasks, attendance } = workspace
 
   return (
     <Stack gap="md">
       <Group justify="space-between">
         <Text size="sm" c="dimmed">
-          팀원 누구나 할 일을 만들고 옮길 수 있어요. 마감일이 있으면 달력에도 보여요.
+          팀원 누구나 할 일을 만들고 옮길 수 있어요. 제목을 누르면 고칠 수 있고, 마감일이 있으면 달력에도 보여요.
         </Text>
-        <Button onClick={open}>+ 할 일</Button>
+        <Button onClick={() => setAdding(true)}>+ 할 일</Button>
       </Group>
 
       <SimpleGrid cols={3} spacing="md">
@@ -279,7 +303,7 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
         })}
       </SimpleGrid>
 
-      <AddTaskModal projectId={project.id} members={members} opened={opened} onClose={close} />
+      {adding && <TaskFormModal projectId={project.id} members={members} onClose={() => setAdding(false)} />}
     </Stack>
   )
 }

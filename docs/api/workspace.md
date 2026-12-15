@@ -6,7 +6,7 @@
 | 메서드 | 주소 | 설명 | 성공 |
 | --- | --- | --- | --- |
 | GET | `/api/workspaces` | 내 협업 공간 목록. 팀원이 2명 이상인 팀만, 최근 합류 먼저 | 200 |
-| GET | `/api/workspaces/{projectId}` | 한눈에 보기: 팀원·링크·모임 시간·이번 주 출석·진행 단계 | 200 |
+| GET | `/api/workspaces/{projectId}` | 한눈에 보기: 팀원·링크·모임 시간·이번 주 출석·진행 단계·할 일 | 200 |
 | POST | `/api/workspaces/{projectId}/links` | 링크 추가 `{title, url}` (팀원 누구나) | 201 |
 | DELETE | `/api/workspaces/{projectId}/links/{linkId}` | 링크 삭제 (팀원 누구나) | 204 |
 | POST | `/api/workspaces/{projectId}/attendance` | 오늘 체크인. 이미 했으면 그 기록을 그대로 | 200 |
@@ -14,6 +14,10 @@
 | PUT | `/api/workspaces/{projectId}/availability/me` | 내 가능 시간 저장 `{slots}` | 204 |
 | PUT | `/api/workspaces/{projectId}/meeting` | 모임 시간 정하기 `{dayOfWeek, startHour, endHour}` (팀장만) | 200 |
 | PUT | `/api/workspaces/{projectId}/progress` | 진행 단계 저장 `{stages, currentIndex}` (팀장만) | 200 |
+| POST | `/api/workspaces/{projectId}/tasks` | 할 일 만들기 `{title, assigneeId, dueDate}` (팀원 누구나) | 201 |
+| PUT | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 수정 `{title, assigneeId, dueDate}` (팀원 누구나, 상태는 그대로) | 200 |
+| PATCH | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 상태 바꾸기 `{status}` (팀원 누구나) | 200 |
+| DELETE | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 삭제 (팀원 누구나) | 204 |
 
 ## 가능 시간 slots
 
@@ -41,6 +45,29 @@ PUT /api/workspaces/12/progress
 { "stages": ["기획·분석", "설계", "개발", "완료"], "currentIndex": 2 }
 ```
 
+## 할 일 (F9)
+
+한눈에 보기 응답의 `tasks`는 만든 순서의 목록이다.
+
+```json
+{ "id": 3, "title": "로그인 API", "assigneeId": 7, "dueDate": "2026-12-20", "status": "IN_PROGRESS", "createdBy": 5 }
+```
+
+- `status`: `TODO`(할 일) / `IN_PROGRESS`(진행 중) / `DONE`(완료). 새 할 일은 `TODO`로 시작한다.
+- `assigneeId`, `dueDate`는 없으면 `null`. 담당자 이름은 응답의 `members`에서 찾는다 (팀을 나간 담당자는 `members`에 없다).
+- 팀원 누구나 만들고, 고치고, 상태를 바꾸고, 지운다. 팀마다 100개까지 (넘으면 `409 COLLAB_012`).
+- 담당자는 이 팀의 팀원이어야 한다 (아니면 `400 COLLAB_011`). 만들 때와 고칠 때 모두 같다.
+- 수정(`PUT`)은 제목·담당자·마감일을 통째로 바꾸고 상태는 그대로 둔다. 담당자·마감일을 비우려면 `null`.
+- 다른 팀의 할 일 번호로 고치거나 지우면 `404 COLLAB_010`.
+
+```json
+POST /api/workspaces/12/tasks
+{ "title": "로그인 API", "assigneeId": 7, "dueDate": "2026-12-20" }
+
+PATCH /api/workspaces/12/tasks/3
+{ "status": "DONE" }
+```
+
 ## 에러 코드
 
 | 코드 | 상태 | 뜻 |
@@ -54,4 +81,7 @@ PUT /api/workspaces/12/progress
 | COLLAB_007 | 409 | 링크는 팀마다 30개까지 |
 | COLLAB_008 | 403 | 진행 단계는 팀장만 바꿀 수 있음 |
 | COLLAB_009 | 400 | 진행 단계 개수(2~10)·이름(1~20자)·지금 단계 번호가 틀림 |
-| COMMON_001 | 400 | 제목·주소가 비었거나 너무 김 (제목 50자, 주소 500자), `stages`·`currentIndex`가 없거나 `stages` 안에 null |
+| COLLAB_010 | 404 | 할 일 없음 (다른 팀 할 일 포함) |
+| COLLAB_011 | 400 | 담당자가 이 팀의 팀원이 아님 |
+| COLLAB_012 | 409 | 할 일은 팀마다 100개까지 |
+| COMMON_001 | 400 | 제목·주소가 비었거나 너무 김 (링크 제목 50자, 주소 500자, 할 일 제목 50자), `stages`·`currentIndex`·`status`가 없거나 틀림, 날짜 형식이 틀림 |
