@@ -31,7 +31,7 @@ public class WorkspaceController {
         return workspaceService.getMyWorkspaces(userId);
     }
 
-    @Operation(summary = "한눈에 보기", description = "팀원·링크·모임 시간·이번 주 출석·진행 단계를 한 번에.")
+    @Operation(summary = "한눈에 보기", description = "팀원·링크·모임 시간·이번 주 출석·진행 단계·할 일을 한 번에.")
     @GetMapping("/{projectId}")
     public WorkspaceResponse workspace(@PathVariable Long projectId,
                                        @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
@@ -91,5 +91,29 @@ public class WorkspaceController {
                                            @Valid @RequestBody ProgressUpdateRequest request,
                                            @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
         return workspaceService.updateProgress(projectId, userId, request);
+    }
+
+    @Operation(summary = "할 일 만들기", description = "팀원 누구나. 제목 50자, 담당자(팀원)·마감일은 없어도 됨. 팀마다 100개까지.")
+    @PostMapping("/{projectId}/tasks")
+    public ResponseEntity<TaskResponse> addTask(@PathVariable Long projectId,
+                                                @Valid @RequestBody TaskCreateRequest request,
+                                                @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(workspaceService.addTask(projectId, userId, request));
+    }
+
+    @Operation(summary = "할 일 상태 바꾸기", description = "팀원 누구나. status: TODO / IN_PROGRESS / DONE")
+    @PatchMapping("/{projectId}/tasks/{taskId}")
+    public TaskResponse changeTaskStatus(@PathVariable Long projectId, @PathVariable Long taskId,
+                                         @Valid @RequestBody TaskStatusRequest request,
+                                         @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.changeTaskStatus(projectId, taskId, userId, request);
+    }
+
+    @Operation(summary = "할 일 삭제", description = "팀원 누구나.")
+    @DeleteMapping("/{projectId}/tasks/{taskId}")
+    public ResponseEntity<Void> deleteTask(@PathVariable Long projectId, @PathVariable Long taskId,
+                                           @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        workspaceService.deleteTask(projectId, taskId, userId);
+        return ResponseEntity.noContent().build();
     }
 }

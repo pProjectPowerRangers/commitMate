@@ -13,6 +13,7 @@ public record WorkspaceResponse(
         List<LinkResponse> links,          // 추가한 순
         MeetingResponse meeting,           // 팀장이 아직 안 골랐으면 null
         AttendanceResponse attendance,
-        ProgressResponse progress
+        ProgressResponse progress,         // 저장한 적 없으면 기본 6단계, currentIndex 0
+        List<TaskResponse> tasks           // 만든 순
 ) {
 }
