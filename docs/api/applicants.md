@@ -45,7 +45,7 @@
 | `teamCoverage.fullyCovered` | boolean | true면 카드에 "요구 기술을 모두 충족한 팀" 안내 |
 | `applicants[]` | array | 서버가 정렬해서 내려줌. 지원자가 없으면 빈 배열 |
 | `applicants[].applicationId` | number | 상세 조회·승인·거절에 사용 |
-| `applicants[].applicant` | object | `userId`, `nickname` |
+| `applicants[].applicant` | object | `userId`, `nickname`, `temperature` (협업 온도 0~99℃, B-8. 카드에 작게 표시, 매칭 점수엔 안 넣음. 사용자 정보가 없으면 null) |
 | `applicants[].role` | object | `roleId`, `code`(`BACKEND` 같은 역할 enum 값, #71에서 추가), `name`(화면용 한국어) (지원한 역할) |
 | `applicants[].status` | `PENDING` \| `APPROVED` \| `REJECTED` | |
 | `applicants[].appliedAt` | string (ISO-8601, +09:00) | |
@@ -74,7 +74,7 @@
 | 필드 | 타입 | 설명 |
 |---|---|---|
 | `role.remaining` | number | 그 역할 남은 자리 |
-| `applicant.temperature` | number \| null | 협업 온도(B). 상세 상단에 **크게** 표시, 매칭 점수엔 안 넣음. 범위·소수점은 B 정의를 따름 (샘플 36.5는 예시), 기록 없으면 null |
+| `applicant.temperature` | number \| null | 협업 온도(B-8). 상세 상단에 **크게** 표시, 매칭 점수엔 안 넣음. 0.0~99.0, 소수 첫째 자리까지, 처음 36.5 ([reviews.md](reviews.md)). 사용자 정보가 없으면 null |
 | `motivation` | string | 지원 동기 (500자 이내) |
 | `scores` | object | 매칭 점수 내역 `skill`, `interest`, `availability` (모두 0~100). 합친 값은 최상위 `matchScore` |
 | `coverage.before` · `coverage.after` | number (0~100) \| null | 지금 팀 커버리지 → 이 사람이 합류하면. 팀 100이면 둘 다 100, `PENDING`이 아니면 `coverage` 자체가 null |
