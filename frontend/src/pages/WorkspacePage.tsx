@@ -10,15 +10,16 @@ import { shortDate } from '../lib/date'
 import { formatRange } from '../lib/schedule'
 import NotFoundPage from './NotFoundPage'
 import { AttendanceCard } from './workspace/AttendanceCard'
+import { CalendarTab } from './workspace/CalendarTab'
 import { LinksCard } from './workspace/LinksCard'
 import { ProgressCard } from './workspace/ProgressCard'
 import { ScheduleTab } from './workspace/ScheduleTab'
 
-type TabValue = 'overview' | 'schedule' | 'links'
+type TabValue = 'overview' | 'calendar' | 'schedule' | 'links'
 
 /** 주소의 ?tab= 값을 탭으로 바꾼다. 모르는 값이면 한눈에 보기 */
 function toTab(value: string | null): TabValue {
-  return value === 'schedule' || value === 'links' ? value : 'overview'
+  return value === 'calendar' || value === 'schedule' || value === 'links' ? value : 'overview'
 }
 
 /** 팀장이 고른 이번 주 모임 시간 */
@@ -72,7 +73,7 @@ function MeetingCard({ workspace, onOpenSchedule }: { workspace: Workspace; onOp
   )
 }
 
-/** 협업 공간 상세: 한눈에 보기(진행 단계·모임 시간·출석) / 일정 맞추기 / 링크 (팀원만, 로그인 필요) */
+/** 협업 공간 상세: 한눈에 보기(진행 단계·모임·출석) / 달력 / 일정 맞추기 / 링크 (팀원만, 로그인 필요) */
 export default function WorkspacePage() {
   const projectId = Number(useParams().projectId)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -147,6 +148,9 @@ export default function WorkspacePage() {
           <Tabs.Tab value="overview" fz="md" px="lg">
             한눈에 보기
           </Tabs.Tab>
+          <Tabs.Tab value="calendar" fz="md" px="lg">
+            달력
+          </Tabs.Tab>
           <Tabs.Tab value="schedule" fz="md" px="lg">
             일정 맞추기
           </Tabs.Tab>
@@ -166,6 +170,10 @@ export default function WorkspacePage() {
               <AttendanceCard workspace={data} />
             </SimpleGrid>
           </Stack>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="calendar" pt="lg">
+          <CalendarTab workspace={data} />
         </Tabs.Panel>
 
         <Tabs.Panel value="schedule" pt="lg">
