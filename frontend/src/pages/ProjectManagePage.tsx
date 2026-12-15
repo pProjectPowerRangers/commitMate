@@ -2,6 +2,7 @@ import { Badge, Group, Stack, Tabs, Text, Title } from '@mantine/core'
 import { useParams, useSearchParams } from 'react-router'
 import { IS_BALANCE_MOCK } from '../api/balance'
 import { ApplicantsTab } from '../features/applicants/components/ApplicantsTab'
+import { BoostCard } from '../features/payment/BoostCard'
 import { TeamBalanceTab } from './manage/TeamBalanceTab'
 import NotFoundPage from './NotFoundPage'
 
@@ -35,6 +36,8 @@ export default function ProjectManagePage() {
   return (
     <Stack gap="md">
       <Title order={2}>프로젝트 관리 (#{projectId})</Title>
+      <BoostCard projectId={projectId} />
+
       {/* keepMounted=false: 보고 있는 탭의 데이터만 불러온다 */}
       <Tabs value={tab} onChange={changeTab} keepMounted={false}>
         <Tabs.List>
