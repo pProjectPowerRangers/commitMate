@@ -2,8 +2,8 @@ package com.commitmate.backend.project;
 
 import com.commitmate.backend.common.BaseEntity;
 import com.commitmate.backend.common.ProjectField;
-import com.commitmate.backend.skill.SkillCategory;
 import com.commitmate.backend.matching.TimeSlot;
+import com.commitmate.backend.skill.SkillCategory;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -55,7 +55,9 @@ public class Project extends BaseEntity {
     @Column(name = "field", nullable = false, length = 20)
     private Set<ProjectField> fields = new HashSet<>();
 
-    /** 모집 마감일. 이 날이 지나면 매일 자정 ProjectDeadlineScheduler가 마감 처리한다(B-6). 당일까지는 모집 중 */
+    /**
+     * 모집 마감일. 이 날이 지나면 매일 자정 ProjectDeadlineScheduler가 마감 처리한다(B-6). 당일까지는 모집 중
+     */
     @Column(nullable = false)
     private LocalDate deadline;
 
@@ -65,7 +67,9 @@ public class Project extends BaseEntity {
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
 
-    /** 주당 기대 활동 시간 */
+    /**
+     * 주당 기대 활동 시간
+     */
     @Column(name = "weekly_hours", nullable = false)
     private int weeklyHours;
 
@@ -79,11 +83,15 @@ public class Project extends BaseEntity {
     @Column(nullable = false, length = 20)
     private ProjectStatus status;
 
-    /** 완료 처리된 시각. 협업 온도 평가 기간(완료 후 14일) 계산에 쓴다 */
+    /**
+     * 완료 처리된 시각. 협업 온도 평가 기간(완료 후 14일) 계산에 쓴다
+     */
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
-    /** 공고 부스트 종료 시각 (현서 결제, 2순위). 정렬 규칙은 3주차 월요일에 현서와 정한다 */
+    /**
+     * 공고 부스트 종료 시각 (현서 결제, 2순위). 정렬 규칙은 3주차 월요일에 현서와 정한다
+     */
     @Column(name = "boosted_until")
     private LocalDateTime boostedUntil;
 
@@ -182,7 +190,9 @@ public class Project extends BaseEntity {
                 () -> addRole(spec.role(), spec.capacity())));
     }
 
-    /** 모집 역할을 추가한다. (project, role) 유니크라 같은 역할을 두 번 넣으면 예외 */
+    /**
+     * 모집 역할을 추가한다. (project, role) 유니크라 같은 역할을 두 번 넣으면 예외
+     */
     public ProjectRole addRole(SkillCategory role, int capacity) {
         boolean exists = roles.stream().anyMatch(r -> r.getRole() == role);
         if (exists) {
@@ -193,7 +203,9 @@ public class Project extends BaseEntity {
         return projectRole;
     }
 
-    /** 요구 기술을 추가한다. 같은 기술을 두 번 넣으면 예외 */
+    /**
+     * 요구 기술을 추가한다. 같은 기술을 두 번 넣으면 예외
+     */
     public ProjectSkill addSkill(Long skillId, boolean required, int requiredLevel) {
         boolean exists = skills.stream().anyMatch(s -> s.getSkillId().equals(skillId));
         if (exists) {
@@ -277,7 +289,9 @@ public class Project extends BaseEntity {
         this.completedAt = Objects.requireNonNull(now, "now");
     }
 
-    /** 모집 마감일이 오늘보다 앞인지. 마감일 당일까지는 모집 중이다 (C-2 지원 검사와 같은 기준) */
+    /**
+     * 모집 마감일이 오늘보다 앞인지. 마감일 당일까지는 모집 중이다 (C-2 지원 검사와 같은 기준)
+     */
     public boolean isDeadlinePassed(LocalDate today) {
         return deadline.isBefore(today);
     }
@@ -286,13 +300,26 @@ public class Project extends BaseEntity {
         return leaderId.equals(userId);
     }
 
+
+    /**
+     * 공고 부스트를 days일 늘린다 (A-7 결제). 이미 부스트 중이면 남은 기간 뒤에 이어 붙인다.
+     * 모집 중이 아니면 409 NOT_RECRUITING (결제 쪽에서 토스 결제를 취소한다).
+     */
+    public void extendBoost(LocalDateTime now, int days) {
+        requireRecruiting(); // 결제창에 있는 사이에 마감됐을 수 있다
+        LocalDateTime start = (boostedUntil != null && boostedUntil.isAfter(now)) ? boostedUntil : now;
+        this.boostedUntil = start.plusDays(days);
+    }
+
     private void requireRecruiting() {
         if (status != ProjectStatus.RECRUITING) {
             throw new ProjectException(ProjectErrorCode.NOT_RECRUITING);
         }
     }
 
-    /** 목록을 키 → 값 Map으로 바꾼다. 같은 키가 두 번 나오면 해당 중복 에러(400). 요청 순서는 유지 */
+    /**
+     * 목록을 키 → 값 Map으로 바꾼다. 같은 키가 두 번 나오면 해당 중복 에러(400). 요청 순서는 유지
+     */
     private static <K, V> Map<K, V> toUniqueMap(List<V> values, Function<V, K> key, ProjectErrorCode duplicateError) {
         Map<K, V> map = new LinkedHashMap<>();
         for (V value : values) {
@@ -309,7 +336,9 @@ public class Project extends BaseEntity {
         }
     }
 
-    /** 모집 마감일 ≤ 시작일 ≤ 종료일. 같은 날은 허용(문서: "앞이면 400") */
+    /**
+     * 모집 마감일 ≤ 시작일 ≤ 종료일. 같은 날은 허용(문서: "앞이면 400")
+     */
     private static void validateDates(LocalDate deadline, LocalDate startDate, LocalDate endDate) {
         Objects.requireNonNull(deadline, "deadline");
         Objects.requireNonNull(startDate, "startDate");

@@ -1,0 +1,245 @@
+package com.commitmate.backend.collab;
+
+import com.commitmate.backend.collab.dto.*;
+import com.commitmate.backend.team.TeamService;
+import com.commitmate.backend.team.dto.MyTeamResponse;
+import com.commitmate.backend.team.dto.TeamMemberResponse;
+import com.commitmate.backend.user.UserService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * 협업 공간: 링크 모음, 출석 체크, 가능 시간(일정 맞추기), 팀장이 고른 모임 시간.
+ *
+ * <p>모든 기능은 그 프로젝트 팀의 팀원(팀장 포함)만 쓸 수 있다. 아니면 403 COLLAB_001.
+ * 팀·회원 정보는 TeamService·UserService를 통해서만 읽는다 (다른 모듈 Repository 직접 호출 금지).
+ * 날짜·시각은 서울 기준 Clock (TimeConfig).
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class WorkspaceService {
+
+    /** 목록에는 팀장 말고 팀원이 한 명 이상 있는(팀이 꾸려진) 프로젝트만 보인다 */
+    static final int MIN_TEAM_SIZE = 2;
+    static final int MAX_LINKS = 30;
+    private static final String UNKNOWN_NAME = "알 수 없음";
+
+    private final TeamService teamService;
+    private final UserService userService;
+    private final TeamLinkRepository linkRepository;
+    private final AttendanceRepository attendanceRepository;
+    private final MemberAvailabilityRepository availabilityRepository;
+    private final MeetingTimeRepository meetingRepository;
+    private final Clock clock;
+
+    // ---------- 목록 ----------
+
+    /** 내가 속한 팀 중 팀이 꾸려진 프로젝트의 협업 공간 카드. 마이페이지 "소속 팀"과 같은 순서(최근 합류 먼저) */
+    public List<WorkspaceSummaryResponse> getMyWorkspaces(Long userId) {
+        List<MyTeamResponse> teams = teamService.getMyTeams(userId).stream()
+                .filter(team -> team.memberCount() >= MIN_TEAM_SIZE)
+                .toList();
+        if (teams.isEmpty()) return List.of();
+
+        List<Long> projectIds = teams.stream().map(team -> team.project().id()).toList();
+        Map<Long, List<TeamMemberResponse>> membersByProject = new HashMap<>();
+        for (Long projectId : projectIds) {
+            membersByProject.put(projectId, teamService.getMembers(projectId));
+        }
+        Map<Long, String> names = userService.getNames(membersByProject.values().stream()
+                .flatMap(List::stream).map(TeamMemberResponse::userId).collect(Collectors.toSet()));
+
+        LocalDate today = LocalDate.now(clock);
+        Map<Long, Long> linkCounts = toCountMap(linkRepository.countGroupByProjectId(projectIds));
+        Map<Long, Long> checkedIn = toCountMap(attendanceRepository.countGroupByProjectIdOn(projectIds, today));
+        Map<Long, List<MemberAvailability>> availabilities = availabilityRepository.findAllByProjectIdIn(projectIds).stream()
+                .collect(Collectors.groupingBy(MemberAvailability::getProjectId));
+        Map<Long, MeetingTime> meetings = meetingRepository.findAllByProjectIdIn(projectIds).stream()
+                .collect(Collectors.toMap(MeetingTime::getProjectId, Function.identity()));
+
+        return teams.stream().map(team -> {
+            Long projectId = team.project().id();
+            List<TeamMemberResponse> members = membersByProject.get(projectId);
+            List<MemberAvailability> filled = onlyMembers(availabilities.getOrDefault(projectId, List.of()), members);
+            return new WorkspaceSummaryResponse(
+                    team.project(),
+                    team.leader(),
+                    team.myRole(),
+                    toMemberResponses(members, names),
+                    checkedIn.getOrDefault(projectId, 0L).intValue(),
+                    linkCounts.getOrDefault(projectId, 0L).intValue(),
+                    toMeetingResponse(meetings.get(projectId), filled),
+                    members.size() - filled.size());
+        }).toList();
+    }
+
+    // ---------- 한눈에 보기 ----------
+
+    public WorkspaceResponse getWorkspace(Long projectId, Long userId) {
+        MyTeamResponse myTeam = teamService.findMyTeam(projectId, userId)
+                .orElseThrow(() -> new CollabException(CollabErrorCode.NOT_TEAM_MEMBER));
+        List<TeamMemberResponse> members = teamService.getMembers(projectId);
+        Map<Long, String> names = userService.getNames(members.stream().map(TeamMemberResponse::userId).toList());
+
+        List<LinkResponse> links = linkRepository.findAllByProjectIdOrderByIdAsc(projectId).stream()
+                .map(LinkResponse::from).toList();
+        List<MemberAvailability> filled = onlyMembers(availabilityRepository.findAllByProjectId(projectId), members);
+        MeetingResponse meeting = toMeetingResponse(meetingRepository.findByProjectId(projectId).orElse(null), filled);
+
+        return new WorkspaceResponse(myTeam.project(), userId, myTeam.leader(),
+                toMemberResponses(members, names), links, meeting, getWeekAttendance(projectId));
+    }
+
+    // ---------- 링크 ----------
+
+    @Transactional
+    public LinkResponse addLink(Long projectId, Long userId, LinkCreateRequest request) {
+        requireMember(projectId, userId);
+        String url = request.url().strip();
+        if (!isHttpUrl(url)) {
+            throw new CollabException(CollabErrorCode.INVALID_LINK);
+        }
+        if (linkRepository.countByProjectId(projectId) >= MAX_LINKS) {
+            throw new CollabException(CollabErrorCode.TOO_MANY_LINKS);
+        }
+        TeamLink link = linkRepository.save(new TeamLink(projectId, request.title().strip(), url, userId));
+        return LinkResponse.from(link);
+    }
+
+    /** 팀원 누구나 삭제할 수 있다 (추가한 사람만이 아님) */
+    @Transactional
+    public void deleteLink(Long projectId, Long linkId, Long userId) {
+        requireMember(projectId, userId);
+        TeamLink link = linkRepository.findByIdAndProjectId(linkId, projectId)
+                .orElseThrow(() -> new CollabException(CollabErrorCode.LINK_NOT_FOUND));
+        linkRepository.delete(link);
+    }
+
+    static boolean isHttpUrl(String url) {
+        String lower = url.toLowerCase(Locale.ROOT);
+        boolean scheme = (lower.startsWith("https://") && lower.length() > 8) || (lower.startsWith("http://") && lower.length() > 7);
+        return scheme && url.chars().noneMatch(Character::isWhitespace);
+    }
+
+    // ---------- 출석 ----------
+
+    /** 오늘 체크인. 이미 했으면 그 기록을 그대로 돌려준다 (두 번 눌러도 한 번만 남음) */
+    @Transactional
+    public AttendanceResponse.Record checkIn(Long projectId, Long userId) {
+        requireMember(projectId, userId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        Attendance attendance = attendanceRepository.findByProjectIdAndUserIdAndAttendedOn(projectId, userId, now.toLocalDate())
+                .orElseGet(() -> attendanceRepository.save(new Attendance(projectId, userId, now)));
+        return toRecord(attendance);
+    }
+
+    private AttendanceResponse getWeekAttendance(Long projectId) {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        List<AttendanceResponse.Record> records = attendanceRepository
+                .findAllByProjectIdAndAttendedOnBetweenOrderByCheckedAtAsc(projectId, weekStart, weekStart.plusDays(6)).stream()
+                .map(this::toRecord).toList();
+        return new AttendanceResponse(weekStart, today, records);
+    }
+
+    private AttendanceResponse.Record toRecord(Attendance attendance) {
+        return new AttendanceResponse.Record(attendance.getUserId(), attendance.getAttendedOn(),
+                attendance.getCheckedAt().atZone(clock.getZone()).toOffsetDateTime());
+    }
+
+    // ---------- 가능 시간 ----------
+
+    public AvailabilityResponse getAvailability(Long projectId, Long userId) {
+        requireMember(projectId, userId);
+        List<TeamMemberResponse> members = teamService.getMembers(projectId);
+        Map<Long, String> names = userService.getNames(members.stream().map(TeamMemberResponse::userId).toList());
+        Map<Long, String> slotsByUser = availabilityRepository.findAllByProjectId(projectId).stream()
+                .collect(Collectors.toMap(MemberAvailability::getUserId, MemberAvailability::getSlots));
+        return new AvailabilityResponse(members.stream()
+                .map(m -> new AvailabilityResponse.Member(m.userId(), names.getOrDefault(m.userId(), UNKNOWN_NAME),
+                        m.leader(), slotsByUser.get(m.userId())))
+                .toList());
+    }
+
+    @Transactional
+    public void updateMyAvailability(Long projectId, Long userId, AvailabilityUpdateRequest request) {
+        requireMember(projectId, userId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        availabilityRepository.findByProjectIdAndUserId(projectId, userId)
+                .ifPresentOrElse(
+                        availability -> availability.change(request.slots(), now),
+                        () -> availabilityRepository.save(new MemberAvailability(projectId, userId, request.slots(), now)));
+    }
+
+    // ---------- 모임 시간 ----------
+
+    /** 팀장만. 이미 골랐으면 새 시간으로 바꾼다 */
+    @Transactional
+    public MeetingResponse chooseMeetingTime(Long projectId, Long userId, MeetingTimeRequest request) {
+        MyTeamResponse myTeam = teamService.findMyTeam(projectId, userId)
+                .orElseThrow(() -> new CollabException(CollabErrorCode.NOT_TEAM_MEMBER));
+        if (!myTeam.leader()) {
+            throw new CollabException(CollabErrorCode.LEADER_ONLY);
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        int day = request.dayOfWeek(), start = request.startHour(), end = request.endHour();
+        MeetingTime meeting = meetingRepository.findByProjectId(projectId)
+                .map(existing -> {
+                    existing.change(day, start, end, userId, now);
+                    return existing;
+                })
+                .orElseGet(() -> meetingRepository.save(new MeetingTime(projectId, day, start, end, userId, now)));
+        List<MemberAvailability> filled = onlyMembers(availabilityRepository.findAllByProjectId(projectId),
+                teamService.getMembers(projectId));
+        return toMeetingResponse(meeting, filled);
+    }
+
+    // ---------- 공통 ----------
+
+    private void requireMember(Long projectId, Long userId) {
+        if (!teamService.isMember(projectId, userId)) {
+            throw new CollabException(CollabErrorCode.NOT_TEAM_MEMBER);
+        }
+    }
+
+    /** 팀을 떠난 사람이 남긴 가능 시간은 계산에서 뺀다 */
+    private static List<MemberAvailability> onlyMembers(List<MemberAvailability> all, List<TeamMemberResponse> members) {
+        Set<Long> memberIds = members.stream().map(TeamMemberResponse::userId).collect(Collectors.toSet());
+        return all.stream().filter(a -> memberIds.contains(a.getUserId())).toList();
+    }
+
+    private static MeetingResponse toMeetingResponse(MeetingTime meeting, List<MemberAvailability> filled) {
+        if (meeting == null) return null;
+        List<Long> attendees = filled.stream()
+                .filter(a -> a.covers(meeting.getDayOfWeek(), meeting.getStartHour(), meeting.getEndHour()))
+                .map(MemberAvailability::getUserId)
+                .sorted()
+                .toList();
+        return new MeetingResponse(meeting.getDayOfWeek(), meeting.getStartHour(), meeting.getEndHour(), attendees);
+    }
+
+    private static List<MemberResponse> toMemberResponses(List<TeamMemberResponse> members, Map<Long, String> names) {
+        return members.stream()
+                .map(m -> new MemberResponse(m.userId(), names.getOrDefault(m.userId(), UNKNOWN_NAME), m.role(), m.leader()))
+                .toList();
+    }
+
+    private static Map<Long, Long> toCountMap(List<Object[]> rows) {
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : rows) {
+            counts.put((Long) row[0], (Long) row[1]);
+        }
+        return counts;
+    }
+}
