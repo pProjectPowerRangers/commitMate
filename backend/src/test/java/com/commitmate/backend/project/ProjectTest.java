@@ -2,6 +2,7 @@ package com.commitmate.backend.project;
 
 import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillFixture;
 import com.commitmate.backend.matching.TimeSlot;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -116,9 +117,9 @@ class ProjectTest {
         @DisplayName("같은 기술을 두 번 넣으면 PROJECT_006")
         void duplicateSkill() {
             Project project = validProject().build();
-            project.addSkill(10L, true, 2);
+            project.addSkill(SkillFixture.withId(10L), true, 2);
 
-            assertThatThrownBy(() -> project.addSkill(10L, false, 3))
+            assertThatThrownBy(() -> project.addSkill(SkillFixture.withId(10L), false, 3))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.DUPLICATE_SKILL);
         }
 
@@ -126,8 +127,8 @@ class ProjectTest {
         @DisplayName("우대 기술만 있으면 PROJECT_010 (PR #52 합의)")
         void noMandatorySkill() {
             Project project = validProject().build();
-            project.addSkill(10L, false, 2);
-            project.addSkill(11L, false, 3);
+            project.addSkill(SkillFixture.withId(10L), false, 2);
+            project.addSkill(SkillFixture.withId(11L), false, 3);
 
             assertThatThrownBy(project::validateHasMandatorySkill)
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.NO_MANDATORY_SKILL);
@@ -137,8 +138,8 @@ class ProjectTest {
         @DisplayName("필수 기술이 하나라도 있으면 통과")
         void hasMandatorySkill() {
             Project project = validProject().build();
-            project.addSkill(10L, false, 2);
-            project.addSkill(11L, true, 3);
+            project.addSkill(SkillFixture.withId(10L), false, 2);
+            project.addSkill(SkillFixture.withId(11L), true, 3);
 
             project.validateHasMandatorySkill(); // 예외 없음
         }

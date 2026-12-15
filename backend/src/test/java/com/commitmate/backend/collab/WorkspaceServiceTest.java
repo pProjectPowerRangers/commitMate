@@ -6,6 +6,7 @@ import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectRepository;
+import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
 import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
@@ -210,7 +211,9 @@ class WorkspaceServiceTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 3);
         project.addRole(SkillCategory.FRONTEND, 1);
-        project.addSkill(1L, true, 2);
+        Skill required = new Skill("Req-" + title, SkillCategory.BACKEND);
+        em.persist(required);   // project_skill이 FK로 가리키므로 먼저 저장
+        project.addSkill(required, true, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
         teamRepository.save(Team.createWithLeader(project, leaderId, SkillCategory.BACKEND, LocalDateTime.now(clock)));

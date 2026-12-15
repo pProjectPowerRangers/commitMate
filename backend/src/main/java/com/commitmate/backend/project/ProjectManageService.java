@@ -50,7 +50,9 @@ public class ProjectManageService {
         project.update(request.title(), request.description(), request.fields(),
                 request.deadline(), request.startDate(), request.endDate(),
                 request.weeklyHours(), request.timeSlots());
-        project.replaceSkills(request.skillSpecs());
+        List<ProjectSkill.Spec> skillSpecs = request.skillSpecs();
+        project.replaceSkills(skillSpecs,
+                projectService.findSkillsById(skillSpecs.stream().map(ProjectSkill.Spec::skillId).toList()));
         project.replaceRoles(request.roleSpecs(), role -> projectApplications.existsByRole(role.getId()));
 
         if (project.isAllRolesFull()) {

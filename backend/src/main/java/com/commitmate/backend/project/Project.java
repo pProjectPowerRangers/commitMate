@@ -3,6 +3,7 @@ package com.commitmate.backend.project;
 import com.commitmate.backend.common.BaseEntity;
 import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.matching.TimeSlot;
+import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -144,15 +145,17 @@ public class Project extends BaseEntity {
      *
      * <p>전부 지우고 다시 넣지 않는 이유: Hibernate는 flush할 때 INSERT를 DELETE보다 먼저 보낸다.
      * 같은 기술을 지웠다가 다시 넣으면 옛 행이 지워지기 전에 새 행이 들어가서 (project_id, skill_id) 유니크에 걸린다.
+     *
+     * @param skillById 요청한 기술 번호 → Skill. 기술은 skill 모듈 것이라 서비스가 찾아서 넘겨준다(없는 번호는 서비스에서 400)
      */
-    public void replaceSkills(List<ProjectSkill.Spec> specs) {
+    public void replaceSkills(List<ProjectSkill.Spec> specs, Map<Long, Skill> skillById) {
         requireRecruiting();
         Map<Long, ProjectSkill.Spec> wanted = toUniqueMap(specs, ProjectSkill.Spec::skillId, ProjectErrorCode.DUPLICATE_SKILL);
 
         skills.removeIf(s -> !wanted.containsKey(s.getSkillId()));   // orphanRemoval → 커밋 때 DELETE
         wanted.values().forEach(spec -> findSkill(spec.skillId()).ifPresentOrElse(
                 existing -> existing.change(spec.required(), spec.requiredLevel()),
-                () -> addSkill(spec.skillId(), spec.required(), spec.requiredLevel())));
+                () -> addSkill(skillById.get(spec.skillId()), spec.required(), spec.requiredLevel())));
         validateHasMandatorySkill();
     }
 
@@ -206,12 +209,12 @@ public class Project extends BaseEntity {
     /**
      * 요구 기술을 추가한다. 같은 기술을 두 번 넣으면 예외
      */
-    public ProjectSkill addSkill(Long skillId, boolean required, int requiredLevel) {
-        boolean exists = skills.stream().anyMatch(s -> s.getSkillId().equals(skillId));
+    public ProjectSkill addSkill(Skill skill, boolean required, int requiredLevel) {
+        boolean exists = skills.stream().anyMatch(s -> Objects.equals(s.getSkillId(), skill.getId()));
         if (exists) {
             throw new ProjectException(ProjectErrorCode.DUPLICATE_SKILL);
         }
-        ProjectSkill projectSkill = new ProjectSkill(this, skillId, required, requiredLevel);
+        ProjectSkill projectSkill = new ProjectSkill(this, skill, required, requiredLevel);
         skills.add(projectSkill);
         return projectSkill;
     }

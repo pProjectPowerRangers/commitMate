@@ -2,7 +2,9 @@ package com.commitmate.backend.project;
 
 import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.matching.TimeSlot;
+import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -11,7 +13,11 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,6 +35,9 @@ class ProjectChangeTest {
     private static final LocalDate DEADLINE = LocalDate.of(2026, 12, 20);
     private static final Set<TimeSlot> SLOTS = Set.of(TimeSlot.WEEKEND);
     private static final Set<ProjectField> FIELDS = Set.of(ProjectField.WEB);
+    /** 1~5번 기술. 서비스가 SkillService로 찾아서 replaceSkills에 넘겨주는 Map 역할 */
+    private static final Map<Long, Skill> SKILLS = LongStream.rangeClosed(1, 5).boxed()
+            .collect(Collectors.toMap(Function.identity(), SkillFixture::withId));
 
     Project project;
 
@@ -47,8 +56,8 @@ class ProjectChangeTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 2);
         project.addRole(SkillCategory.FRONTEND, 1);
-        project.addSkill(1L, true, 2);
-        project.addSkill(2L, false, 1);
+        project.addSkill(SKILLS.get(1L), true, 2);
+        project.addSkill(SKILLS.get(2L), false, 1);
         project.assignLeaderRole(SkillCategory.BACKEND);
     }
 
@@ -58,6 +67,10 @@ class ProjectChangeTest {
 
     private static ProjectSkill.Spec skill(long id, boolean required, int level) {
         return new ProjectSkill.Spec(id, required, level);
+    }
+
+    private void replaceSkills(List<ProjectSkill.Spec> specs) {
+        project.replaceSkills(specs, SKILLS);
     }
 
     private void updateBasic(LocalDate deadline, LocalDate start, LocalDate end) {
@@ -91,7 +104,7 @@ class ProjectChangeTest {
 
             assertThatThrownBy(() -> updateBasic(DEADLINE, DEADLINE.plusDays(1), DEADLINE.plusDays(2)))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.NOT_RECRUITING);
-            assertThatThrownBy(() -> project.replaceSkills(List.of(skill(1L, true, 2))))
+            assertThatThrownBy(() -> replaceSkills(List.of(skill(1L, true, 2))))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.NOT_RECRUITING);
             assertThatThrownBy(() -> project.replaceRoles(List.of(role(SkillCategory.BACKEND, 2)), r -> false))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.NOT_RECRUITING);
@@ -103,7 +116,7 @@ class ProjectChangeTest {
 
         @Test @DisplayName("없어진 기술은 지우고, 남은 기술은 값만 바꾸고, 새 기술은 추가한다")
         void replace() {
-            project.replaceSkills(List.of(skill(1L, true, 4), skill(3L, false, 2)));
+            replaceSkills(List.of(skill(1L, true, 4), skill(3L, false, 2)));
 
             assertThat(project.getSkills())
                     .extracting(ProjectSkill::getSkillId, ProjectSkill::isRequired, ProjectSkill::getRequiredLevel)
@@ -112,19 +125,19 @@ class ProjectChangeTest {
 
         @Test @DisplayName("같은 기술 두 번 → PROJECT_006")
         void duplicate() {
-            assertThatThrownBy(() -> project.replaceSkills(List.of(skill(1L, true, 2), skill(1L, false, 1))))
+            assertThatThrownBy(() -> replaceSkills(List.of(skill(1L, true, 2), skill(1L, false, 1))))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.DUPLICATE_SKILL);
         }
 
         @Test @DisplayName("필수 기술이 하나도 없으면 → PROJECT_010")
         void noMandatory() {
-            assertThatThrownBy(() -> project.replaceSkills(List.of(skill(2L, false, 1))))
+            assertThatThrownBy(() -> replaceSkills(List.of(skill(2L, false, 1))))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.NO_MANDATORY_SKILL);
         }
 
         @Test @DisplayName("요구 레벨 범위 밖 → PROJECT_009")
         void level() {
-            assertThatThrownBy(() -> project.replaceSkills(List.of(skill(1L, true, 5))))
+            assertThatThrownBy(() -> replaceSkills(List.of(skill(1L, true, 5))))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.INVALID_REQUIRED_LEVEL);
         }
     }
