@@ -19,7 +19,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 협업 공간: 링크 모음, 출석 체크, 가능 시간(일정 맞추기), 팀장이 고른 모임 시간.
+ * 협업 공간: 링크 모음, 출석 체크, 가능 시간(일정 맞추기), 팀장이 고른 모임 시간, 진행 단계(F14).
  *
  * <p>모든 기능은 그 프로젝트 팀의 팀원(팀장 포함)만 쓸 수 있다. 아니면 403 COLLAB_001.
  * 팀·회원 정보는 TeamService·UserService를 통해서만 읽는다 (다른 모듈 Repository 직접 호출 금지).
@@ -41,6 +41,7 @@ public class WorkspaceService {
     private final AttendanceRepository attendanceRepository;
     private final MemberAvailabilityRepository availabilityRepository;
     private final MeetingTimeRepository meetingRepository;
+    private final ProjectProgressRepository progressRepository;
     private final Clock clock;
 
     // ---------- 목록 ----------
@@ -98,7 +99,7 @@ public class WorkspaceService {
         MeetingResponse meeting = toMeetingResponse(meetingRepository.findByProjectId(projectId).orElse(null), filled);
 
         return new WorkspaceResponse(myTeam.project(), userId, myTeam.leader(),
-                toMemberResponses(members, names), links, meeting, getWeekAttendance(projectId));
+                toMemberResponses(members, names), links, meeting, getWeekAttendance(projectId), getProgress(projectId));
     }
 
     // ---------- 링크 ----------
@@ -203,6 +204,34 @@ public class WorkspaceService {
         List<MemberAvailability> filled = onlyMembers(availabilityRepository.findAllByProjectId(projectId),
                 teamService.getMembers(projectId));
         return toMeetingResponse(meeting, filled);
+    }
+
+    // ---------- 진행 단계 ----------
+
+    /** 저장한 적 없는 팀은 기본 6단계의 첫 단계로 보여 준다 */
+    private ProgressResponse getProgress(Long projectId) {
+        return progressRepository.findByProjectId(projectId)
+                .map(ProgressResponse::from)
+                .orElseGet(ProgressResponse::defaults);
+    }
+
+    /** 팀장만. 단계 목록과 지금 단계를 통째로 저장한다 (처음이면 새로 만들고, 있으면 덮어쓴다) */
+    @Transactional
+    public ProgressResponse updateProgress(Long projectId, Long userId, ProgressUpdateRequest request) {
+        MyTeamResponse myTeam = teamService.findMyTeam(projectId, userId)
+                .orElseThrow(() -> new CollabException(CollabErrorCode.NOT_TEAM_MEMBER));
+        if (!myTeam.leader()) {
+            throw new CollabException(CollabErrorCode.STAGE_LEADER_ONLY);
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        ProjectProgress progress = progressRepository.findByProjectId(projectId)
+                .map(existing -> {
+                    existing.change(request.stages(), request.currentIndex(), userId, now);
+                    return existing;
+                })
+                .orElseGet(() -> progressRepository.save(
+                        new ProjectProgress(projectId, request.stages(), request.currentIndex(), userId, now)));
+        return ProgressResponse.from(progress);
     }
 
     // ---------- 공통 ----------

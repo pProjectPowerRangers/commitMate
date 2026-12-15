@@ -12,6 +12,7 @@ public record WorkspaceResponse(
         List<MemberResponse> members,      // 팀장 먼저, 나머지는 합류 순
         List<LinkResponse> links,          // 추가한 순
         MeetingResponse meeting,           // 팀장이 아직 안 골랐으면 null
-        AttendanceResponse attendance
+        AttendanceResponse attendance,
+        ProgressResponse progress
 ) {
 }
