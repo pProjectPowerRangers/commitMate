@@ -8,12 +8,17 @@ import com.commitmate.backend.skill.SkillCategory;
 import jakarta.persistence.*;
 import lombok.Getter;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.math.BigDecimal;
 import java.util.*;
 
 // 가입할 때는 이메일·비밀번호·이름만 받고, 나머지는 프로필 편집에서 채운다
+// @DynamicUpdate: 저장할 때 바뀐 칸만 UPDATE한다 (B-8, #120 리뷰).
+// 기본은 모든 칸을 UPDATE해서, 프로필 수정 중에 평가가 들어오면 프로필 저장이 옛 온도·평가 수로 덮어썼다.
+// 온도·평가 수는 UserRepository.addTemperature만 바꾼다
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 @Getter
 public class User extends BaseEntity { // BaseEntity를 상속하면 created_at이 자동으로 채워진다
