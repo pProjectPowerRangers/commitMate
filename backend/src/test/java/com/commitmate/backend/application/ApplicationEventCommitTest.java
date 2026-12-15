@@ -2,6 +2,7 @@ package com.commitmate.backend.application;
 
 import com.commitmate.backend.application.dto.ApplicationCreateRequest;
 import com.commitmate.backend.application.event.ApplicationApprovedEvent;
+import com.commitmate.backend.application.event.ApplicationRejectedEvent;
 import com.commitmate.backend.application.event.ApplicationSubmittedEvent;
 import com.commitmate.backend.common.JpaAuditingConfig;
 import com.commitmate.backend.common.ProjectField;
@@ -78,6 +79,11 @@ class ApplicationEventCommitTest {
 
         @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
         public void onApproved(ApplicationApprovedEvent event) {
+            received.add(event);
+        }
+
+        @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+        public void onRejected(ApplicationRejectedEvent event) {
             received.add(event);
         }
     }
@@ -187,5 +193,24 @@ class ApplicationEventCommitTest {
         Long id = apply(user2);
         assertThat(listener.received).containsExactly(
                 new ApplicationSubmittedEvent(id, LEADER, projectId, "C8-" + SEQ.get(), "백엔드"));
+    }
+
+    @Test
+    @DisplayName("팀장이 직접 거절하고 커밋되면 Rejected(bulkRejected=false) 1개, 롤백되면 0개")
+    void rejectedOnlyWhenCommitted() {
+        Long first = apply(user1);
+        Long second = apply(user2);
+        listener.received.clear();
+
+        // reject()는 @Transactional(REQUIRED)이라 바깥 트랜잭션에 합류 → 바깥이 롤백되면 거절도 커밋되지 않는다
+        tx.executeWithoutResult(status -> {
+            applicationService.reject(LEADER, first);
+            status.setRollbackOnly();
+        });
+        assertThat(listener.received).isEmpty();
+
+        applicationService.reject(LEADER, second);
+        assertThat(listener.received).containsExactly(
+                new ApplicationRejectedEvent(second, user2, projectId, "C8-" + SEQ.get(), false));
     }
 }
