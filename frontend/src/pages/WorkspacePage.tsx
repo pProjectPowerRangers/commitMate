@@ -11,6 +11,7 @@ import { formatRange } from '../lib/schedule'
 import NotFoundPage from './NotFoundPage'
 import { AttendanceCard } from './workspace/AttendanceCard'
 import { LinksCard } from './workspace/LinksCard'
+import { ProgressCard } from './workspace/ProgressCard'
 import { ScheduleTab } from './workspace/ScheduleTab'
 
 type TabValue = 'overview' | 'schedule'
@@ -54,7 +55,7 @@ function MeetingBox({ workspace, onOpenSchedule }: { workspace: Workspace; onOpe
   )
 }
 
-/** 협업 공간 상세: 한눈에 보기(링크·출석·모임 시간) / 일정 맞추기 (팀원만, 로그인 필요) */
+/** 협업 공간 상세: 한눈에 보기(진행 단계·링크·출석·모임 시간) / 일정 맞추기 (팀원만, 로그인 필요) */
 export default function WorkspacePage() {
   const projectId = Number(useParams().projectId)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -135,14 +136,17 @@ export default function WorkspacePage() {
         </Tabs.List>
 
         <Tabs.Panel value="overview" pt="lg">
-          <SimpleGrid cols={2} spacing="lg">
-            <LinksCard
-              projectId={project.id}
-              links={data.links}
-              footer={<MeetingBox workspace={data} onOpenSchedule={() => setTab('schedule')} />}
-            />
-            <AttendanceCard workspace={data} />
-          </SimpleGrid>
+          <Stack gap="lg">
+            <ProgressCard workspace={data} />
+            <SimpleGrid cols={2} spacing="lg">
+              <LinksCard
+                projectId={project.id}
+                links={data.links}
+                footer={<MeetingBox workspace={data} onOpenSchedule={() => setTab('schedule')} />}
+              />
+              <AttendanceCard workspace={data} />
+            </SimpleGrid>
+          </Stack>
         </Tabs.Panel>
 
         <Tabs.Panel value="schedule" pt="lg">
