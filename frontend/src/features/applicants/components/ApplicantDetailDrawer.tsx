@@ -3,7 +3,7 @@ import { Alert, Badge, Divider, Drawer, Group, List, Loader, Stack, Text } from 
 import type { ReactNode } from 'react'
 import { ROLE_LABELS } from '../../../constants/labels'
 import { EFFECT_STYLE, STATUS_BADGE, formatAppliedAt } from '../labels'
-import { useApplicantDetail } from '../queries'
+import { useApplicantAiReason, useApplicantDetail } from '../queries'
 import { DecisionButtons } from './DecisionButtons'
 import { SkillCompareRow } from './SkillCompareRow'
 
@@ -27,6 +27,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Props) {
   const { data, isPending, isError, error } = useApplicantDetail(projectId, applicationId)
+  // AI 설명은 검토 중(coverage 있음)일 때만 부른다. 승인·거절된 지원서는 서버도 null을 주므로 요청 자체를 아낀다
+  const aiTarget = data?.coverage ? applicationId : null
+  const aiReason = useApplicantAiReason(projectId, aiTarget)
 
   return (
     <Drawer opened={applicationId !== null} onClose={onClose} position="right" size="md" title="지원자 상세">
@@ -117,6 +120,27 @@ export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Pro
                   </Badge>
                 ))}
               </Group>
+            </Section>
+          )}
+
+          {/* AI 설명: 만드는 중이면 작은 로더, 문장이 오면 표시, null(꺼짐·실패)이면 아무것도 안 보임 → 아래 규칙 이유만 */}
+          {aiTarget !== null && (aiReason.isPending || aiReason.data?.text) && (
+            <Section title="AI 설명">
+              {aiReason.isPending ? (
+                <Group gap="xs">
+                  <Loader size="xs" />
+                  <Text size="sm" c="dimmed">
+                    계산 근거로 설명을 만드는 중이에요
+                  </Text>
+                </Group>
+              ) : (
+                <Alert color="indigo" variant="light" p="sm">
+                  <Text size="sm">{aiReason.data?.text}</Text>
+                  <Text size="xs" c="dimmed" mt={4}>
+                    AI가 위 점수의 근거만 보고 쓴 문장이에요. 점수는 바꾸지 않아요.
+                  </Text>
+                </Alert>
+              )}
             </Section>
           )}
 
