@@ -28,21 +28,22 @@ import java.net.URI;
 @RequiredArgsConstructor
 public class ProjectController {
 
-    /** 인증 붙기 전 임시 사용자 ID 헤더 (주차별 계획 1주차). 팀 전체가 같은 이름을 쓴다 */
-    public static final String TEMP_USER_HEADER = "X-User-Id";
-
     static final int DEFAULT_PAGE_SIZE = 20;
     static final int MAX_PAGE_SIZE = 50;
 
     private final ProjectService projectService;
     private final ProjectManageService projectManageService;
 
-    // TODO(A-1 머지 후): @RequestHeader 대신 로그인한 사용자(@AuthenticationPrincipal)로 교체
-    @Operation(summary = "프로젝트 등록", description = "프로젝트와 팀을 함께 만들고 작성자를 팀장으로 등록한다.")
+    /**
+     * 작성자(팀장)는 토큰 속 회원 번호로만 정한다 (B-12).
+     * 예전 X-User-Id 헤더는 아무 번호나 적을 수 있어서 남의 이름으로 등록할 수 있었다 → 헤더를 아예 안 읽는다.
+     */
+    @Operation(summary = "프로젝트 등록", description = "프로젝트와 팀을 함께 만들고 로그인한 회원을 팀장으로 등록한다.")
     @ApiResponse(responseCode = "201", description = "등록 성공")
+    @ApiResponse(responseCode = "401", description = "토큰 없음·잘못됨 (AUTH_001)")
     @PostMapping
     public ResponseEntity<ProjectDetailResponse> create(
-            @Parameter(description = "임시 로그인 사용자 ID") @RequestHeader(TEMP_USER_HEADER) Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Long userId,   // 로그인한 회원 번호 (토큰에서 꺼냄)
             @Valid @RequestBody ProjectCreateRequest request) {
         Long projectId = projectService.create(userId, request);
         return ResponseEntity
