@@ -1,7 +1,7 @@
 // 협업 공간 API (백엔드 WorkspaceController) — 명세: docs/api/workspace.md
 // 로그인 필요, 그 프로젝트 팀의 팀원(팀장 포함)만. 아니면 403 COLLAB_001.
 // - GET    /api/workspaces                                → 내 협업 공간 목록 (팀원 2명 이상인 팀)
-// - GET    /api/workspaces/{projectId}                    → 한눈에 보기 (팀원·링크·모임 시간·이번 주 출석·진행 단계)
+// - GET    /api/workspaces/{projectId}                    → 한눈에 보기 (팀원·링크·모임 시간·이번 주 출석·진행 단계·할 일)
 // - POST   /api/workspaces/{projectId}/links              → 링크 추가 201
 // - DELETE /api/workspaces/{projectId}/links/{linkId}     → 링크 삭제 204 (팀원 누구나)
 // - POST   /api/workspaces/{projectId}/attendance         → 오늘 체크인 (이미 했으면 그 기록)
@@ -9,6 +9,9 @@
 // - PUT    /api/workspaces/{projectId}/availability/me    → 내 가능 시간 저장 204
 // - PUT    /api/workspaces/{projectId}/meeting            → 모임 시간 정하기 (팀장만)
 // - PUT    /api/workspaces/{projectId}/progress           → 진행 단계 저장 (팀장만, 목록 전체 + 지금 단계)
+// - POST   /api/workspaces/{projectId}/tasks              → 할 일 만들기 201 (팀원 누구나)
+// - PATCH  /api/workspaces/{projectId}/tasks/{taskId}     → 할 일 상태 바꾸기
+// - DELETE /api/workspaces/{projectId}/tasks/{taskId}     → 할 일 삭제 204
 import { api } from './client'
 import type { ProjectStatus, SkillCategory } from './projects'
 
@@ -39,6 +42,19 @@ export type WeekAttendance = {
 /** 진행 단계 (F14). currentIndex는 0부터, 그보다 앞의 단계는 끝난 것으로 본다 */
 export type Progress = { stages: string[]; currentIndex: number }
 
+/** 할 일 상태 (F9). 보드의 열 순서와 같다 */
+export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE'
+
+/** 할 일 한 개. 담당자 이름은 members에서 찾는다. 담당자·마감일이 없으면 null */
+export type Task = {
+  id: number
+  title: string
+  assigneeId: number | null
+  dueDate: string | null
+  status: TaskStatus
+  createdBy: number
+}
+
 export type Workspace = {
   project: WorkspaceProject
   myUserId: number
@@ -49,6 +65,8 @@ export type Workspace = {
   attendance: WeekAttendance
   /** 저장한 적 없는 팀은 기본 6단계, currentIndex 0 */
   progress: Progress
+  /** 만든 순 */
+  tasks: Task[]
 }
 
 export type WorkspaceSummary = {
@@ -114,4 +132,21 @@ export async function chooseMeetingTime(
 export async function updateProgress(projectId: number, request: Progress) {
   const { data } = await api.put<Progress>(`/workspaces/${projectId}/progress`, request)
   return data
+}
+
+export async function addTask(
+  projectId: number,
+  request: { title: string; assigneeId: number | null; dueDate: string | null },
+) {
+  const { data } = await api.post<Task>(`/workspaces/${projectId}/tasks`, request)
+  return data
+}
+
+export async function changeTaskStatus(projectId: number, taskId: number, status: TaskStatus) {
+  const { data } = await api.patch<Task>(`/workspaces/${projectId}/tasks/${taskId}`, { status })
+  return data
+}
+
+export async function deleteTask(projectId: number, taskId: number) {
+  await api.delete(`/workspaces/${projectId}/tasks/${taskId}`)
 }
