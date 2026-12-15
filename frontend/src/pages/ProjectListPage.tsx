@@ -8,6 +8,7 @@ import { PageLoader } from '../components/PageLoader'
 import { ProjectCard } from '../components/project/ProjectCard'
 import { ProjectFilters } from '../components/project/ProjectFilters'
 import { FIELD_LABELS } from '../constants/labels'
+import { RecommendedSection } from '../features/recommended/RecommendedSection'
 
 // 검색 조건은 URL에 둔다 → 상세에 갔다가 뒤로 와도, 링크를 공유해도 같은 목록이 보인다
 // ?q=검색어&field=WEB&field=AI&skill=1&skill=4&all=1&page=2
@@ -87,6 +88,9 @@ export default function ProjectListPage() {
           프로젝트 등록
         </Button>
       </Group>
+
+      {/* C-11 홈 추천: 로그인했고 추천이 있을 때만 보임 */}
+      <RecommendedSection />
 
       <ProjectFilters
         keyword={keywordInput}

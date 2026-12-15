@@ -15,6 +15,7 @@ import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.project.ProjectStatus;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -49,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @RecordApplicationEvents
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class,
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, SkillService.class, TeamService.class,
         ApplicationService.class, ApprovalLocker.class, ProjectManageService.class, ProjectApplicationsAdapter.class})
 @DisplayName("지원·승인·거절 이벤트 발행 (C-8)")
 class ApplicationEventPublishTest {
@@ -67,11 +68,13 @@ class ApplicationEventPublishTest {
     Long projectId;
     Long backend1, backend2, frontend1;
 
+    Skill java;   // 프로젝트 요구 기술이자 사용자 보유 기술
+
     @BeforeEach
     void setUp() {
+        java = new Skill("Java", SkillCategory.BACKEND);
+        em.persist(java);   // project_skill이 FK로 가리키므로 프로젝트보다 먼저 저장
         projectId = saveProjectWithTeam(LocalDate.now(clock).plusDays(7));
-        Skill java = new Skill("Java", SkillCategory.BACKEND);
-        em.persist(java);
         backend1 = saveUser("b1@test.com", java);
         backend2 = saveUser("b2@test.com", java);
         frontend1 = saveUser("f1@test.com", java);
@@ -98,7 +101,7 @@ class ApplicationEventPublishTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 2);
         project.addRole(SkillCategory.FRONTEND, 1);
-        project.addSkill(1L, true, 2);
+        project.addSkill(java, true, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
         teamRepository.save(Team.createWithLeader(project, LEADER, SkillCategory.BACKEND, LocalDateTime.now(clock)));

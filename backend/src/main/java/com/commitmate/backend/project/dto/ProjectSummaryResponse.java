@@ -64,10 +64,10 @@ public record ProjectSummaryResponse(
         }
     }
 
-    /** TODO(A-1 머지 후): 기술 이름 추가 (ProjectSkill이 Skill 연관관계로 바뀌면) */
-    public record SkillSummary(Long skillId, boolean required) {
+    /** 카드의 요구 기술 한 줄. 이름은 skill 테이블에서 읽는다 (목록 쿼리 수는 B-7에서 측정) */
+    public record SkillSummary(Long skillId, String name, boolean required) {
         static SkillSummary from(ProjectSkill s) {
-            return new SkillSummary(s.getSkillId(), s.isRequired());
+            return new SkillSummary(s.getSkillId(), s.getSkill().getName(), s.isRequired());
         }
     }
 }

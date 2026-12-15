@@ -12,6 +12,7 @@ import com.commitmate.backend.project.ProjectRepository;
 import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -47,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")   // 쿼리 수 세기용
 @Import({JpaAuditingConfig.class, TimeConfig.class, MatchingConfig.class, MatchingService.class,
-        ProjectService.class, TeamService.class,
+        ProjectService.class, SkillService.class, TeamService.class,
         ProjectSnapshotLoader.class, ApplicantQueryService.class, BalanceService.class})
 @DisplayName("C-7 지원자 목록 N+1 측정")
 class ApplicantListQueryCountTest {
@@ -142,10 +143,10 @@ class ApplicantListQueryCountTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 2);
         project.addRole(SkillCategory.FRONTEND, 60);
-        project.addSkill(java.getId(), true, 2);
-        project.addSkill(spring.getId(), true, 2);
-        project.addSkill(react.getId(), true, 2);
-        project.addSkill(docker.getId(), false, 2);
+        project.addSkill(java, true, 2);
+        project.addSkill(spring, true, 2);
+        project.addSkill(react, true, 2);
+        project.addSkill(docker, false, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
         teamRepository.save(Team.createWithLeader(project, leader, SkillCategory.BACKEND, LocalDateTime.now(clock)));

@@ -4,6 +4,8 @@ import { AppLayout } from '../layouts/AppLayout'
 import LoginPage from '../pages/LoginPage'
 import MyPage from '../pages/MyPage'
 import NotFoundPage from '../pages/NotFoundPage'
+import PaymentFailPage from '../pages/PaymentFailPage'
+import PaymentSuccessPage from '../pages/PaymentSuccessPage'
 import ProfileEditPage from '../pages/ProfileEditPage'
 import ProjectDetailPage from '../pages/ProjectDetailPage'
 import ProjectFormPage from '../pages/ProjectFormPage'
@@ -39,6 +41,9 @@ export const router = createBrowserRouter([
           // 팀원 평가 (B-8): 완료된 프로젝트의 팀원만
           { path: 'projects/:projectId/reviews', element: <ProjectReviewPage /> },
           { path: 'mypage', element: <MyPage /> },
+          // 토스 결제창에서 돌아오는 결과 화면 (A-8). 승인 API에 로그인이 필요해서 RequireAuth 아래에 둔다
+          { path: 'payments/success', element: <PaymentSuccessPage /> },
+          { path: 'payments/fail', element: <PaymentFailPage /> },
           // 협업 공간: 목록과 팀별 상세 (팀원만)
           { path: 'workspaces', element: <WorkspaceListPage /> },
           { path: 'workspaces/:projectId', element: <WorkspacePage /> },

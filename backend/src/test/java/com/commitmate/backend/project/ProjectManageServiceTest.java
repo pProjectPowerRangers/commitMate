@@ -13,7 +13,9 @@ import com.commitmate.backend.project.dto.ProjectCreateRequest.SkillRequest;
 import com.commitmate.backend.project.dto.ProjectDetailResponse;
 import com.commitmate.backend.project.dto.ProjectStatusResponse;
 import com.commitmate.backend.project.dto.ProjectUpdateRequest;
+import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -46,7 +48,7 @@ import static org.assertj.core.api.Assertions.tuple;
  * 프로젝트: 팀장(BACKEND) 포함 BACKEND 2자리(1/2)·FRONTEND 1자리(0/1), 마감일 12/17.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, ProjectService.class, TeamService.class,
+@Import({JpaAuditingConfig.class, ProjectService.class, SkillService.class, TeamService.class,
         ProjectManageService.class, ProjectApplicationsAdapter.class, ProjectManageServiceTest.FixedClock.class})
 @DisplayName("프로젝트 수정·삭제·상태 변경 (B-6)")
 class ProjectManageServiceTest {
@@ -70,11 +72,22 @@ class ProjectManageServiceTest {
     @Autowired ProjectManageService projectManageService;
     @Autowired Clock clock;
 
+    Long javaId, springId, dockerId;   // 저장해 둔 기술 번호. 요청에는 번호로 보낸다
     Long projectId;
 
     @BeforeEach
     void setUp() {
+        javaId = saveSkill("Java");
+        springId = saveSkill("Spring Boot");
+        dockerId = saveSkill("Docker");
         projectId = saveProjectWithTeam(TODAY.plusDays(7));
+    }
+
+    /** project_skill이 FK로 가리키므로 기술을 먼저 저장한다 */
+    Long saveSkill(String name) {
+        Skill skill = new Skill(name, SkillCategory.BACKEND);
+        em.persist(skill);
+        return skill.getId();
     }
 
     /** ProjectService.create처럼 프로젝트와 팀(팀장 포함)을 같이 저장한다 */
@@ -92,7 +105,7 @@ class ProjectManageServiceTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 2);
         project.addRole(SkillCategory.FRONTEND, 1);
-        project.addSkill(1L, true, 2);
+        project.addSkill(em.find(Skill.class, javaId), true, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
         teamRepository.save(Team.createWithLeader(project, LEADER, SkillCategory.BACKEND, LocalDateTime.now(clock)));
@@ -135,7 +148,7 @@ class ProjectManageServiceTest {
         void success() {
             ProjectDetailResponse res = projectManageService.update(LEADER, projectId, updateRequest(
                     List.of(new RoleRequest(SkillCategory.BACKEND, 3), new RoleRequest(SkillCategory.UI_UX, 1)),
-                    List.of(new SkillRequest(1L, true, 3), new SkillRequest(5L, false, null))));
+                    List.of(new SkillRequest(javaId, true, 3), new SkillRequest(dockerId, false, null))));
             flushAndClear();
 
             assertThat(res.title()).isEqualTo("새 제목");
@@ -144,7 +157,7 @@ class ProjectManageServiceTest {
             assertThat(saved.getFields()).containsExactlyInAnyOrder(ProjectField.AI, ProjectField.WEB);
             assertThat(saved.getSkills())
                     .extracting(ProjectSkill::getSkillId, ProjectSkill::isRequired, ProjectSkill::getRequiredLevel)
-                    .containsExactlyInAnyOrder(tuple(1L, true, 3), tuple(5L, false, ProjectSkill.DEFAULT_LEVEL));
+                    .containsExactlyInAnyOrder(tuple(javaId, true, 3), tuple(dockerId, false, ProjectSkill.DEFAULT_LEVEL));
             assertThat(saved.getRoles())
                     .extracting(ProjectRole::getRole, ProjectRole::getCapacity, ProjectRole::getFilled)
                     .containsExactlyInAnyOrder(tuple(SkillCategory.BACKEND, 3, 1), tuple(SkillCategory.UI_UX, 1, 0));
@@ -155,7 +168,7 @@ class ProjectManageServiceTest {
         void sameSkillAgain() {
             projectManageService.update(LEADER, projectId, updateRequest(
                     List.of(new RoleRequest(SkillCategory.BACKEND, 2), new RoleRequest(SkillCategory.FRONTEND, 1)),
-                    List.of(new SkillRequest(1L, false, 1), new SkillRequest(2L, true, 2))));
+                    List.of(new SkillRequest(javaId, false, 1), new SkillRequest(springId, true, 2))));
             flushAndClear();
 
             assertThat(project().getSkills()).hasSize(2);
@@ -167,7 +180,7 @@ class ProjectManageServiceTest {
 
             ProjectDetailResponse res = projectManageService.update(LEADER, projectId, updateRequest(
                     List.of(new RoleRequest(SkillCategory.BACKEND, 1)),     // 팀장 1명으로 꽉 참, FRONTEND 삭제
-                    List.of(new SkillRequest(1L, true, 2))));
+                    List.of(new SkillRequest(javaId, true, 2))));
             flushAndClear();
 
             assertThat(res.status()).isEqualTo(ProjectStatus.CLOSED);
@@ -179,21 +192,29 @@ class ProjectManageServiceTest {
             saveApplication(projectId, SkillCategory.FRONTEND, 1L);
 
             assertThatThrownBy(() -> projectManageService.update(LEADER, projectId, updateRequest(
-                    List.of(new RoleRequest(SkillCategory.BACKEND, 2)), List.of(new SkillRequest(1L, true, 2)))))
+                    List.of(new RoleRequest(SkillCategory.BACKEND, 2)), List.of(new SkillRequest(javaId, true, 2)))))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.ROLE_IN_USE);
+        }
+
+        @Test @DisplayName("없는 기술 번호 → 400 PROJECT_017")
+        void unknownSkill() {
+            assertThatThrownBy(() -> projectManageService.update(LEADER, projectId, updateRequest(
+                    List.of(new RoleRequest(SkillCategory.BACKEND, 2), new RoleRequest(SkillCategory.FRONTEND, 1)),
+                    List.of(new SkillRequest(javaId, true, 2), new SkillRequest(999_999L, false, 1)))))
+                    .extracting("errorCode").isEqualTo(ProjectErrorCode.SKILL_NOT_FOUND);
         }
 
         @Test @DisplayName("팀장 아님 → 403 PROJECT_012")
         void notLeader() {
             assertThatThrownBy(() -> projectManageService.update(OTHER, projectId, updateRequest(
-                    List.of(new RoleRequest(SkillCategory.BACKEND, 2)), List.of(new SkillRequest(1L, true, 2)))))
+                    List.of(new RoleRequest(SkillCategory.BACKEND, 2)), List.of(new SkillRequest(javaId, true, 2)))))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.NOT_LEADER);
         }
 
         @Test @DisplayName("없는 프로젝트 → 404 PROJECT_001")
         void notFound() {
             assertThatThrownBy(() -> projectManageService.update(LEADER, 999_999L, updateRequest(
-                    List.of(new RoleRequest(SkillCategory.BACKEND, 2)), List.of(new SkillRequest(1L, true, 2)))))
+                    List.of(new RoleRequest(SkillCategory.BACKEND, 2)), List.of(new SkillRequest(javaId, true, 2)))))
                     .extracting("errorCode").isEqualTo(ProjectErrorCode.PROJECT_NOT_FOUND);
         }
     }

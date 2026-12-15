@@ -13,6 +13,7 @@ import com.commitmate.backend.payment.toss.TossPaymentsClient;
 import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectRepository;
 import com.commitmate.backend.project.ProjectService;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.TeamService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -51,7 +52,7 @@ import static org.mockito.Mockito.*;
 @DataJpaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({JpaAuditingConfig.class, PaymentService.class, PaymentConfirmService.class,
-        ProjectService.class, TeamService.class, PaymentServiceTest.FixedClock.class})
+        ProjectService.class, SkillService.class, TeamService.class, PaymentServiceTest.FixedClock.class})
 @DisplayName("결제: 주문·승인·실패·내역 (A-7)")
 class PaymentServiceTest {
 
@@ -300,6 +301,16 @@ class PaymentServiceTest {
         String orderId = order();
 
         paymentService.recordFail(LEADER, orderId, "PAY_PROCESS_CANCELED");
+
+        assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.CANCELED);
+    }
+
+    @Test
+    @DisplayName("PC에서 결제창을 닫으면(USER_CANCEL) CANCELED")
+    void recordFail_windowClosed() {
+        String orderId = order();
+
+        paymentService.recordFail(LEADER, orderId, "USER_CANCEL");
 
         assertThat(statusOf(orderId)).isEqualTo(PaymentStatus.CANCELED);
     }

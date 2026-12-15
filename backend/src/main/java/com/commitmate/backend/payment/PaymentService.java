@@ -20,7 +20,8 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class PaymentService {
     private static final String DELETED_PROJECT_TITLE = "삭제된 공고";
-    private static final String TOSS_USER_CANCEL_CODE = "PAY_PROCESS_CANCELED"; // 토스: 사용자가 결제창에서 취소함
+    private static final String TOSS_REDIRECT_CANCEL_CODE = "PAY_PROCESS_CANCELED"; // 모바일: 결제창에서 취소하면 failUrl로 받음
+    private static final String TOSS_WINDOW_CLOSE_CODE = "USER_CANCEL"; // PC: 결제창을 닫으면 requestPayment()가 이 코드로 에러를 던짐
     private final PaymentRepository paymentRepository;
     private final ProjectService projectService;
     private final Clock clock;
@@ -100,7 +101,9 @@ public class PaymentService {
             throw new PaymentException(PaymentErrorCode.NOT_ORDER_OWNER);
         }
 
-        PaymentStatus result = TOSS_USER_CANCEL_CODE.equals(tossCode) ? PaymentStatus.CANCELED : PaymentStatus.FAILED;
+        // 상수.equals(값) 순서라서 code가 null이어도 예외 없이 FAILED가 된다
+        boolean canceled = TOSS_REDIRECT_CANCEL_CODE.equals(tossCode) || TOSS_WINDOW_CLOSE_CODE.equals(tossCode);
+        PaymentStatus result = canceled ? PaymentStatus.CANCELED : PaymentStatus.FAILED;
         paymentRepository.changeStatus(orderId, PaymentStatus.READY, result);
     }
 

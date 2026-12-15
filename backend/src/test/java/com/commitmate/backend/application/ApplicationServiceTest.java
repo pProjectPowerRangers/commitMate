@@ -8,6 +8,7 @@ import com.commitmate.backend.global.config.TimeConfig;
 import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.project.*;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.user.User;
@@ -33,7 +34,7 @@ import static org.assertj.core.api.Assertions.*;
  * 실제 DB 유니크 제약까지 확인하려고 Mockito 대신 진짜 저장소를 쓴다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, SkillService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class})
 @DisplayName("지원하기·취소 서비스 (C-2)")
 class ApplicationServiceTest {
 
@@ -50,11 +51,13 @@ class ApplicationServiceTest {
     Long other;      // 다른 사용자 (남의 지원서 취소용)
     Long noSkillUser;
 
+    Skill java;   // 프로젝트 요구 기술이자 사용자 보유 기술
+
     @BeforeEach
     void setUp() {
+        java = new Skill("Java", SkillCategory.BACKEND);
+        em.persist(java);   // project_skill이 FK로 가리키므로 프로젝트보다 먼저 저장
         projectId = saveProject(LocalDate.now(clock).plusDays(7));
-        Skill java = new Skill("Java", SkillCategory.BACKEND);
-        em.persist(java);
         applicant = saveUser("applicant@test.com", java);
         other = saveUser("other@test.com", java);
         noSkillUser = saveUser("noskill@test.com", null);
@@ -85,7 +88,7 @@ class ApplicationServiceTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 2);
         project.addRole(SkillCategory.FRONTEND, 1);
-        project.addSkill(1L, true, 2);
+        project.addSkill(java, true, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         return projectRepository.save(project).getId();
     }

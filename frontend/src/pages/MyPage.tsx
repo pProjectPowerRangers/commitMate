@@ -18,6 +18,7 @@ import { PageLoader } from '../components/PageLoader'
 import { ProjectCard } from '../components/project/ProjectCard'
 import { ReviewRequestList } from '../components/review/ReviewRequestList'
 import { ROLE_LABELS, STATUS_COLORS, STATUS_LABELS } from '../constants/labels'
+import { PaymentHistory } from '../features/payment/PaymentHistory'
 import { shortDate } from '../lib/date'
 
 const APPLICATION_STATUS: Record<ApplicationStatus, { label: string; color: string }> = {
@@ -248,6 +249,7 @@ export default function MyPage() {
           <Tabs.Tab value="applications">지원 내역{count(applications)}</Tabs.Tab>
           <Tabs.Tab value="teams">소속 팀{count(teams)}</Tabs.Tab>
           <Tabs.Tab value="projects">내가 만든 프로젝트{count(projects)}</Tabs.Tab>
+          <Tabs.Tab value="payments">결제 내역</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="applications" pt="md">
@@ -314,6 +316,9 @@ export default function MyPage() {
               </SimpleGrid>
             )}
           </QueryState>
+        </Tabs.Panel>
+        <Tabs.Panel value="payments" pt="md">
+          <PaymentHistory />
         </Tabs.Panel>
       </Tabs>
     </Stack>

@@ -16,6 +16,7 @@ import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.project.*;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -49,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @Import({JpaAuditingConfig.class, TimeConfig.class, MatchingConfig.class, MatchingService.class,
-        ProjectService.class, TeamService.class, ProjectSnapshotLoader.class, ApplicantQueryService.class,
+        ProjectService.class, SkillService.class, TeamService.class, ProjectSnapshotLoader.class, ApplicantQueryService.class,
         MyMatchService.class})
 @DisplayName("내 매칭 미리보기 (C-9)")
 class MyMatchServiceTest {
@@ -230,10 +231,10 @@ class MyMatchServiceTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 2);
         project.addRole(SkillCategory.FRONTEND, 1);
-        project.addSkill(java.getId(), true, 2);
-        project.addSkill(spring.getId(), true, 2);
-        project.addSkill(react.getId(), true, 2);
-        project.addSkill(docker.getId(), false, 2);
+        project.addSkill(java, true, 2);
+        project.addSkill(spring, true, 2);
+        project.addSkill(react, true, 2);
+        project.addSkill(docker, false, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
         teamRepository.save(Team.createWithLeader(project, leader, SkillCategory.BACKEND, LocalDateTime.now(clock)));
