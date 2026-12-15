@@ -20,7 +20,10 @@ public enum CollabErrorCode implements ErrorCode {
     INVALID_LINK("COLLAB_006", HttpStatus.BAD_REQUEST, "링크 주소는 http:// 또는 https://로 시작해야 합니다."),
     TOO_MANY_LINKS("COLLAB_007", HttpStatus.CONFLICT, "링크는 팀마다 30개까지 추가할 수 있습니다."),
     STAGE_LEADER_ONLY("COLLAB_008", HttpStatus.FORBIDDEN, "진행 단계는 팀장만 바꿀 수 있습니다."),
-    INVALID_PROGRESS("COLLAB_009", HttpStatus.BAD_REQUEST, "진행 단계는 2~10개, 이름은 1~20자로 정해 주세요.");
+    INVALID_PROGRESS("COLLAB_009", HttpStatus.BAD_REQUEST, "진행 단계는 2~10개, 이름은 1~20자로 정해 주세요."),
+    TASK_NOT_FOUND("COLLAB_010", HttpStatus.NOT_FOUND, "할 일을 찾을 수 없습니다."),
+    INVALID_ASSIGNEE("COLLAB_011", HttpStatus.BAD_REQUEST, "담당자는 이 팀의 팀원 중에서 골라 주세요."),
+    TOO_MANY_TASKS("COLLAB_012", HttpStatus.CONFLICT, "할 일은 팀마다 100개까지 만들 수 있습니다.");
 
     private final String code;
     private final HttpStatus status;
