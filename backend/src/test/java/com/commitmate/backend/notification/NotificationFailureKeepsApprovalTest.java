@@ -16,6 +16,7 @@ import com.commitmate.backend.project.ProjectRepository;
 import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -59,7 +60,7 @@ import static org.mockito.Mockito.verify;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({JpaAuditingConfig.class, TimeConfig.class, AsyncConfig.class,
-        ProjectService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class,
+        ProjectService.class, SkillService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class,
         NotificationService.class, NotificationEventListener.class})
 @DisplayName("알림 저장이 실패해도 승인은 유지 (D-9)")
 class NotificationFailureKeepsApprovalTest {
@@ -110,7 +111,9 @@ class NotificationFailureKeepsApprovalTest {
                     .weeklyHours(10).timeSlots(Set.of(TimeSlot.WEEKEND)).build();
             p.addRole(SkillCategory.BACKEND, 2);    // 팀장 포함 1/2 → 빈자리 1
             p.addRole(SkillCategory.FRONTEND, 1);   // 남겨 둬서 승인해도 모집 마감(일괄 거절)이 일어나지 않게
-            p.addSkill(1L, true, 2);
+            Skill required = new Skill("Req-D9-fail", SkillCategory.BACKEND);
+            em.persist(required);                   // project_skill이 FK로 가리키므로 먼저 저장
+            p.addSkill(required, true, 2);
             p.assignLeaderRole(SkillCategory.BACKEND);
             projectRepository.save(p);
             teamRepository.save(Team.createWithLeader(p, LEADER, SkillCategory.BACKEND, LocalDateTime.now(clock)));
