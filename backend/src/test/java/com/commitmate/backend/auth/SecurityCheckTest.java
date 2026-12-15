@@ -1,6 +1,10 @@
 package com.commitmate.backend.auth;
 
 import com.commitmate.backend.auth.jwt.JwtProvider;
+import com.commitmate.backend.user.User;
+import com.commitmate.backend.user.UserRepository;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import org.springframework.http.MediaType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +40,8 @@ class SecurityCheckTest {
     // 서버가 쓰는 것과 같은 비밀 키 (로컬은 application-local.yml, CI는 JWT_SECRET)
     @Value("${jwt.secret}")
     String secret;
+    @Autowired
+    UserRepository userRepository;
 
     // ───────── 1. 토큰 공격: 전부 401 AUTH_001 ─────────
 
@@ -74,6 +80,36 @@ class SecurityCheckTest {
     }
 
 
+    // ───────── 2. 남의 프로필 공격 ─────────
+
+    @Test
+    @DisplayName("남의 프로필 수정: PUT /api/users/{남의 번호} → 405 (수정 주소는 /me/profile뿐)")
+    void cannotUpdateOthersProfile() throws Exception {
+        User me = userRepository.save(new User("sec-me@test.com", "encoded", "나"));
+        User other = userRepository.save(new User("sec-other@test.com", "encoded", "남"));
+
+        mvc.perform(put("/api/users/" + other.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(me.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"weeklyHours\": 1}"))
+                .andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    @DisplayName("남의 프로필 조회 → 200이지만 이메일·비밀번호는 응답에 없다")
+    void othersProfileHidesPrivateFields() throws Exception {
+        User me = userRepository.save(new User("sec-me@test.com", "encoded", "나"));
+        User other = userRepository.save(new User("sec-other@test.com", "encoded", "남"));
+
+        mvc.perform(get("/api/users/" + other.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(me.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("남"))
+                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+
     /**
      * 보호된 주소에 이 Authorization 값을 보내면 401 AUTH_001이어야 한다.
      */
@@ -81,6 +117,12 @@ class SecurityCheckTest {
         mvc.perform(get(PROTECTED_URL).header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("AUTH_001"));
+    }
+
+
+    // 서버와 같은 키로 만든 진짜 토큰
+    private String bearer(Long userId) {
+        return "Bearer " + new JwtProvider(secret, 30).createAccessToken(userId);
     }
 
     // JWT는 각 칸을 Base64URL(패딩 = 없음)로 적는다
