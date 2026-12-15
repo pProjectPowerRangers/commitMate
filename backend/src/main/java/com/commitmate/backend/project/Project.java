@@ -91,10 +91,25 @@ public class Project extends BaseEntity {
     private LocalDateTime completedAt;
 
     /**
-     * 공고 부스트 종료 시각 (현서 결제, 2순위). 정렬 규칙은 3주차 월요일에 현서와 정한다
+     * 목록 맨 위에 고정하는 부스트 공고 수 상한 (B-9, PRD 07장 "상단 고정은 최대 3개")
+     */
+    public static final int MAX_BOOST_PINNED = 3;
+
+    /**
+     * 공고 부스트 종료 시각 (A-7 결제).
+     * 목록 정렬 (B-9, PRD 07장): boostedUntil이 지금보다 뒤이고 모집 중인 공고 중 결제가 먼저 끝난 순서(boostedAt)로
+     * 최대 3개만 맨 위에 고정하고 "상단 노출" 배지를 붙인다. 3개를 넘는 노출 중 공고와 나머지 공고는 최신순.
+     * 마감되면 boostedUntil이 남아 있어도 고정하지 않는다 (#103 리뷰 합의).
      */
     @Column(name = "boosted_until")
     private LocalDateTime boostedUntil;
+
+    /**
+     * 지금 이어지는 부스트가 시작된 시각 = 그 부스트의 결제가 끝난 시각 (B-9 상단 고정 순서).
+     * 부스트 중에 연장 결제를 하면 바꾸지 않는다 → 연장해도 상단 고정 순서가 뒤로 밀리지 않는다.
+     */
+    @Column(name = "boosted_at")
+    private LocalDateTime boostedAt;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProjectSkill> skills = new ArrayList<>();
@@ -310,7 +325,11 @@ public class Project extends BaseEntity {
      */
     public void extendBoost(LocalDateTime now, int days) {
         requireRecruiting(); // 결제창에 있는 사이에 마감됐을 수 있다
-        LocalDateTime start = (boostedUntil != null && boostedUntil.isAfter(now)) ? boostedUntil : now;
+        boolean boosting = boostedUntil != null && boostedUntil.isAfter(now);
+        if (!boosting) {
+            this.boostedAt = now; // 새 부스트 시작 (B-9 상단 고정 순서). 연장이면 처음 시작 시각을 유지
+        }
+        LocalDateTime start = boosting ? boostedUntil : now;
         this.boostedUntil = start.plusDays(days);
     }
 

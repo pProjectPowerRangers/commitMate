@@ -37,6 +37,8 @@ export type ProjectSummary = {
   totalRemaining: number
   roles: RoleSummary[]
   skills: SkillSummary[]
+  /** 목록 맨 위에 고정된 부스트 공고면 true → "상단 노출" 배지 (B-9). 목록 API 밖(마이페이지 등)에서는 항상 false */
+  boosted: boolean
 }
 
 export type RoleDetail = RoleSummary & { filled: number }
