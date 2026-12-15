@@ -9,6 +9,7 @@ import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.project.*;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamErrorCode;
 import com.commitmate.backend.team.TeamException;
@@ -39,7 +40,7 @@ import static org.assertj.core.api.Assertions.*;
  * 남은 자리는 2개라서, 두 명을 승인하면 모집이 마감된다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class})
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, SkillService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class})
 @DisplayName("지원 승인·거절 서비스 (C-3)")
 class ApplicationDecisionServiceTest {
 
@@ -55,11 +56,13 @@ class ApplicationDecisionServiceTest {
     Long projectId;
     Long backend1, backend2, frontend1;     // 지원자 세 명
 
+    Skill java;   // 프로젝트 요구 기술이자 사용자 보유 기술
+
     @BeforeEach
     void setUp() {
+        java = new Skill("Java", SkillCategory.BACKEND);
+        em.persist(java);   // project_skill이 FK로 가리키므로 프로젝트보다 먼저 저장
         projectId = saveProjectWithTeam();
-        Skill java = new Skill("Java", SkillCategory.BACKEND);
-        em.persist(java);
         backend1 = saveUser("b1@test.com", java);
         backend2 = saveUser("b2@test.com", java);
         frontend1 = saveUser("f1@test.com", java);
@@ -88,7 +91,7 @@ class ApplicationDecisionServiceTest {
                 .build();
         project.addRole(SkillCategory.BACKEND, 2);
         project.addRole(SkillCategory.FRONTEND, 1);
-        project.addSkill(1L, true, 2);
+        project.addSkill(java, true, 2);
         project.assignLeaderRole(SkillCategory.BACKEND);
         projectRepository.save(project);
         teamRepository.save(Team.createWithLeader(project, LEADER, SkillCategory.BACKEND, LocalDateTime.now(clock)));

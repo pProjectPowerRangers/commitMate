@@ -15,6 +15,7 @@ import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.project.*;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
@@ -56,7 +57,7 @@ import java.util.concurrent.*;
         "spring.jpa.show-sql=false"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, TeamService.class,
+@Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, SkillService.class, TeamService.class,
         ApplicationService.class, ApprovalLocker.class})
 abstract class ApprovalConcurrencyTestBase {
 
@@ -126,7 +127,9 @@ abstract class ApprovalConcurrencyTestBase {
                     .weeklyHours(10).timeSlots(Set.of(TimeSlot.WEEKEND)).build();
             p.addRole(SkillCategory.BACKEND, 4);    // 팀장 포함 → 남은 3
             p.addRole(SkillCategory.FRONTEND, 2);   // 남은 2
-            p.addSkill(1L, true, 2);
+            Skill required = new Skill("Req-" + getClass().getSimpleName() + "-" + p.getTitle(), SkillCategory.BACKEND);
+            em.persist(required);   // project_skill이 FK로 가리키므로 먼저 저장
+            p.addSkill(required, true, 2);
             p.assignLeaderRole(SkillCategory.BACKEND);
             projectRepository.save(p);
             teamRepository.save(Team.createWithLeader(p, LEADER, SkillCategory.BACKEND, LocalDateTime.now(clock)));
@@ -229,7 +232,9 @@ abstract class ApprovalConcurrencyTestBase {
                         .weeklyHours(10).timeSlots(Set.of(TimeSlot.WEEKEND)).build();
                 p.addRole(SkillCategory.BACKEND, 2);    // 팀장 포함 → 남은 1
                 p.addRole(SkillCategory.FRONTEND, 1);   // 남은 1
-                p.addSkill(1L, true, 2);
+                Skill required = new Skill("Req-" + getClass().getSimpleName() + "-" + p.getTitle(), SkillCategory.BACKEND);
+                em.persist(required);   // project_skill이 FK로 가리키므로 먼저 저장
+                p.addSkill(required, true, 2);
                 p.assignLeaderRole(SkillCategory.BACKEND);
                 projectRepository.save(p);
                 teamRepository.save(Team.createWithLeader(p, LEADER, SkillCategory.BACKEND, LocalDateTime.now(clock)));

@@ -256,11 +256,11 @@ public class ProjectDataInitializer implements ApplicationRunner {
         }
 
         private void require(Project project, String skillName, int level) {
-            project.addSkill(skill(skillName).getId(), true, level);
+            project.addSkill(skill(skillName), true, level);
         }
 
         private void prefer(Project project, String skillName, int level) {
-            project.addSkill(skill(skillName).getId(), false, level);
+            project.addSkill(skill(skillName), false, level);
         }
 
         /** 프로젝트 등록(ProjectService.create)과 같은 순서: 필수 기술 검사 → 팀장 자리 채움 → 저장 → 팀 생성 */

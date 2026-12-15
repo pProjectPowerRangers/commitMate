@@ -13,6 +13,7 @@ import com.commitmate.backend.project.dto.ProjectCreateRequest.RoleRequest;
 import com.commitmate.backend.project.dto.ProjectCreateRequest.SkillRequest;
 import com.commitmate.backend.skill.Skill;
 import com.commitmate.backend.skill.SkillCategory;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.team.dto.MyTeamResponse;
 import com.commitmate.backend.user.User;
@@ -46,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 시각은 테스트가 움직이는 서울 Clock으로 고정한다.
  */
 @DataJpaTest
-@Import({JpaAuditingConfig.class, ProjectService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class,
+@Import({JpaAuditingConfig.class, ProjectService.class, SkillService.class, TeamService.class, ApplicationService.class, ApprovalLocker.class,
         TeamJoinedAtTimeZoneTest.ClockConfig.class})
 @DisplayName("합류 시각은 서버 시간대와 무관하게 서울 시각으로 저장된다")
 class TeamJoinedAtTimeZoneTest {

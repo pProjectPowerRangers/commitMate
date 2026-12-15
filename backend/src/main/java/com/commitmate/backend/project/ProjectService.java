@@ -5,6 +5,8 @@ import com.commitmate.backend.project.dto.ProjectCreateRequest;
 import com.commitmate.backend.project.dto.ProjectDetailResponse;
 import com.commitmate.backend.project.dto.ProjectSearchCondition;
 import com.commitmate.backend.project.dto.ProjectSummaryResponse;
+import com.commitmate.backend.skill.Skill;
+import com.commitmate.backend.skill.SkillService;
 import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.team.dto.TeamMemberResponse;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +15,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -22,6 +30,7 @@ public class ProjectService {
 
     private final ProjectRepository projectRepository;
     private final TeamService teamService;
+    private final SkillService skillService;
 
     /**
      * 프로젝트를 등록한다.
@@ -44,7 +53,8 @@ public class ProjectService {
                 .build();
 
         request.roles().forEach(r -> project.addRole(r.role(), r.capacity()));
-        request.skills().forEach(s -> project.addSkill(s.skillId(), s.required(), s.requiredLevelOrDefault()));
+        Map<Long, Skill> skillById = findSkillsById(request.skills().stream().map(s -> s.skillId()).toList());
+        request.skills().forEach(s -> project.addSkill(skillById.get(s.skillId()), s.required(), s.requiredLevelOrDefault()));
         project.validateHasMandatorySkill(); // PR #52 합의: 필수 기술 1개 이상
         project.assignLeaderRole(request.leaderRole());
 
@@ -73,6 +83,21 @@ public class ProjectService {
         return projectRepository.findByLeaderIdOrderByCreatedAtDescIdDesc(leaderId).stream()
                 .map(ProjectSummaryResponse::from)
                 .toList();
+    }
+
+    /**
+     * 요청의 기술 번호들을 Skill로 바꾼다 (등록·수정 공통). 없는 번호가 하나라도 있으면 400 PROJECT_017.
+     * skill 모듈의 Repository는 직접 부르지 않고 SkillService를 거친다 (상세 설계 6장 모듈 규칙).
+     * 같은 번호가 두 번 오면 여기서는 한 번만 찾고, 중복 검사는 Project가 한다 (PROJECT_006).
+     */
+    public Map<Long, Skill> findSkillsById(Collection<Long> skillIds) {
+        Set<Long> ids = new HashSet<>(skillIds);
+        Map<Long, Skill> found = skillService.findAllByIds(List.copyOf(ids)).stream()
+                .collect(Collectors.toMap(Skill::getId, Function.identity()));
+        if (found.size() != ids.size()) {
+            throw new ProjectException(ProjectErrorCode.SKILL_NOT_FOUND);
+        }
+        return found;
     }
 
     /**

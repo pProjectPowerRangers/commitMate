@@ -67,12 +67,16 @@ class ProjectEditApprovalRaceTest extends ApprovalConcurrencyTestBase {
                         .weeklyHours(10).timeSlots(Set.of(TimeSlot.WEEKEND)).build();
                 p.addRole(SkillCategory.BACKEND, 3);    // 팀장 포함 → 1/3
                 p.addRole(SkillCategory.FRONTEND, 1);   // 0/1
-                p.addSkill(1L, true, 2);
+                Skill required = new Skill("Req-" + getClass().getSimpleName() + "-" + p.getTitle(), SkillCategory.BACKEND);
+                em.persist(required);   // project_skill이 FK로 가리키므로 먼저 저장
+                p.addSkill(required, true, 2);
                 p.assignLeaderRole(SkillCategory.BACKEND);
                 projectRepository.save(p);
                 teamRepository.save(Team.createWithLeader(p, LEADER, SkillCategory.BACKEND, LocalDateTime.now(clock)));
                 return p.getId();
             });
+            Long requiredSkillId = tx.execute(s ->
+                    projectRepository.findById(projectId).orElseThrow().getSkills().getFirst().getSkillId());
             List<Long> users = tx.execute(s -> {
                 Skill java = new Skill("Java-edit-" + round, SkillCategory.BACKEND);
                 em.persist(java);
@@ -94,7 +98,7 @@ class ProjectEditApprovalRaceTest extends ApprovalConcurrencyTestBase {
             ProjectUpdateRequest shrink = new ProjectUpdateRequest("C6-edit-" + round, "동시성", Set.of(ProjectField.WEB),
                     d, d.plusDays(1), d.plusDays(30), 10, Set.of(TimeSlot.WEEKEND),
                     List.of(new RoleRequest(SkillCategory.BACKEND, 1), new RoleRequest(SkillCategory.FRONTEND, 1)),
-                    List.of(new SkillRequest(1L, true, 2)));
+                    List.of(new SkillRequest(requiredSkillId, true, 2)));
 
             ExecutorService pool = Executors.newFixedThreadPool(2);
             CountDownLatch start = new CountDownLatch(1);   // // 출발 신호. 두 스레드가 await()에서 기다리다가
