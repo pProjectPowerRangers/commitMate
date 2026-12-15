@@ -43,7 +43,7 @@ class ApplicantControllerTest {
     @Test @DisplayName("목록 200: 명세의 필드 이름, appliedAt은 +09:00, 기여도 null도 그대로")
     void listOk() throws Exception {
         var card = new ApplicantListResponse.Card(301L,
-                new ApplicantListResponse.Applicant(41L, "지원자B"),
+                new ApplicantListResponse.Applicant(41L, "지원자B", 36.5),
                 new ApplicantListResponse.Role(22L, "FRONTEND", "프론트엔드"),
                 ApplicationStatus.PENDING, AT, 47, null,
                 new ApplicantListResponse.Summary(List.of(new ApplicantListResponse.Have("React", true)), List.of("Java"), true),

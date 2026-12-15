@@ -37,8 +37,11 @@ public record ApplicantListResponse(
             List<ApplicantBadge> badges
     ) {}
 
-    /** 지원자. nickname은 A의 User.name (닉네임 필드가 따로 생기면 바꿈) */
-    public record Applicant(Long userId, String nickname) {}
+    /**
+     * 지원자. nickname은 A의 User.name (닉네임 필드가 따로 생기면 바꿈).
+     * temperature = 협업 온도(B-8, 0~99℃). 표시만 하고 매칭 점수엔 안 넣는다. 사용자 정보가 없으면 null
+     */
+    public record Applicant(Long userId, String nickname, Double temperature) {}
 
     /** 지원한 역할. code = BACKEND 같은 enum 값, name = 화면용 한국어 */
     public record Role(Long roleId, String code, String name) {}

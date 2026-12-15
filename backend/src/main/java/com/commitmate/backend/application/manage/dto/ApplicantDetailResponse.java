@@ -29,7 +29,7 @@ public record ApplicantDetailResponse(
         List<ApplicantBadge> badges
 ) {
 
-    /** temperature = 협업 온도(B). 아직 B 구현 전이라 항상 null */
+    /** temperature = 협업 온도(B-8, 0~99℃). 사용자 정보가 없으면 null */
     public record Applicant(Long userId, String nickname, Double temperature) {}
 
     /** remaining = 그 역할 남은 자리 */

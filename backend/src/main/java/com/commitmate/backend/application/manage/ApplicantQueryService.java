@@ -85,7 +85,7 @@ public class ApplicantQueryService {
         ProjectRole role = app.getRole();
         return new ApplicantDetailResponse(
                 app.getId(),
-                new ApplicantDetailResponse.Applicant(applicant.userId(), applicant.nickname(), null),  // 협업 온도: B 구현 후
+                new ApplicantDetailResponse.Applicant(applicant.userId(), applicant.nickname(), applicant.temperature()),  // 협업 온도(B-8)
                 new ApplicantDetailResponse.Role(role.getId(), role.getRole().name(), RoleLabel.of(role.getRole()), role.remaining()),
                 app.getStatus(),
                 toOffset(app.getAppliedAt()),
@@ -163,7 +163,7 @@ public class ApplicantQueryService {
         ProjectRole role = app.getRole();
         return new ApplicantListResponse.Card(
                 app.getId(),
-                new ApplicantListResponse.Applicant(e.applicant().userId(), e.applicant().nickname()),
+                new ApplicantListResponse.Applicant(e.applicant().userId(), e.applicant().nickname(), e.applicant().temperature()),
                 new ApplicantListResponse.Role(role.getId(), role.getRole().name(), RoleLabel.of(role.getRole())),
                 app.getStatus(),
                 toOffset(app.getAppliedAt()),
