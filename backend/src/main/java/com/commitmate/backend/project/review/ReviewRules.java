@@ -15,13 +15,11 @@ import java.util.Set;
  * 프로젝트를 완료까지 함께함   +0.2
  * 진행 중인 프로젝트에서 나감  −1.0 (팀 나가기 기능이 생기면 연결)
  * </pre>
- * 온도는 0~99℃ 사이로 자른다. 자르는 일은 DB UPDATE가 한다 (UserRepository.addTemperature).
+ * 온도는 0~99℃ 사이로 자른다. 자르는 일은 DB UPDATE가 한다 (UserService.adjustTemperature → UserRepository.addTemperature).
  */
 public final class ReviewRules {
 
     public static final BigDecimal START_TEMPERATURE = new BigDecimal("36.5");
-    public static final BigDecimal MIN_TEMPERATURE = BigDecimal.ZERO;
-    public static final BigDecimal MAX_TEMPERATURE = new BigDecimal("99");
 
     public static final int MAX_PRAISES = 3;
     public static final int MAX_REGRETS = 3;

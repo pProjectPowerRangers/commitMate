@@ -95,7 +95,10 @@ public class UserService {
         userRepository.addTemperature(userId, delta, review ? 1 : 0, MIN_TEMPERATURE, MAX_TEMPERATURE);
     }
 
-    /** 협업 온도 0~99℃ (상세 설계 4장) */
+    /**
+     * 협업 온도 0~99℃ (상세 설계 4장). 온도 규칙은 project.review.ReviewRules에 있지만,
+     * user 모듈이 project 모듈을 모르게(의존 방향 project → user) 범위만 여기 따로 둔다
+     */
     private static final BigDecimal MIN_TEMPERATURE = BigDecimal.ZERO;
     private static final BigDecimal MAX_TEMPERATURE = new BigDecimal("99");
 

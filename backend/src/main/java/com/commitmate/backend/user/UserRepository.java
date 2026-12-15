@@ -39,6 +39,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * UPDATE ... SET temperature = temperature + ? 는 DB가 행 잠금을 잡고 차례로 더해서 그런 일이 없다.
      * flushAutomatically: 같은 트랜잭션에서 바꾼 엔티티(예: 프로젝트 완료)를 먼저 DB에 반영한 뒤 실행한다.
      *
+     * <p>주의: 벌크 UPDATE라 영속성 컨텍스트를 거치지 않는다. 같은 트랜잭션에서 이 호출 전에 읽어 둔 User 엔티티는
+     * 옛 온도를 들고 있다 (지금 호출하는 곳—평가 저장, 프로젝트 완료—은 그 뒤에 User를 읽지 않아서 괜찮음).
+     * 호출 뒤에 같은 트랜잭션에서 온도를 읽어야 하면 다시 조회하기 전에 EntityManager.refresh/clear를 할 것.
+     * clearAutomatically를 켜지 않은 이유: 켜면 완료 처리 중인 Project 엔티티까지 떨어져 나간다.
+     * User 저장이 이 값을 되돌리지 않는 건 User의 @DynamicUpdate 덕분이다.
+     *
      * @return 바뀐 행 수 (회원이 없으면 0)
      */
     @Modifying(flushAutomatically = true)
