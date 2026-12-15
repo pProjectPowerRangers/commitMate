@@ -14,6 +14,7 @@ import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserRepository;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -47,19 +48,22 @@ public class ApplicationService {
     private final Clock clock;  // 서울 시간 기준 현재 시각 (TimeConfig). 서버가 UTC여도 날짜가 안 밀림
     private final ApprovalLocker approvalLocker;    // C-6 승인 동시성 (낙관적·비관적 락 선택)
     private final TransactionTemplate approveTransaction;  // C-6 승인 한 번 = 트랜잭션 하나 (READ COMMITTED, 재시도마다 새로)
+    private final ApplicationEventPublisher eventPublisher;  // C-8 지원·승인·거절 이벤트 → 알림(D-9)이 커밋 뒤에 받음
 
     /** 낙관적 락 충돌 시 최대 시도 횟수 (첫 시도 포함) */
     static final int MAX_APPROVE_ATTEMPTS = 3;
 
     public ApplicationService(ApplicationRepository applicationRepository, ProjectService projectService,
                               UserRepository userRepository, TeamService teamService, Clock clock,
-                              ApprovalLocker approvalLocker, PlatformTransactionManager transactionManager) {
+                              ApprovalLocker approvalLocker, PlatformTransactionManager transactionManager,
+                              ApplicationEventPublisher eventPublisher) {
         this.applicationRepository = applicationRepository;
         this.projectService = projectService;
         this.userRepository = userRepository;
         this.teamService = teamService;
         this.clock = clock;
         this.approvalLocker = approvalLocker;
+        this.eventPublisher = eventPublisher;
         this.approveTransaction = new TransactionTemplate(transactionManager);
         // MySQL 기본(REPEATABLE READ)은 트랜잭션에서 처음 읽은 순간의 스냅샷을 계속 보여 줘서,
         // 비관적 락을 기다린 뒤에도 앞사람이 커밋한 충원 수가 안 보인다 → 승인만 READ COMMITTED로 연다 (C-6)
@@ -98,6 +102,9 @@ public class ApplicationService {
             }
             throw e;  // FK 위반·길이 초과 같은 다른 오류는 원인이 가려지지 않게 그대로 던짐
         }
+        // C-8: 저장이 성공한 뒤에 발행. 새 지원·재지원 모두 위 saveAndFlush를 지나므로 여기 한 곳이면 둘 다 알림이 간다.
+        // 이 뒤에 예외가 나서 롤백되면 AFTER_COMMIT 리스너는 이 이벤트를 받지 않는다.
+        eventPublisher.publishEvent(ApplicationEvents.submitted(application));
         return ApplicationResponse.from(application);   // 트랜잭션 안에서 DTO를 만들어서 돌려줌
     }
 
@@ -204,6 +211,9 @@ public class ApplicationService {
             project.close();
             autoRejected = rejectRemainingPending(project.getId());
         }
+        // C-8: 반드시 여기(approveOnce, 시도마다 새 트랜잭션)에서 발행한다. approve()는 SUPPORTS라 본문에 트랜잭션이 없어서
+        // 거기서 발행하면 AFTER_COMMIT 리스너가 에러 없이 버린다. 재시도 때 롤백된 시도의 이벤트도 같이 버려져서 알림은 1번만.
+        eventPublisher.publishEvent(ApplicationEvents.approved(application));
         return ApplicationDecisionResponse.of(application, autoRejected);
         // save 호출 없음. JPA는 DB에서 꺼낸 객체를 지켜보다가 바뀐 걸 모아서 커밋 직전에 SQL로 보낸다.
         //  - application·role·project: 꺼낸 객체의 필드 변경 → UPDATE (변경 감지)
@@ -229,6 +239,7 @@ public class ApplicationService {
     public ApplicationDecisionResponse reject(Long leaderId, Long applicationId) {  // 승인과 달리 모집 상태 검사가 없음.
         Application application = getApplicationAsLeader(leaderId, applicationId);  // 404 / 403
         application.reject();   // PENDING이 아니면 APPLY_008
+        eventPublisher.publishEvent(ApplicationEvents.rejected(application, false));   // C-8: 팀장이 직접 거절
         return ApplicationDecisionResponse.of(application, 0);
     }   // 거절된 사람은 apply()의 REJECTED → REJECTED_BEFORE 규칙 때문에 다시 지원할 수 없음.
 
@@ -261,7 +272,11 @@ public class ApplicationService {
      */
     private int rejectRemainingPending(Long projectId) {
         List<Application> pending = applicationRepository.findByProject_IdAndStatus(projectId, ApplicationStatus.PENDING);
-        pending.forEach(Application::reject);   // 각 지원서에 reject() 호출. 0개면 forEach가 0번 돌고 0을 돌려줌 (List라서 가능).
+        pending.forEach(application -> {        // 각 지원서에 reject() 호출. 0개면 forEach가 0번 돌고 0을 돌려줌 (List라서 가능).
+            application.reject();
+            // C-8: 모집 마감에 따른 일괄 거절 → bulkRejected = true ("모집이 마감됐어요" 문구). 지원서마다 1개
+            eventPublisher.publishEvent(ApplicationEvents.rejected(application, true));
+        });
         return pending.size();                  // 응답의 autoRejectedCount
     }
 
