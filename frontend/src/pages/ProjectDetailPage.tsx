@@ -16,6 +16,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { fetchMyProfile } from '../api/profile'
 import { fetchProject, type ProjectDetail, type TeamMember } from '../api/projects'
 import { useSession } from '../auth/useSession'
 import { PageLoader } from '../components/PageLoader'
@@ -146,17 +147,43 @@ function ApplyButton({ project }: { project: ProjectDetail }) {
   )
 }
 
-/** 프로젝트 상세 — 소개, 요구 기술, 현재 팀 구성, 내 매칭 미리보기, 지원하기 */
+/**
+ * 팀장에게만 보이는 버튼. 지원자 관리·상단 노출 결제는 관리 화면(/manage)에 있다.
+ * 서버도 팀장이 아니면 403을 주므로, 이 버튼은 길 안내만 한다
+ */
+function LeaderActions({ projectId }: { projectId: number }) {
+  return (
+    <Stack gap="xs">
+      <Button fullWidth size="md" component={Link} to={`/projects/${projectId}/manage`}>
+        지원자 관리 · 상단 노출
+      </Button>
+      <Button fullWidth variant="default" component={Link} to={`/projects/${projectId}/edit`}>
+        공고 수정
+      </Button>
+    </Stack>
+  )
+}
+
+/** 프로젝트 상세 — 소개, 요구 기술, 현재 팀 구성, 내 매칭 미리보기, 지원하기 (팀장이면 관리 버튼) */
 export default function ProjectDetailPage() {
   const { projectId: rawId } = useParams()
   const projectId = Number(rawId)
   const validId = Number.isInteger(projectId) && projectId > 0
+  const { status } = useSession()
 
   const { data: project, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['projects', projectId],
     queryFn: ({ signal }) => fetchProject(projectId, signal),
     enabled: validId,
     meta: { handlesError: true },
+  })
+
+  // 내가 팀장인지 알려고 내 정보를 불러온다. 공개 화면이라 로그인했을 때만 부른다 (checking 중에 부르면 401)
+  const { data: me } = useQuery({
+    queryKey: ['users', 'me'],
+    queryFn: ({ signal }) => fetchMyProfile(signal),
+    enabled: status === 'authenticated',
+    meta: { handlesError: true }, // 실패하면 팀장 버튼만 안 보이면 되니까 토스트를 띄우지 않는다
   })
 
   if (!validId || error?.status === 404) return <NotFoundPage />
@@ -178,6 +205,7 @@ export default function ProjectDetailPage() {
   if (isPending) return <PageLoader />
 
   const open = project.status === 'RECRUITING' && daysUntil(project.deadline) >= 0
+  const isLeader = me !== undefined && me.userId === project.leaderId
 
   return (
     <Stack gap="lg">
@@ -239,7 +267,8 @@ export default function ProjectDetailPage() {
               <Stack gap="md">
                 <Text fw={700}>모집 현황</Text>
                 <RoleStatus project={project} />
-                <ApplyButton project={project} />
+                {/* 팀장은 자기 공고에 지원할 수 없으니 지원하기 대신 관리 버튼 */}
+                {isLeader ? <LeaderActions projectId={project.id} /> : <ApplyButton project={project} />}
               </Stack>
             </Card>
 
