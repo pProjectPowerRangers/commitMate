@@ -1,10 +1,12 @@
 import {
   ActionIcon,
+  Anchor,
   Badge,
   Button,
   Card,
   Group,
   Modal,
+  Popover,
   Select,
   SimpleGrid,
   Stack,
@@ -12,7 +14,6 @@ import {
   TextInput,
   Title,
   Tooltip,
-  UnstyledButton,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -28,6 +29,7 @@ import {
   type Workspace,
   type WorkspaceMember,
 } from '../../api/workspaces'
+import { ROLE_LABELS } from '../../constants/labels'
 
 const TITLE_MAX = 50
 
@@ -40,6 +42,9 @@ const COLUMNS: { status: TaskStatus; label: string; color: string }[] = [
 
 /** "2026-12-20" → "12/20" */
 const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
+
+/** 담당자 고르기 칸에 보일 이름: "김민준 · 백엔드 (팀장)" (#131 리뷰) */
+const memberLabel = (m: WorkspaceMember) => `${m.name} · ${ROLE_LABELS[m.role]}${m.leader ? ' (팀장)' : ''}`
 
 /** 마감일이 빠른 것부터, 마감일 없는 건 맨 뒤 (같으면 만든 순) */
 function byDueDate(a: Task, b: Task) {
@@ -135,7 +140,7 @@ function TaskFormModal({
           <Select
             label="담당자"
             placeholder="담당 없음"
-            data={members.map((m) => ({ value: String(m.userId), label: m.name }))}
+            data={members.map((m) => ({ value: String(m.userId), label: memberLabel(m) }))}
             value={assignee}
             clearable
             onChange={setAssignee}
@@ -161,7 +166,7 @@ function TaskFormModal({
   )
 }
 
-/** 할 일 카드 하나: 제목(누르면 수정), 담당자, 마감일, 앞뒤 열로 옮기기, 삭제 */
+/** 할 일 카드 하나: 제목(누르면 수정), 담당자, 마감일, 앞뒤 열로 옮기기, 삭제(한 번 물어봄) */
 function TaskCard({
                     task,
                     projectId,
@@ -175,6 +180,7 @@ function TaskCard({
 }) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) })
   const index = COLUMNS.findIndex((column) => column.status === task.status)
   const prev = COLUMNS[index - 1]
@@ -199,29 +205,57 @@ function TaskCard({
     <Card withBorder radius="sm" padding="sm">
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap" align="flex-start">
+          {/* 제목을 누르면 수정. 마우스를 올리면 밑줄이 생겨서 누를 수 있다는 걸 알 수 있다 (#131 리뷰) */}
           <Tooltip label="눌러서 고치기" openDelay={300}>
-            <UnstyledButton onClick={() => setEditing(true)} aria-label={`${task.title} 고치기`}>
-              <Text
-                size="sm"
-                fw={600}
-                td={done ? 'line-through' : undefined}
-                c={done ? 'dimmed' : undefined}
-                style={{ wordBreak: 'break-all' }}
-              >
-                {task.title}
-              </Text>
-            </UnstyledButton>
+            <Anchor
+              component="button"
+              type="button"
+              underline="hover"
+              size="sm"
+              fw={600}
+              ta="left"
+              c={done ? 'dimmed' : 'var(--mantine-color-text)'}
+              td={done ? 'line-through' : undefined}
+              style={{ wordBreak: 'break-all' }}
+              aria-label={`${task.title} 고치기`}
+              onClick={() => setEditing(true)}
+            >
+              {task.title}
+            </Anchor>
           </Tooltip>
-          <ActionIcon
-            variant="subtle"
-            color="gray"
-            size="sm"
-            aria-label={`${task.title} 삭제`}
-            disabled={busy}
-            onClick={() => remove.mutate()}
-          >
-            ✕
-          </ActionIcon>
+
+          {/* 팀원 누구나 남의 할 일도 지울 수 있어서, 실수로 누르지 않게 한 번 묻는다 (#131 리뷰) */}
+          <Popover opened={confirmingDelete} onChange={setConfirmingDelete} position="bottom-end" withArrow shadow="md">
+            <Popover.Target>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="sm"
+                aria-label={`${task.title} 삭제`}
+                disabled={busy}
+                onClick={() => setConfirmingDelete((opened) => !opened)}
+              >
+                ✕
+              </ActionIcon>
+            </Popover.Target>
+            <Popover.Dropdown>
+              <Stack gap="xs">
+                <Text size="sm">
+                  이 할 일을 지울까요?
+                  <br />
+                  지우면 되돌릴 수 없어요.
+                </Text>
+                <Group gap="xs" justify="flex-end">
+                  <Button size="compact-xs" variant="default" onClick={() => setConfirmingDelete(false)}>
+                    취소
+                  </Button>
+                  <Button size="compact-xs" color="red" loading={remove.isPending} onClick={() => remove.mutate()}>
+                    지우기
+                  </Button>
+                </Group>
+              </Stack>
+            </Popover.Dropdown>
+          </Popover>
         </Group>
         <Group gap={6}>
           <Badge size="sm" variant="outline" color="gray" tt="none">

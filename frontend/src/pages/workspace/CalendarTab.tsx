@@ -1,16 +1,42 @@
-import { ActionIcon, Badge, Box, Button, Card, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import {
+  ActionIcon,
+  Badge,
+  Box,
+  Button,
+  Card,
+  Group,
+  Popover,
+  SimpleGrid,
+  Stack,
+  Text,
+  Title,
+  UnstyledButton,
+} from '@mantine/core'
 import { useState } from 'react'
 import type { MeetingTime, Task, Workspace, WorkspaceProject } from '../../api/workspaces'
 import { isBetween, monthCells, monthOf, shiftMonth, type CalendarCell } from '../../lib/calendar'
 import { DAY_LABELS } from '../../lib/schedule'
 
-/** 한 칸에 보여 줄 할 일 수. 넘치면 "외 N개" */
+/** 한 칸에 보여 줄 할 일 수. 넘치면 "외 N개"를 누르면 전부 보인다 */
 const MAX_TASKS_IN_CELL = 2
+
+/** "2026-12-20" → "12/20" */
+const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
 
 /** 마감 할 일 배지 색: 완료면 회색(✓), 안 끝났는데 지났으면 빨강, 나머지는 보라 */
 function taskColor(task: Task, today: string) {
   if (task.status === 'DONE') return 'gray'
   return task.dueDate !== null && task.dueDate < today ? 'red' : 'violet'
+}
+
+/** 할 일 배지 하나 (칸 안과 "외 N개" 말풍선에서 같이 쓴다). 긴 제목은 …로 줄이고, 마우스를 올리면 전체 제목 */
+function TaskBadge({ task, today }: { task: Task; today: string }) {
+  return (
+    <Badge size="xs" color={taskColor(task, today)} variant="light" tt="none" maw="100%" title={task.title}>
+      {task.status === 'DONE' ? '✓ ' : ''}
+      {task.title}
+    </Badge>
+  )
 }
 
 /** 달력 칸 하나: 날짜, 프로젝트 기간이면 파란 배경, 시작·종료일, 모임 요일이면 모임 시간, 그날 마감인 할 일 */
@@ -65,23 +91,29 @@ function DayCell({
           </Badge>
         )}
         {shown.map((task) => (
-          <Badge
-            key={task.id}
-            size="xs"
-            color={taskColor(task, today)}
-            variant="light"
-            tt="none"
-            maw="100%"
-            title={task.title}
-          >
-            {task.status === 'DONE' ? '✓ ' : ''}
-            {task.title}
-          </Badge>
+          <TaskBadge key={task.id} task={task} today={today} />
         ))}
+        {/* 칸에 다 못 넣은 할 일은 "외 N개"를 누르면 그날 할 일 전체가 말풍선으로 뜬다 (#131 리뷰) */}
         {hidden > 0 && (
-          <Text size="xs" c="dimmed">
-            외 {hidden}개
-          </Text>
+          <Popover position="bottom" withArrow shadow="md" width={240}>
+            <Popover.Target>
+              <UnstyledButton aria-label={`${monthDay(cell.date)} 마감 할 일 모두 보기`}>
+                <Text size="xs" c="blue.7" td="underline">
+                  외 {hidden}개
+                </Text>
+              </UnstyledButton>
+            </Popover.Target>
+            <Popover.Dropdown>
+              <Stack gap={6} align="flex-start">
+                <Text size="xs" fw={700}>
+                  {monthDay(cell.date)} 마감 할 일 {tasks.length}개
+                </Text>
+                {tasks.map((task) => (
+                  <TaskBadge key={task.id} task={task} today={today} />
+                ))}
+              </Stack>
+            </Popover.Dropdown>
+          </Popover>
         )}
       </Stack>
     </Box>
