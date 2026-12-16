@@ -20,6 +20,9 @@ import com.commitmate.backend.team.Team;
 import com.commitmate.backend.team.TeamRepository;
 import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.user.User;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -35,6 +38,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * C-6 승인 동시성 테스트의 공통 부분. 락 방식(lock-mode)만 바꾼 하위 클래스 3개가 같은 시나리오를 돌린다.
@@ -58,7 +63,7 @@ import java.util.concurrent.*;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({JpaAuditingConfig.class, TimeConfig.class, ProjectService.class, SkillService.class, TeamService.class,
-        ApplicationService.class, ApprovalLocker.class})
+        ApplicationService.class, ApprovalLocker.class, SimpleMeterRegistry.class})   // 지표: 서버의 /actuator/prometheus 대신 메모리에서 읽는다
 abstract class ApprovalConcurrencyTestBase {
 
     static final Long LEADER = 1000L;
@@ -74,6 +79,7 @@ abstract class ApprovalConcurrencyTestBase {
     @Autowired ApplicationService applicationService;
     @Autowired ApprovalLocker approvalLocker;
     @Autowired Clock clock;
+    @Autowired MeterRegistry meterRegistry;
 
     /** 여러 판을 합친 결과 */
     static final class Summary {
@@ -287,12 +293,33 @@ abstract class ApprovalConcurrencyTestBase {
 
     Summary runAll(String label) throws Exception {
         Summary summary = new Summary();
+        Map<String, Double> metricsBefore = metrics();   // 같은 클래스의 다른 테스트가 센 값은 빼고 본다
         long t0 = System.nanoTime();
         for (int r = 0; r < ROUNDS; r++) {
             race(prepare(r), summary);
         }
         long totalMs = (System.nanoTime() - t0) / 1_000_000;
         System.out.println(summary.line(label, totalMs));
+        Map<String, Double> diff = new TreeMap<>();
+        metrics().forEach((k, v) -> {
+            double d = v - metricsBefore.getOrDefault(k, 0.0);
+            if (d > 0 || k.equals("retries") || k.equals("APPLY_009")) diff.put(k, d);
+        });
+        System.out.println("     서버 지표(그라파나에 보일 값) 409 원인별·재시도: " + diff);
+        // 지표가 실제 응답과 같은지: 스레드가 받은 409 종류별 개수 = 서버가 센 개수
+        for (String code : List.of("PROJECT_008", "APPLY_003", "APPLY_008", "APPLY_009")) {
+            assertThat(diff.getOrDefault(code, 0.0)).as("지표 %s", code).isEqualTo((double) summary.count(code));
+        }
         return summary;
+    }
+
+    /** ApplicationService가 센 승인 409 원인별 개수(reason 태그) + 재시도 횟수. 위 [C6] 줄의 응답 종류별 개수와 같아야 한다 */
+    Map<String, Double> metrics() {
+        Map<String, Double> m = new TreeMap<>();
+        meterRegistry.find("commitmate.approval.conflicts").counters()
+                .forEach(c -> m.merge(c.getId().getTag("reason"), c.count(), Double::sum));
+        m.put("retries", meterRegistry.find("commitmate.approval.retries").counters().stream()
+                .mapToDouble(Counter::count).sum());
+        return m;
     }
 }
