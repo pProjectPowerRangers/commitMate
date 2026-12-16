@@ -18,10 +18,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health   # 배포 헬스체크용. 다른 엔드포인트는 열지 않음
+        # 배포 헬스체크용. 다른 엔드포인트는 열지 않음
+        # (prometheus는 배포 서버에서만 연다: application-prod.yml)
+        include: health
   endpoint:
     health:
       show-details: never
+  metrics:
+    distribution:
+      # API별 p95·p99를 Prometheus에서 계산하려면 응답 시간을 구간(버킷)별로 내보내야 한다
+      percentiles-histogram:
+        http.server.requests: true
 
 # 매칭 계산 규칙 숫자 (docs/matching/scoring-rules.md 결정 5). 초기값이고 Sprint 2 시드 데이터로 조정 예정
 # 잘못된 값(합이 100이 아님, 필수 < 우대)이면 서버 시작 시 실패한다 → ScoringWeights
