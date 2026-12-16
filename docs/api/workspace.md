@@ -15,7 +15,7 @@
 | PUT | `/api/workspaces/{projectId}/meeting` | 모임 시간 정하기 `{dayOfWeek, startHour, endHour}` (팀장만) | 200 |
 | PUT | `/api/workspaces/{projectId}/progress` | 진행 단계 저장 `{stages, currentIndex}` (팀장만) | 200 |
 | POST | `/api/workspaces/{projectId}/tasks` | 할 일 만들기 `{title, assigneeId, dueDate}` (팀원 누구나) | 201 |
-| PUT | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 수정 `{title, assigneeId, dueDate}` (팀원 누구나, 상태는 그대로) | 200 |
+| PUT | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 수정 `{title, assigneeId, dueDate, version}` (팀원 누구나, 상태는 그대로) | 200 |
 | PATCH | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 상태 바꾸기 `{status}` (팀원 누구나) | 200 |
 | DELETE | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 삭제 (팀원 누구나) | 204 |
 
@@ -50,7 +50,7 @@ PUT /api/workspaces/12/progress
 한눈에 보기 응답의 `tasks`는 만든 순서의 목록이다.
 
 ```json
-{ "id": 3, "title": "로그인 API", "assigneeId": 7, "dueDate": "2026-12-20", "status": "IN_PROGRESS", "createdBy": 5 }
+{ "id": 3, "title": "로그인 API", "assigneeId": 7, "dueDate": "2026-12-20", "status": "IN_PROGRESS", "createdBy": 5, "version": 2 }
 ```
 
 - `status`: `TODO`(할 일) / `IN_PROGRESS`(진행 중) / `DONE`(완료). 새 할 일은 `TODO`로 시작한다.
@@ -59,6 +59,10 @@ PUT /api/workspaces/12/progress
 - 담당자는 이 팀의 팀원이어야 한다 (아니면 `400 COLLAB_011`). 만들 때와 고칠 때 모두 같다.
 - 수정(`PUT`)은 제목·담당자·마감일을 통째로 바꾸고 상태는 그대로 둔다. 담당자·마감일을 비우려면 `null`.
 - 다른 팀의 할 일 번호로 고치거나 지우면 `404 COLLAB_010`.
+- `version`: 고칠 때마다 1씩 오르는 번호(낙관적 락). 수정(`PUT`)에는 화면이 받은 `version`을 그대로 보낸다.
+  그 사이 다른 팀원이 고쳤으면 덮어쓰지 않고 `409 COLLAB_013` → 화면은 목록을 새로 불러온다.
+  상태 바꾸기(`PATCH`)·삭제는 `version`을 받지 않지만, 같은 순간에 다른 요청과 겹치면 `409 COLLAB_013`.
+  자세한 이유: `docs/troubleshooting/collab-concurrency.md`
 
 ```json
 POST /api/workspaces/12/tasks
@@ -66,6 +70,9 @@ POST /api/workspaces/12/tasks
 
 PATCH /api/workspaces/12/tasks/3
 { "status": "DONE" }
+
+PUT /api/workspaces/12/tasks/3
+{ "title": "로그인 API + 테스트", "assigneeId": 7, "dueDate": "2026-12-20", "version": 2 }
 ```
 
 ## 에러 코드
@@ -84,4 +91,5 @@ PATCH /api/workspaces/12/tasks/3
 | COLLAB_010 | 404 | 할 일 없음 (다른 팀 할 일 포함) |
 | COLLAB_011 | 400 | 담당자가 이 팀의 팀원이 아님 |
 | COLLAB_012 | 409 | 할 일은 팀마다 100개까지 |
+| COLLAB_013 | 409 | 할 일을 다른 팀원이 먼저 바꿈 (보낸 `version`이 옛것이거나 같은 순간에 겹침) |
 | COMMON_001 | 400 | 제목·주소가 비었거나 너무 김 (링크 제목 50자, 주소 500자, 할 일 제목 50자), `stages`·`currentIndex`·`status`가 없거나 틀림, 날짜 형식이 틀림 |
