@@ -63,6 +63,7 @@ export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Pro
                 applicationId={data.applicationId}
                 nickname={data.applicant.nickname}
                 roleName={ROLE_LABELS[data.role.code]}
+                roleFull={data.role.remaining <= 0}   // 남은 자리 0이면 승인 버튼 끔
                 onDone={onClose}
               />
             )}
