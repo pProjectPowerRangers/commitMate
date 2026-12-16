@@ -1,13 +1,14 @@
 // 협업 공간 API (백엔드 WorkspaceController) — 명세: docs/api/workspace.md
 // 로그인 필요, 그 프로젝트 팀의 팀원(팀장 포함)만. 아니면 403 COLLAB_001.
 // - GET    /api/workspaces                                → 내 협업 공간 목록 (팀원 2명 이상인 팀)
-// - GET    /api/workspaces/{projectId}                    → 한눈에 보기 (팀원·링크·모임 시간·이번 주 출석)
+// - GET    /api/workspaces/{projectId}                    → 한눈에 보기 (팀원·링크·모임 시간·이번 주 출석·진행 단계)
 // - POST   /api/workspaces/{projectId}/links              → 링크 추가 201
 // - DELETE /api/workspaces/{projectId}/links/{linkId}     → 링크 삭제 204 (팀원 누구나)
 // - POST   /api/workspaces/{projectId}/attendance         → 오늘 체크인 (이미 했으면 그 기록)
 // - GET    /api/workspaces/{projectId}/availability       → 팀원 전원의 가능 시간
 // - PUT    /api/workspaces/{projectId}/availability/me    → 내 가능 시간 저장 204
 // - PUT    /api/workspaces/{projectId}/meeting            → 모임 시간 정하기 (팀장만)
+// - PUT    /api/workspaces/{projectId}/progress           → 진행 단계 저장 (팀장만, 목록 전체 + 지금 단계)
 import { api } from './client'
 import type { ProjectStatus, SkillCategory } from './projects'
 
@@ -35,6 +36,9 @@ export type WeekAttendance = {
   records: AttendanceRecord[]
 }
 
+/** 진행 단계 (F14). currentIndex는 0부터, 그보다 앞의 단계는 끝난 것으로 본다 */
+export type Progress = { stages: string[]; currentIndex: number }
+
 export type Workspace = {
   project: WorkspaceProject
   myUserId: number
@@ -43,6 +47,8 @@ export type Workspace = {
   links: WorkspaceLink[]
   meeting: MeetingTime | null
   attendance: WeekAttendance
+  /** 저장한 적 없는 팀은 기본 6단계, currentIndex 0 */
+  progress: Progress
 }
 
 export type WorkspaceSummary = {
@@ -102,5 +108,10 @@ export async function chooseMeetingTime(
   request: { dayOfWeek: number; startHour: number; endHour: number },
 ) {
   const { data } = await api.put<MeetingTime>(`/workspaces/${projectId}/meeting`, request)
+  return data
+}
+
+export async function updateProgress(projectId: number, request: Progress) {
+  const { data } = await api.put<Progress>(`/workspaces/${projectId}/progress`, request)
   return data
 }

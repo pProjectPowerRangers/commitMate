@@ -31,7 +31,7 @@ public class WorkspaceController {
         return workspaceService.getMyWorkspaces(userId);
     }
 
-    @Operation(summary = "한눈에 보기", description = "팀원·링크·모임 시간·이번 주 출석을 한 번에.")
+    @Operation(summary = "한눈에 보기", description = "팀원·링크·모임 시간·이번 주 출석·진행 단계를 한 번에.")
     @GetMapping("/{projectId}")
     public WorkspaceResponse workspace(@PathVariable Long projectId,
                                        @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
@@ -83,5 +83,13 @@ public class WorkspaceController {
                                              @Valid @RequestBody MeetingTimeRequest request,
                                              @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
         return workspaceService.chooseMeetingTime(projectId, userId, request);
+    }
+
+    @Operation(summary = "진행 단계 저장", description = "팀장만. 단계 목록(2~10개, 이름 1~20자)과 지금 단계 번호(0부터)를 통째로 저장한다.")
+    @PutMapping("/{projectId}/progress")
+    public ProgressResponse updateProgress(@PathVariable Long projectId,
+                                           @Valid @RequestBody ProgressUpdateRequest request,
+                                           @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.updateProgress(projectId, userId, request);
     }
 }
