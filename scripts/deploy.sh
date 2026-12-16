@@ -196,7 +196,9 @@ else
     exit 1
   fi
   echo "받을 이미지: ${APP_IMAGES[*]}"
-  prepare_images   # fast-forward 전에 받는다: 못 받으면 서버 커밋도 그대로 둔 채 멈춘다
+  # fast-forward 전에 받는다: 못 받으면 컨테이너와 main 위치는 그대로 둔 채 멈춘다
+  # (수동 롤백 직후라면 위의 git switch main으로 작업 트리는 이미 main에 있다. docs/deploy.md 3-1의 4번)
+  prepare_images
 
   git merge --quiet --ff-only "$SHA"
   if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
