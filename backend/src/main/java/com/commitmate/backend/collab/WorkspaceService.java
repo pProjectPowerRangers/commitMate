@@ -7,6 +7,7 @@ import com.commitmate.backend.team.dto.TeamMemberResponse;
 import com.commitmate.backend.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -272,14 +273,19 @@ public class WorkspaceService {
         return TaskResponse.from(task);
     }
 
-    /** 팀원 누구나. 제목·담당자·마감일을 통째로 바꾼다 (상태는 그대로). 담당자 규칙은 만들 때와 같다 */
+    /**
+     * 팀원 누구나. 제목·담당자·마감일을 통째로 바꾼다 (상태는 그대로). 담당자 규칙은 만들 때와 같다.
+     * 화면이 본 version과 지금 version이 다르면 그 사이 누가 고친 것 → 덮어쓰지 않고 409 COLLAB_013
+     */
     @Transactional
     public TaskResponse editTask(Long projectId, Long taskId, Long userId, TaskUpdateRequest request) {
         requireMember(projectId, userId);
         requireAssignee(projectId, request.assigneeId());
         TeamTask task = findTask(projectId, taskId);
+        task.checkVersion(request.version());   // 1. 화면을 연 뒤 다른 요청이 고쳤는지 (몇 초~몇 분 차이)
         task.edit(request.title().strip(), request.assigneeId(), request.dueDate());
-        return TaskResponse.from(task);
+        flushTask();                            // 2. 같은 순간에 겹친 요청은 @Version이 UPDATE에서 잡는다 (몇 ms 차이)
+        return TaskResponse.from(task);         //    flush 뒤라 올라간 version이 응답에 담긴다
     }
 
     /** 팀원 누구나 상태를 바꾼다 (담당자만이 아님) */
@@ -288,6 +294,7 @@ public class WorkspaceService {
         requireMember(projectId, userId);
         TeamTask task = findTask(projectId, taskId);
         task.changeStatus(request.status());
+        flushTask();   // 상태는 version을 받지 않는다(← → 버튼 한 번이라 덮어써도 잃는 게 없음). 같은 순간 겹침만 409
         return TaskResponse.from(task);
     }
 
@@ -296,12 +303,26 @@ public class WorkspaceService {
     public void deleteTask(Long projectId, Long taskId, Long userId) {
         requireMember(projectId, userId);
         taskRepository.delete(findTask(projectId, taskId));
+        flushTask();   // 지우는 순간 다른 요청이 고치고 있었으면 409 (DELETE에도 version 조건이 붙음)
     }
 
     /** 담당자는 없어도 되지만, 있으면 이 팀 팀원이어야 한다. 아니면 400 COLLAB_011 */
     private void requireAssignee(Long projectId, Long assigneeId) {
         if (assigneeId != null && !teamService.isMember(projectId, assigneeId)) {
             throw new CollabException(CollabErrorCode.INVALID_ASSIGNEE);
+        }
+    }
+
+    /**
+     * 변경을 지금 DB에 보내서, @Version 충돌을 이 메서드 안에서 409로 바꾼다.
+     * flush 없이 두면 충돌이 커밋 때(서비스 밖) 나서 공통 핸들러의 Exception 그물에 걸려 500이 된다.
+     * (C의 ApplicationExceptionHandler는 application·project 패키지에만 적용돼 협업 공간엔 안 걸린다)
+     */
+    private void flushTask() {
+        try {
+            taskRepository.flush();
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new CollabException(CollabErrorCode.TASK_CONFLICT);
         }
     }
 
