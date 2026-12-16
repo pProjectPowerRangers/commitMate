@@ -19,7 +19,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 협업 공간: 링크 모음, 출석 체크, 가능 시간(일정 맞추기), 팀장이 고른 모임 시간, 진행 단계(F14).
+ * 협업 공간: 링크 모음, 출석 체크, 가능 시간(일정 맞추기), 팀장이 고른 모임 시간, 진행 단계(F14), 할 일(F9).
  *
  * <p>모든 기능은 그 프로젝트 팀의 팀원(팀장 포함)만 쓸 수 있다. 아니면 403 COLLAB_001.
  * 팀·회원 정보는 TeamService·UserService를 통해서만 읽는다 (다른 모듈 Repository 직접 호출 금지).
@@ -33,6 +33,7 @@ public class WorkspaceService {
     /** 목록에는 팀장 말고 팀원이 한 명 이상 있는(팀이 꾸려진) 프로젝트만 보인다 */
     static final int MIN_TEAM_SIZE = 2;
     static final int MAX_LINKS = 30;
+    static final int MAX_TASKS = 100;
     private static final String UNKNOWN_NAME = "알 수 없음";
 
     private final TeamService teamService;
@@ -42,6 +43,7 @@ public class WorkspaceService {
     private final MemberAvailabilityRepository availabilityRepository;
     private final MeetingTimeRepository meetingRepository;
     private final ProjectProgressRepository progressRepository;
+    private final TeamTaskRepository taskRepository;
     private final Clock clock;
 
     // ---------- 목록 ----------
@@ -97,9 +99,12 @@ public class WorkspaceService {
                 .map(LinkResponse::from).toList();
         List<MemberAvailability> filled = onlyMembers(availabilityRepository.findAllByProjectId(projectId), members);
         MeetingResponse meeting = toMeetingResponse(meetingRepository.findByProjectId(projectId).orElse(null), filled);
+        List<TaskResponse> tasks = taskRepository.findAllByProjectIdOrderByIdAsc(projectId).stream()
+                .map(TaskResponse::from).toList();
 
         return new WorkspaceResponse(myTeam.project(), userId, myTeam.leader(),
-                toMemberResponses(members, names), links, meeting, getWeekAttendance(projectId), getProgress(projectId));
+                toMemberResponses(members, names), links, meeting, getWeekAttendance(projectId), getProgress(projectId),
+                tasks);
     }
 
     // ---------- 링크 ----------
@@ -232,6 +237,59 @@ public class WorkspaceService {
                 .orElseGet(() -> progressRepository.save(
                         new ProjectProgress(projectId, request.stages(), request.currentIndex(), userId, now)));
         return ProgressResponse.from(progress);
+    }
+
+    // ---------- 할 일 ----------
+
+    /** 팀원 누구나. 담당자는 이 팀 팀원만(없어도 됨), 팀마다 100개까지. 새 할 일은 TODO로 시작 */
+    @Transactional
+    public TaskResponse addTask(Long projectId, Long userId, TaskCreateRequest request) {
+        requireMember(projectId, userId);
+        requireAssignee(projectId, request.assigneeId());
+        if (taskRepository.countByProjectId(projectId) >= MAX_TASKS) {
+            throw new CollabException(CollabErrorCode.TOO_MANY_TASKS);
+        }
+        TeamTask task = taskRepository.save(
+                new TeamTask(projectId, request.title().strip(), request.assigneeId(), request.dueDate(), userId));
+        return TaskResponse.from(task);
+    }
+
+    /** 팀원 누구나. 제목·담당자·마감일을 통째로 바꾼다 (상태는 그대로). 담당자 규칙은 만들 때와 같다 */
+    @Transactional
+    public TaskResponse editTask(Long projectId, Long taskId, Long userId, TaskUpdateRequest request) {
+        requireMember(projectId, userId);
+        requireAssignee(projectId, request.assigneeId());
+        TeamTask task = findTask(projectId, taskId);
+        task.edit(request.title().strip(), request.assigneeId(), request.dueDate());
+        return TaskResponse.from(task);
+    }
+
+    /** 팀원 누구나 상태를 바꾼다 (담당자만이 아님) */
+    @Transactional
+    public TaskResponse changeTaskStatus(Long projectId, Long taskId, Long userId, TaskStatusRequest request) {
+        requireMember(projectId, userId);
+        TeamTask task = findTask(projectId, taskId);
+        task.changeStatus(request.status());
+        return TaskResponse.from(task);
+    }
+
+    /** 팀원 누구나 지울 수 있다 (링크와 같음) */
+    @Transactional
+    public void deleteTask(Long projectId, Long taskId, Long userId) {
+        requireMember(projectId, userId);
+        taskRepository.delete(findTask(projectId, taskId));
+    }
+
+    /** 담당자는 없어도 되지만, 있으면 이 팀 팀원이어야 한다. 아니면 400 COLLAB_011 */
+    private void requireAssignee(Long projectId, Long assigneeId) {
+        if (assigneeId != null && !teamService.isMember(projectId, assigneeId)) {
+            throw new CollabException(CollabErrorCode.INVALID_ASSIGNEE);
+        }
+    }
+
+    private TeamTask findTask(Long projectId, Long taskId) {
+        return taskRepository.findByIdAndProjectId(taskId, projectId)
+                .orElseThrow(() -> new CollabException(CollabErrorCode.TASK_NOT_FOUND));
     }
 
     // ---------- 공통 ----------
