@@ -169,27 +169,33 @@ function LeaderActions({ project }: { project: ProjectDetail }) {
 
 /** 프로젝트 상세 — 소개, 요구 기술, 현재 팀 구성, 내 매칭 미리보기, 지원하기 (팀장이면 관리 버튼) */
 export default function ProjectDetailPage() {
-  const {projectId: rawId} = useParams()
+  const { projectId: rawId } = useParams()
   const projectId = Number(rawId)
   const validId = Number.isInteger(projectId) && projectId > 0
-  const {status} = useSession()
+  const { status } = useSession()
 
-  const {data: project, isPending, isError, error, refetch, isFetching} = useQuery({
+  const { data: project, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['projects', projectId],
-    queryFn: ({signal}) => fetchProject(projectId, signal),
+    queryFn: ({ signal }) => fetchProject(projectId, signal),
     enabled: validId,
-    meta: {handlesError: true},
+    meta: { handlesError: true },
   })
 
-  // 내가 팀장인지 알려고 내 정보를 불러온다. 공개 화면이라 로그인했을 때만 부른다 (checking 중에 부르면 401)
-  const {data: me} = useQuery({
+  // 내가 팀장·팀원인지 알려고 내 정보를 불러온다. 공개 화면이라 로그인했을 때만 부른다 (checking 중에 부르면 401)
+  const {
+    data: me,
+    isPending: meLoading,
+    isError: meFailed,
+    refetch: refetchMe,
+    isFetching: meFetching,
+  } = useQuery({
     queryKey: ['users', 'me'],
-    queryFn: ({signal}) => fetchMyProfile(signal),
+    queryFn: ({ signal }) => fetchMyProfile(signal),
     enabled: status === 'authenticated',
-    meta: {handlesError: true}, // 실패하면 팀장 버튼만 안 보이면 되니까 토스트를 띄우지 않는다
+    meta: { handlesError: true }, // 실패하면 카드에 "다시 불러오기" 버튼을 보여 주니까 토스트는 띄우지 않는다
   })
 
-  if (!validId || error?.status === 404) return <NotFoundPage/>
+  if (!validId || error?.status === 404) return <NotFoundPage />
   if (isError) {
     return (
       <Center h={240}>
@@ -205,17 +211,33 @@ export default function ProjectDetailPage() {
       </Center>
     )
   }
-  if (isPending) return <PageLoader/>
+  if (isPending) return <PageLoader />
 
   const open = project.status === 'RECRUITING' && daysUntil(project.deadline) >= 0
   const isLeader = me !== undefined && me.userId === project.leaderId
   // 팀원은 지원해도 승인 때 409(TEAM_001)로 막히니까 지원 버튼을 보여 주지 않는다. members에는 팀장도 들어 있다
   const isMember = me !== undefined && project.members.some((member) => member.userId === me.userId)
+  // 로그인했으면 내 정보가 와야 팀장·팀원을 안다. 꺼진 쿼리도 pending이라 로그인 상태와 같이 본다
+  const waitingMe = status === 'authenticated' && meLoading
+  const missingMe = status === 'authenticated' && meFailed
 
-  // 카드 아래 버튼: 팀장 → 관리 버튼, 팀원 → 안내, 그 외 → 지원하기 (팀장도 팀원이라 순서가 중요)
+  // 카드 아래 버튼: 내 정보 대기·실패 → 팀장 → 팀원 → 그 외 지원하기 (팀장도 팀원이라 순서가 중요)
   let cardAction: ReactNode
-  if (isLeader) {
-    cardAction = <LeaderActions project={project}/>
+  if (waitingMe) {
+    cardAction = <Button fullWidth size="md" loading />
+  } else if (missingMe) {
+    cardAction = (
+      <Stack gap={4}>
+        <Button fullWidth size="md" variant="light" loading={meFetching} onClick={() => void refetchMe()}>
+          내 정보 다시 불러오기
+        </Button>
+        <Text size="xs" c="dimmed" ta="center">
+          내 정보를 불러오지 못해서 지원·관리 버튼을 보여 줄 수 없어요.
+        </Text>
+      </Stack>
+    )
+  } else if (isLeader) {
+    cardAction = <LeaderActions project={project} />
   } else if (isMember) {
     cardAction = (
       <Button fullWidth size="md" disabled>
@@ -223,7 +245,7 @@ export default function ProjectDetailPage() {
       </Button>
     )
   } else {
-    cardAction = <ApplyButton project={project}/>
+    cardAction = <ApplyButton project={project} />
   }
 
   return (
@@ -256,13 +278,13 @@ export default function ProjectDetailPage() {
         <Grid.Col span={8}>
           <Stack gap="xl">
             <Section title="소개">
-              <Text style={{whiteSpace: 'pre-wrap'}}>{project.description}</Text>
+              <Text style={{ whiteSpace: 'pre-wrap' }}>{project.description}</Text>
             </Section>
 
             <Section title="요구 기술">
               {project.skills.length > 0 ? (
                 <Stack gap={6}>
-                  <SkillBadges skills={project.skills} showLevel/>
+                  <SkillBadges skills={project.skills} showLevel />
                   <Text size="xs" c="dimmed">
                     진한 배지는 필수, 연한 배지는 우대 기술이에요. Lv.은 기대하는 숙련도(1~4)예요.
                   </Text>
@@ -275,7 +297,7 @@ export default function ProjectDetailPage() {
             </Section>
 
             <Section title={`현재 팀 구성 (${project.members.length}명)`}>
-              <MemberList members={project.members}/>
+              <MemberList members={project.members} />
             </Section>
           </Stack>
         </Grid.Col>
@@ -285,13 +307,13 @@ export default function ProjectDetailPage() {
             <Card withBorder radius="md" padding="lg">
               <Stack gap="md">
                 <Text fw={700}>모집 현황</Text>
-                <RoleStatus project={project}/>
+                <RoleStatus project={project} />
                 {cardAction}
               </Stack>
             </Card>
 
             {/* C-9 내 매칭 미리보기: 로그인 사용자의 매칭 점수·기여도·이유 (features/my-match) */}
-            <MyMatchCard projectId={project.id}/>
+            <MyMatchCard projectId={project.id} />
           </Stack>
         </Grid.Col>
       </Grid>
