@@ -113,6 +113,7 @@ ssh -i "C:\경로\commitmate-key.pem" -N -L 3000:localhost:3000 -L 9090:localhos
 - [ ] **배포 다운타임** — `up{job="commitmate-app"}`이 0이던 구간을 패널로. 단, 15초마다 수집하므로 짧은 중단은 놓치고 사용자 관점의 정확한 다운타임은 아니다. 정확히 재려면 배포 중 1초 간격으로 공개 API를 호출해 실패 구간을 재는 방식(예: k6·curl 반복)을 함께 쓴다. GHCR 전환 전후 비교([troubleshooting/slow-deploy-server-build.md](troubleshooting/slow-deploy-server-build.md))
 - [ ] **배포 시점 표시** — deploy job이 Grafana annotation API로 커밋 SHA를 남긴다. 배포 전후 그래프 비교가 쉬워진다
 - [ ] **토스 결제 외부 API** — 응답 시간·실패율. `RestClient.Builder` 빈으로 만들면 `http_client_requests_seconds`가 자동으로 생긴다. 아니면 Timer 추가 (A와 조율)
+- [ ] **승인 409 원인별 Counter** — `ApplicationService.approve()` 재시도에서 낙관적 락 충돌(APPLY_009)과 정원 초과를 나눠 센다. 지금 승인 패널은 409를 상태 코드로만 봐서 원인을 구분하지 못한다. C가 넣기로 함, 들어오면 대시보드 패널 추가 (#136 리뷰)
 - [ ] **AI 추천 이유(Bedrock)** — 켜는 경우 응답 시간·타임아웃(8초) 수 (C와 조율)
 - [ ] **인증 실패 구분** — refresh 실패(401), 로그인 실패(AUTH_002) 급증을 코드별 Counter로 (A와 조율)
 - [ ] **컨테이너별 자원** — cAdvisor. 메모리를 더 쓰므로 서버 여유를 보고 판단
