@@ -1,10 +1,14 @@
 # D-7: main에서 CI가 통과하면 EC2에 자동으로 배포한다.
-# 흐름: main 병합(push) → CI(ci.yml) 성공 → 이 워크플로가 SSH로 EC2에 접속해 scripts/deploy.sh 실행
+# 흐름: main 병합(push) → CI(ci.yml) 성공 → build: 러너가 app·nginx 이미지를 만들어 GHCR에 push
+#       → deploy: SSH로 EC2에 접속해 scripts/deploy.sh 실행 (서버는 이미지를 받아서 교체만 한다. 빌드하지 않음)
 #
-# 필요한 시크릿 (Settings → Secrets and variables → Actions)
+# 필요한 시크릿 (Settings → Secrets and variables → Actions → Secrets)
 #   EC2_HOST      서버 공인 IP. 탄력적 IP가 없어서 인스턴스를 중지→시작하면 이 값도 바꿔야 한다
 #   EC2_SSH_KEY   배포 전용 개인 키 (사람이 쓰는 .pem과 분리)
 #   EC2_HOST_KEY  서버 호스트 키 "ssh-ed25519 AAAA..." (IP가 바뀌어도 그대로. 가짜 서버 접속 방지)
+# 필요한 변수 (같은 화면 → Variables)
+#   TOSS_CLIENT_KEY  토스 테스트 클라이언트 키(test_ck_, 브라우저에 보이는 공개 키). nginx 이미지의 프론트 빌드에 들어간다
+#                    비우면 상단 노출 결제 버튼이 꺼진 채로 빌드된다 (예전에는 서버 .env 값을 썼다)
 name: Deploy
 
 on:
@@ -17,9 +21,12 @@ on:
 permissions:
   contents: read
 
+env:
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
 jobs:
-  deploy:
-    name: deploy
+  build:
+    name: build (${{ matrix.image }})
     # main push로 돈 CI가 성공했을 때만 배포 (PR의 CI, 포크의 main 브랜치는 제외). 수동 실행은 main에서만
     if: >-
       (github.event_name == 'workflow_run'
@@ -27,16 +34,71 @@ jobs:
         && github.event.workflow_run.event == 'push'
         && github.event.workflow_run.head_repository.full_name == github.repository)
       || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    # 배포는 한 번에 하나씩. 진행 중인 배포는 끊지 않는다 (빌드 도중 끊기면 서버 상태가 애매해짐)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write   # GHCR push
+    strategy:
+      matrix:
+        include:
+          - image: app
+            context: backend
+            build-args: ""
+          - image: nginx
+            context: frontend
+            # Vite는 빌드할 때 VITE_ 값을 JS에 넣으므로 이미지 빌드 단계에서 넘긴다 (시크릿 키 test_sk_는 넣지 않는다)
+            build-args: VITE_TOSS_CLIENT_KEY=${{ vars.TOSS_CLIENT_KEY }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      # GHCR 이름은 소문자만 된다 (조직 이름 pProjectPowerRangers → pprojectpowerrangers)
+      - name: 이미지 이름
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/commitmate-${{ matrix.image }}" >> "$GITHUB_ENV"
+
+      - name: 토스 클라이언트 키 확인
+        if: matrix.image == 'nginx' && vars.TOSS_CLIENT_KEY == ''
+        run: echo "::warning::저장소 변수 TOSS_CLIENT_KEY가 비어 있어 상단 노출 결제 버튼이 꺼진 채로 빌드됩니다 (docs/deploy.md 1-9)"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 태그는 커밋 SHA 하나만: 서버는 배포할 커밋의 이미지를 정확히 집어서 받는다 (latest처럼 움직이는 태그는 쓰지 않음)
+      # 캐시: 이미지별로 GitHub Actions 캐시에 레이어를 남겨, 의존성이 그대로면 Gradle·npm 설치를 건너뛴다
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.DEPLOY_SHA }}
+          build-args: ${{ matrix.build-args }}
+          # 패키지를 이 저장소에 연결한다. 그래야 deploy job의 GITHUB_TOKEN으로 서버가 받을 수 있다
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          provenance: false   # 증명 매니페스트를 붙이지 않는다 (GHCR 화면에 unknown/unknown 항목이 생기지 않게)
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    name: deploy
+    needs: build
+    # 배포는 한 번에 하나씩. 진행 중인 배포는 끊지 않는다 (교체 도중 끊기면 서버 상태가 애매해짐)
     # 워크플로가 아닌 job에 건다: 워크플로 단위면 CI 실패로 건너뛸 실행도 줄을 서서
     # 대기 중인 정상 배포를 취소할 수 있다 (그룹당 대기는 하나만 남음)
     concurrency:
       group: deploy-ec2
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read   # 서버가 GHCR에서 이미지를 받을 때 쓰는 일회용 토큰
 
     steps:
       - uses: actions/checkout@v7
@@ -49,23 +111,37 @@ jobs:
         env:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST_KEY: ${{ secrets.EC2_HOST_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        # 접속 옵션을 ~/.ssh/config에 모아 두어 아래 단계들은 ssh commitmate-ec2로만 접속한다
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           # 호스트 키를 IP가 아닌 고정 별칭에 등록 → IP가 바뀌어도 EC2_HOST만 고치면 된다
           echo "commitmate-ec2 $EC2_HOST_KEY" > ~/.ssh/known_hosts
+          {
+            echo "Host commitmate-ec2"
+            echo "  HostName $EC2_HOST"
+            echo "  User ubuntu"
+            echo "  IdentityFile ~/.ssh/deploy_key"
+            echo "  HostKeyAlias commitmate-ec2"
+            echo "  StrictHostKeyChecking yes"
+            echo "  ConnectTimeout 15"
+            echo "  ServerAliveInterval 30"
+          } > ~/.ssh/config
+
+      # 이 job의 GITHUB_TOKEN은 job이 끝나면 만료된다. 서버에 오래 쓰는 토큰(PAT)을 두지 않으려고 배포 때마다 로그인한다
+      # (토큰은 표준 입력으로 넘겨 명령줄·프로세스 목록에 남지 않게 한다)
+      - name: 서버 GHCR 로그인
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | ssh commitmate-ec2 "docker login ghcr.io -u '${{ github.actor }}' --password-stdin" > /dev/null
 
       - name: EC2에 배포
         shell: bash   # 명시해야 pipefail이 켜진다. 없으면 ssh가 실패해도 tee 성공으로 다음 줄이 실행됨
-        env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           start=$(date +%s)
-          ssh -i ~/.ssh/deploy_key \
-            -o HostKeyAlias=commitmate-ec2 -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 -o ServerAliveInterval=30 \
-            "ubuntu@$EC2_HOST" "bash -s -- $DEPLOY_SHA" < scripts/deploy.sh | tee deploy.log
+          ssh commitmate-ec2 "bash -s -- $DEPLOY_SHA" < scripts/deploy.sh | tee deploy.log
           elapsed=$(( $(date +%s) - start ))
           if grep -qx '배포 건너뜀' deploy.log; then
             {
@@ -78,5 +154,11 @@ jobs:
               echo "### 배포 완료"
               echo "- 커밋: \`$DEPLOY_SHA\`"
               echo "- 걸린 시간 (SSH 접속 ~ 헬스체크 통과): ${elapsed}초"
+              echo "- 이미지 빌드 시간은 build job에서 따로 본다"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # 실패해도 로그아웃한다 (토큰은 어차피 곧 만료되지만 서버 설정 파일에 남겨 두지 않는다)
+      - name: 서버 GHCR 로그아웃
+        if: always()
+        run: ssh commitmate-ec2 "docker logout ghcr.io" > /dev/null || true

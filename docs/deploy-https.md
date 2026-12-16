@@ -62,7 +62,7 @@ bash scripts/init-cert.sh             # 실제 인증서로 교체
 ```
 
 스크립트가 도메인 → 서버 IP 일치를 먼저 확인하고, 발급 후 Nginx를 재시작해 `https 응답: 200 / http 응답: 301`을 확인한다.
-이후 `docker compose up -d --build`(자동 배포)에서도 인증서 볼륨이 유지되므로 HTTPS 설정으로 뜬다.
+이후 자동 배포(`deploy.sh`가 이미지를 받아 `docker compose up -d --no-build`)에서도 인증서 볼륨이 유지되므로 HTTPS 설정으로 뜬다.
 
 자동 배포(`deploy.sh`)의 성공 기준:
 

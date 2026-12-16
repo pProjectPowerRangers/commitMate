@@ -12,7 +12,9 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 ## 0. 구성 한눈에
 
 ```
- GitHub Actions: main CI 통과 → Deploy 워크플로 → SSH(22) → EC2에서 scripts/deploy.sh
+ GitHub Actions: main CI 통과 → Deploy 워크플로
+   build: 러너가 app·nginx 이미지 빌드 → GHCR(ghcr.io)에 커밋 SHA 태그로 push
+   deploy: SSH(22) → EC2에서 scripts/deploy.sh → 이미지 받아서 교체 (서버는 빌드하지 않는다)
 
  팀원 (API 호출 · Swagger · curl)
         │  http://<공인 IP>:8080   ※ 프론트 화면 서빙은 D-8(Nginx + HTTPS)에서 추가
@@ -38,6 +40,7 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 | 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET`, `SEED_PASSWORD` |
 | 배포 시크릿 | GitHub Actions 시크릿 | `EC2_HOST`, `EC2_SSH_KEY`, `EC2_HOST_KEY` ([1-9](#1-9-자동-배포-연결-처음-한-번)) |
 | 업데이트 배포 | main 병합 → CI 통과 → 자동 | `.github/workflows/deploy.yml` + `scripts/deploy.sh` ([2장](#2-업데이트-배포)) |
+| 이미지 | `ghcr.io/pprojectpowerrangers/commitmate-app`, `commitmate-nginx` | 태그는 커밋 SHA. Actions가 빌드해 올리고 서버는 받기만 한다 |
 | 서버 시간대 | app·mysql 컨테이너 `Asia/Seoul` (compose의 `TZ`) | EC2 호스트는 UTC 그대로지만 컨테이너 안의 JVM·MySQL·로그 시각은 한국 시간이다. `Clock` 없이 `LocalDate.now()`를 쓰는 곳(예: 목록 마감일 필터)도 한국 날짜로 계산된다 ([#88](https://github.com/pProjectPowerRangers/commitMate/issues/88)) |
 | 기동 순서 | mysql이 healthy가 된 뒤 app | 헬스체크: TCP + 앱 계정 + `SELECT 1` |
 | 재부팅 | 두 컨테이너 모두 자동 복구 | Docker 자동 시작(`systemctl enable docker`) + `restart: unless-stopped` |
@@ -50,7 +53,7 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 |---|---|---|
 | 리전 | 서울 `ap-northeast-2` | |
 | AMI | Ubuntu Server 24.04 LTS | `docker.io` 패키지로 바로 설치 |
-| 인스턴스 유형 | t3.small (메모리 2GB) 이상 | 서버에서 Gradle 빌드 + MySQL + Spring을 함께 돌린다. 1GB는 빌드 중 메모리 부족 위험 |
+| 인스턴스 유형 | t3.small (메모리 2GB) 이상 | MySQL + Spring + Nginx를 함께 돌린다. 업데이트 배포는 Actions가 빌드하지만, 처음 한 번(1-7)은 서버에서 빌드한다. 1GB는 그때 메모리 부족 위험 |
 | 키 페어 | 새로 만들고 `.pem` 보관 | 잃어버리면 접속 불가 |
 | 스토리지 | 20GB gp3 | Docker 이미지 + DB 데이터 |
 | 퍼블릭 IP 자동 할당 | **활성화** | 끄면 외부에서 접속할 주소가 없다 |
@@ -91,7 +94,7 @@ exit                                 # 그룹 적용을 위해 다시 접속
 
 다시 접속한 뒤 `docker compose version`이 나오면 성공.
 
-### 1-5. 스왑 2GB (빌드 중 메모리 부족 대비)
+### 1-5. 스왑 2GB (첫 빌드·메모리 부족 대비)
 
 ```bash
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
@@ -182,7 +185,22 @@ cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub   # 출력 한 줄을 EC2_HOST
 
 레포 Settings → Secrets and variables → Actions → New repository secret에서 세 개를 등록한다. 레포 관리자만 할 수 있다.
 
-**4. 확인**
+**4. 토스 클라이언트 키 변수 등록 (GitHub)**
+
+nginx 이미지는 Actions가 빌드하므로, 프론트에 들어갈 토스 테스트 클라이언트 키(`test_ck_`)를 저장소 **변수**로 넣는다. 레포 Settings → Secrets and variables → Actions → **Variables** 탭 → New repository variable → 이름 `TOSS_CLIENT_KEY`.
+
+- 브라우저에 그대로 보이는 공개 키라 시크릿이 아닌 변수로 둔다. 시크릿 키(`test_sk_`)는 여기에 넣지 않는다 (서버 `.env`의 `TOSS_SECRET_KEY`)
+- 비어 있으면 상단 노출 결제 버튼이 꺼진 채로 배포되고, Deploy의 build 로그에 경고가 뜬다
+- 예전에는 서버 `.env`의 `TOSS_CLIENT_KEY`로 서버에서 빌드했다. 이제 서버 값은 로컬 빌드(1-7)에만 쓰인다
+
+**5. 이미지 저장소(GHCR) 확인**
+
+따로 만들 것은 없다. 첫 배포 때 build job이 `GITHUB_TOKEN`으로 패키지를 만들고 이 저장소에 연결한다. 서버는 배포할 때마다 deploy job의 일회용 토큰으로 로그인해 받고, 끝나면 로그아웃한다 (서버에 오래 쓰는 토큰을 두지 않는다).
+
+- 조직 설정에서 Actions의 패키지 생성이 막혀 있으면 build job이 `denied`로 실패한다. 조직 관리자가 Settings → Packages에서 허용한다
+- 패키지는 조직 페이지 → Packages에서 보인다
+
+**6. 확인**
 
 Actions 탭 → Deploy → Run workflow → Branch `main` → Run workflow. 초록불이 뜨고 실행 요약에 "배포 완료"와 걸린 시간이 나오면 연결된 것이다. 걸린 시간은 [9번](#9-실제-배포-기록)에 옮긴다.
 
@@ -193,13 +211,15 @@ Actions 탭 → Deploy → Run workflow → Branch `main` → Run workflow. 초�
 main에 PR이 병합되면 자동으로 EC2에 배포되며, 수동 작업은 필요하지 않다.
 
 1. main push로 CI(`ci.yml`)가 돈다. **CI가 실패하면 배포하지 않는다**
-2. CI가 성공하면 Deploy 워크플로(`deploy.yml`)가 SSH로 서버에 접속해 `scripts/deploy.sh <커밋>`을 실행한다
-3. `deploy.sh`는 빌드 전에 검사한 뒤([2-3](#2-3-배포가-멈췄을-때)) 그 커밋으로 fast-forward하고 `docker compose up -d --build`를 한다
-4. `/actuator/health`가 `200`이 될 때까지 최대 3분 기다린다. 통과하면 배포 성공을 기록하고 안 쓰는 이미지를 정리한다
-5. Actions 실행 요약에 배포한 커밋과 걸린 시간(SSH 접속 ~ 헬스체크 통과)이 남는다
+2. CI가 성공하면 Deploy 워크플로(`deploy.yml`)의 **build job**이 app·nginx 이미지를 만들어 GHCR에 `<커밋 SHA>` 태그로 올린다. 레이어 캐시를 써서 의존성이 그대로면 Gradle·npm 설치를 건너뛴다
+3. **deploy job**이 SSH로 서버에 접속해 GHCR에 로그인한 뒤 `scripts/deploy.sh <커밋>`을 실행한다
+4. `deploy.sh`는 검사한 뒤([2-3](#2-3-배포가-멈췄을-때)) 그 커밋으로 fast-forward하고, 그 커밋의 이미지를 받아(`docker compose pull`) 교체한다(`docker compose up -d --no-build`). **서버에서는 빌드하지 않는다**
+5. `/actuator/health`가 `200`이 될 때까지 최대 3분 기다린다. 통과하면 배포 성공을 기록하고, 이미지는 지금 것과 직전 성공한 것만 남기고 정리한다
+6. Actions 실행 요약에 배포한 커밋과 걸린 시간(SSH 접속 ~ 헬스체크 통과)이 남는다. 이미지 빌드 시간은 build job의 실행 시간으로 본다
 
 - 결과는 Actions 탭 → Deploy에서 확인한다. 실패하면 빨간불과 함께 로그에 원인 줄(`Caused by:`)이 나온다
-- **헬스체크가 실패해도 이전 버전으로 자동으로 되돌리지 않는다.** 서비스가 깨졌으면 [3. 롤백](#3-롤백)
+- **헬스체크가 실패해도 이전 버전으로 자동으로 되돌리지 않는다.** 서비스가 깨졌으면 로그 마지막 줄의 롤백 명령을 서버에서 실행한다 ([3. 롤백](#3-롤백))
+- 이미지를 받지 못하면 컨테이너를 바꾸지 않고 멈춘다. 서버 커밋도 보통 그대로지만, 수동 롤백 직후에는 작업 트리가 main으로 돌아간 채 멈출 수 있다 ([3-1](#3-1-롤백이-해결하지-못하는-경우)의 4번). 같은 커밋을 다시 배포할 때도 서버에 남은 이미지로 넘어가지 않고 GHCR에서 다시 받는다
 - 배포는 한 번에 하나씩 한다. 진행 중인 배포는 끊지 않고, 병합이 연달아 오면 뒤의 배포가 기다린다. 기다리는 배포는 하나만 남으므로 그 사이 병합은 가장 최근 배포가 대신하고, Actions에는 취소(cancelled)로 보인다
 - CI가 늦게 끝난 예전 커밋의 배포가 뒤늦게 오면 예전 커밋으로 되돌리지 않는다. 더 새 커밋이 헬스체크까지 통과해 있으면 "배포 건너뜀"으로 끝나고, 그 배포가 실패한 상태면 빨간불로 멈춘다 ([2-3](#2-3-배포가-멈췄을-때))
 - DB 데이터(볼륨)는 그대로 유지된다. 배포 중 앱이 수십 초 정도 내려간다. (무중단 아님)
@@ -233,7 +253,10 @@ Actions 탭 → Deploy → Run workflow → Branch `main` → Run workflow. main
 | 서버 .env에 JWT_SECRET이 없습니다 | `.env`에 키가 없다 | [2-1](#2-1-자동-배포-기본)의 `echo` 명령으로 추가 → Run workflow |
 | docker-compose.yml이 JWT_SECRET을 앱에 넘기지 않습니다 | 배포하려는 커밋이 #74 병합 전 것이다 | 최신 main을 Run workflow |
 | 서버는 더 새 커밋에 있지만 배포 성공 기록이 없습니다 | 최신 커밋 배포가 실패한 상태에서 예전 커밋 배포가 왔다 | 최신 배포의 실패 원인을 고친 뒤 Run workflow |
-| 헬스체크 실패 | 앱이 3분 안에 뜨지 않았다 | 로그의 원인 줄 확인, [6번](#6-막혔을-때). 서비스가 깨졌으면 [3. 롤백](#3-롤백) |
+| 이미지를 받지 못했습니다 | build job이 실패했거나, 서버 GHCR 로그인이 실패했다 | Actions에서 build job 결과 확인. 성공했으면 Run workflow로 다시 배포 |
+| `docker-compose.yml에 IMAGE_TAG를 쓰는 이미지가 없습니다` | GHCR 전환 전 커밋을 배포하려 했다 | 최신 main을 Run workflow |
+| build job이 `denied` | 조직 설정에서 Actions의 패키지 생성이 막혀 있다 | [1-9](#1-9-자동-배포-연결-처음-한-번)의 5번 |
+| 헬스체크 실패 | 앱이 3분 안에 뜨지 않았다 | 로그의 원인 줄 확인, [6번](#6-막혔을-때). 서비스가 깨졌으면 로그에 찍힌 `deploy.sh --rollback` 명령 ([3. 롤백](#3-롤백)) |
 | `Connection timed out` | 서버 IP가 바뀌었거나 인스턴스가 꺼져 있다 | [5번](#5-ip가-바뀌었을-때)대로 `EC2_HOST` 수정 → Run workflow |
 | `Permission denied (publickey)` | `EC2_SSH_KEY`가 틀렸거나 `authorized_keys`에서 빠졌다 | [1-9](#1-9-자동-배포-연결-처음-한-번)의 1번 다시 |
 | `Host key verification failed` | 인스턴스를 새로 만들어 호스트 키가 바뀌었다 (IP만 바뀐 경우에는 생기지 않는다) | 새 서버가 맞는지 확인하고 `EC2_HOST_KEY` 갱신 |
@@ -251,14 +274,17 @@ git restore .        # PR로 옮긴 뒤 서버의 수정을 버린다 (새로 �
 
 ### 2-4. 수동 업데이트 (비상용)
 
-GitHub Actions를 쓸 수 없을 때만 쓴다 (Actions 장애, 시크릿 문제를 당장 고칠 수 없을 때). 자동 배포와 같은 스크립트를 서버에서 직접 실행하면 같은 검사와 헬스체크를 거친다:
+GitHub Actions의 deploy job을 쓸 수 없을 때만 쓴다 (SSH 시크릿 문제를 당장 고칠 수 없을 때). 자동 배포와 같은 스크립트를 서버에서 직접 실행하면 같은 검사와 헬스체크를 거친다. **그 커밋의 이미지가 GHCR에 있어야 한다** (build job은 성공했어야 한다):
 
 ```bash
 cd ~/commitMate
+# GHCR 로그인: GitHub에서 read:packages 권한만 준 토큰(classic PAT, 짧은 만료)을 만들어 붙여넣는다
+docker login ghcr.io -u <GitHub 아이디>
 bash scripts/deploy.sh origin/main   # 스크립트가 main을 받아 온 뒤 최신 커밋으로 배포
+docker logout ghcr.io                # 토큰을 서버에 남기지 않는다
 ```
 
-스크립트까지 쓸 수 없으면 예전 방식으로 올린다. 검사를 건너뛰므로 마지막 수단이다:
+Actions 전체가 멈췄거나 이미지가 없으면 예전 방식(서버에서 빌드)으로 올린다. 검사를 건너뛰고 느리므로 마지막 수단이다:
 
 ```bash
 cd ~/commitMate
@@ -274,12 +300,25 @@ curl -s http://localhost:8080/actuator/health
 
 새 버전이 안 뜨거나 핵심 흐름이 깨졌을 때, 직전 정상 커밋으로 되돌린다.
 
-**기본은 main에서 되돌리기다.** 문제 커밋을 `git revert`하는 PR을 올려 병합하면 CI를 거쳐 자동 배포된다. 시간이 걸리므로, 그동안 서비스를 바로 살려야 하면 서버에서 직접 되돌린다:
+**기본은 main에서 되돌리기다.** 문제 커밋을 `git revert`하는 PR을 올려 병합하면 CI를 거쳐 자동 배포된다. 시간이 걸리므로, 그동안 서비스를 바로 살려야 하면 서버에서 직접 되돌린다.
+
+**배포 스크립트로 되돌리기 (기본).** 서버에는 지금 이미지와 직전 성공 이미지가 남아 있어서 빌드·다운로드 없이 바로 바꿀 수 있다. 자동 배포가 헬스체크에서 실패하면 Actions 로그 마지막에 이 명령이 직전 성공 커밋과 함께 찍힌다:
 
 ```bash
 cd ~/commitMate
-git log --oneline -5                 # 되돌릴 커밋 확인
-git switch --detach <정상 커밋 해시>
+bash scripts/deploy.sh --rollback <되돌릴 커밋 전체 SHA>
+```
+
+- 그 커밋의 compose 파일(`git switch --detach`)과 이미지로 바꾸고, 자동 배포와 같은 헬스체크를 한다
+- 통과하면 **배포 성공 기록과 `:deployed` 태그도 그 커밋으로 바꾼다.** 그래서 나중에 `IMAGE_TAG` 없이 `docker compose up -d`를 해도 문제 버전으로 돌아가지 않는다
+- 이미지는 서버에 있으면 그대로 쓰고, 없으면 GHCR에서 받는다. 받아야 하면 먼저 [2-4](#2-4-수동-업데이트-비상용)처럼 `docker login ghcr.io` 한다. 이미지를 확보하지 못하면 아무것도 바꾸지 않고 멈춘다
+- 남아 있는 커밋 확인: `docker image ls 'ghcr.io/pprojectpowerrangers/commitmate-app'` (태그 = 커밋 SHA), 직전 성공 커밋은 `cat .git/commitmate-deployed-sha`
+- 로컬 검증 (2026-12-16): 격리된 Docker 안에 가짜 서버·레지스트리를 만들어 정상 배포 → 헬스체크 실패 배포 → 롤백 → `IMAGE_TAG` 없이 `docker compose up -d` → 다음 배포를 돌렸다. 롤백 뒤 compose가 문제 이미지가 아닌 되돌린 이미지로 뜨고, 다음 배포에서 문제 이미지가 정리되는 것을 확인했다
+
+**GHCR 전환 전 커밋으로 되돌리기.** 이미지가 없으므로 스크립트가 멈춘다. 서버에서 빌드해서 올린다 (느림, 배포 성공 기록을 남기지 않음):
+
+```bash
+git switch --detach <커밋>
 docker compose up -d --build
 curl -s http://localhost:8080/actuator/health
 ```
@@ -289,6 +328,74 @@ curl -s http://localhost:8080/actuator/health
 - 되돌린 동안 **Run workflow를 누르지 않는다.** main 최신 커밋, 즉 문제 커밋이 다시 배포된다
 - JPA `ddl-auto: update`라서 새 버전이 추가한 컬럼·테이블은 롤백해도 DB에 남는다 (옛 코드는 무시하므로 대부분 문제없음)
 
+### 3-1. 롤백이 해결하지 못하는 경우
+
+`deploy.sh --rollback`이 모든 상황을 처리하지는 않는다. 아래는 **지금 버전이 자동으로 해결하지 못하는** 경우와 손으로 정리하는 방법이다. 헬스체크 실패 시 자동 롤백도 없다 (후속 PR 후보).
+
+| # | 상황 | 무슨 일이 생기나 | 손으로 해결 |
+|---|---|---|---|
+| 1 | **GHCR 전환 후 첫 배포가 실패** | 직전 성공 커밋이 전환 전 커밋이라 GHCR 이미지가 없다. 실패 로그가 `--rollback <직전 커밋>`을 안내하지만, 실행하면 "GHCR 배포 전환 전 커밋" 메시지로 멈춘다 | 아래 [A](#a-서버에서-빌드해서-되돌리기)처럼 서버에서 빌드해서 되돌린다 |
+| 2 | **서버에서 GitHub에 접속할 수 없음** | 스크립트가 처음에 `git fetch`를 하므로, 이미지가 서버에 있어도 롤백이 시작 전에 멈춘다 | 아래 [B](#b-github-없이-되돌리기)처럼 스크립트 없이 되돌린다 |
+| 3 | **`:deployed` 태그 갱신 실패** | 성공 처리 중 `docker tag` 실패는 배포를 실패로 만들지 않으려고 무시한다. 드물게 배포 성공 기록과 `:deployed`가 가리키는 이미지가 달라진다. 그 상태에서 `IMAGE_TAG` 없이 `docker compose up -d`를 하면 다른 버전이 뜰 수 있다 | 아래 [C](#c-기록과-deployed-태그-맞추기)로 확인하고 맞춘다 |
+| 4 | **수동 롤백 직후 다음 배포에서 이미지 받기 실패** | 롤백 상태(분리된 HEAD)에서 배포가 오면 스크립트가 먼저 main으로 전환한 뒤 이미지를 받는다. 받기가 실패하면 컨테이너는 롤백한 버전 그대로지만, **작업 트리(compose 파일)는 main 최신 커밋**에 있다 | 아래 [D](#d-작업-트리를-실행-중인-버전으로-맞추기)로 작업 트리를 실행 중인 버전에 맞춘다 |
+
+모든 명령은 서버의 `~/commitMate`에서 실행한다. `<SHA>`는 커밋 **전체** SHA다.
+
+#### A. 서버에서 빌드해서 되돌리기
+
+GHCR 이미지가 없는 커밋(전환 전 커밋)으로 되돌릴 때. 느리고(서버 빌드), 메모리를 많이 쓴다.
+
+```bash
+git switch --detach <SHA>
+docker compose up -d --build
+curl -s http://localhost:8080/actuator/health
+```
+
+전환 전 커밋의 compose 파일은 GHCR 이미지를 쓰지 않아서 서버에서 빌드한 이미지로 뜬다 (`:deployed` 태그와 상관없다). 배포 성공 기록은 바꾸지 않는다 (첫 GHCR 배포가 실패한 경우 기록이 이미 이 커밋이다). 원인을 고친 PR이 병합되면 다음 자동 배포가 GHCR 방식으로 덮어쓴다.
+
+#### B. GitHub 없이 되돌리기
+
+이미지가 서버에 남아 있을 때만 된다 (`docker image ls 'ghcr.io/pprojectpowerrangers/commitmate-app'`로 태그 확인). 스크립트의 검사·HTTPS 확인을 건너뛰므로 브라우저로 사이트도 직접 확인한다.
+
+```bash
+SHA=<SHA>
+git switch --detach "$SHA"
+IMAGE_TAG="$SHA" docker compose up -d --no-build
+curl -s http://localhost:8080/actuator/health          # {"status":"UP"}
+
+# 통과하면 기록과 :deployed 태그를 맞춘다 (C와 같다)
+echo "$SHA" > .git/commitmate-deployed-sha
+for s in app nginx; do
+  docker tag "ghcr.io/pprojectpowerrangers/commitmate-$s:$SHA" "ghcr.io/pprojectpowerrangers/commitmate-$s:deployed"
+done
+```
+
+#### C. 기록과 `:deployed` 태그 맞추기
+
+배포·롤백 로그에 `docker tag` 에러가 보였거나, 확인해서 두 값이 다를 때.
+
+```bash
+SHA=$(cat .git/commitmate-deployed-sha)
+for s in app nginx; do
+  echo "$s: deployed=$(docker image inspect -f '{{.Id}}' ghcr.io/pprojectpowerrangers/commitmate-$s:deployed) 기록=$(docker image inspect -f '{{.Id}}' ghcr.io/pprojectpowerrangers/commitmate-$s:$SHA)"
+done
+# 다르면 기록 쪽으로 맞춘다
+for s in app nginx; do
+  docker tag "ghcr.io/pprojectpowerrangers/commitmate-$s:$SHA" "ghcr.io/pprojectpowerrangers/commitmate-$s:deployed"
+done
+```
+
+#### D. 작업 트리를 실행 중인 버전으로 맞추기
+
+배포가 "이미지를 받지 못했습니다"로 실패했는데 서버 커밋(`git log --oneline -1`)과 배포 성공 기록(`cat .git/commitmate-deployed-sha`)이 다를 때.
+
+```bash
+git switch --detach "$(cat .git/commitmate-deployed-sha)"
+docker compose ps        # 컨테이너는 그대로 떠 있어야 한다
+```
+
+그다음 이미지 받기 실패 원인(build job, GHCR 로그인)을 고치고 Run workflow로 다시 배포한다. 정리하지 않으면, 서버에서 `docker compose` 명령을 쓸 때 main의 compose 파일이 롤백한 이미지와 함께 쓰인다.
+
 ## 4. 자주 쓰는 명령
 
 | 하려는 것 | 명령 |
@@ -296,6 +403,8 @@ curl -s http://localhost:8080/actuator/health
 | 상태 | `docker compose ps` |
 | 다시 배포 | GitHub Actions → Deploy → Run workflow ([2-2](#2-2-다시-배포하기-run-workflow)) |
 | 마지막으로 성공한 배포 커밋 | `cat .git/commitmate-deployed-sha` · 지금 서버 커밋은 `git log --oneline -1` |
+| 직전 성공 커밋으로 롤백 | `bash scripts/deploy.sh --rollback <커밋 전체 SHA>` ([3장](#3-롤백)) |
+| 서버에 남은 이미지 | `docker image ls 'ghcr.io/pprojectpowerrangers/*'` (`deployed` = 지금 배포된 것) |
 | 앱 로그 (실시간) | `docker compose logs -f --tail 100 app` |
 | DB 로그 | `docker compose logs --tail 100 mysql` |
 | 앱만 재시작 | `docker compose restart app` |
@@ -330,7 +439,7 @@ IP 변경을 줄이려면 작업이 끝나도 인스턴스를 중지하지 않�
 | 내 PC에서 접속 안 됨 | IP가 바뀌지 않았는지(5번), 보안 그룹 8080 규칙, `docker compose ps` |
 | SSH 접속 안 됨 | IP 변경 여부, 보안 그룹 22번 규칙, `.pem` 권한 |
 | Actions의 Deploy가 빨간불 | 로그 메시지로 [2-3](#2-3-배포가-멈췄을-때) 표에서 찾기 |
-| 빌드 중 `Killed` | 메모리 부족 → `free -h`로 스왑 확인, 인스턴스 유형 |
+| 서버 빌드 중 `Killed` (처음 배포·비상 수동 배포) | 메모리 부족 → `free -h`로 스왑 확인, 인스턴스 유형 |
 | mysql이 계속 `starting` | `docker compose logs mysql`, `.env`만 바꾸고 DB 계정 비밀번호는 그대로가 아닌지 ([부록 A](#부록-a-db-비밀번호-바꾸기)) |
 | app이 계속 재시작 | `docker compose logs app`에서 DB 접속 에러, `jwt.secret은 32바이트 이상` 메시지면 `.env`의 `JWT_SECRET` 확인 |
 | 헬스체크 401 | 보안 설정에서 `/actuator/health`의 `permitAll`이 빠지지 않았는지 (`SecurityConfig`) |
@@ -363,11 +472,26 @@ IP 변경을 줄이려면 작업이 끝나도 인스턴스를 중지하지 않�
 
 ## 9. 실제 배포 기록
 
-수치는 실제로 잰 것만 적는다. 자동 배포 소요 시간은 Actions 실행 요약의 "걸린 시간"을 옮긴다.
+수치는 실제로 잰 것만 적는다. 첫 빌드와 이후 자동 배포를 구분한다.
 
 | 날짜 | 인스턴스 | 첫 빌드 소요 | 재부팅 복구 | 메모 |
 |---|---|---|---|---|
 | 2026-12-02 | (기록 필요) | (기록 필요) | 두 컨테이너 자동 복구 확인 | 탄력적 IP 할당 불가(학교 계정 권한) |
+
+GHCR 전환 전후 비교 ([troubleshooting/slow-deploy-server-build.md](troubleshooting/slow-deploy-server-build.md)). 같은 종류의 변경(예: 백엔드 소스만 바뀜)끼리 비교한다.
+
+Deploy #40~45는 Actions의 `EC2에 배포` 단계에서 SSH 실행 직전(실행 스크립트 출력 종료)부터 `헬스체크 통과` 로그까지의 차이를 0.1초 단위로 반올림했다. CI, 대기 시간, 별도 이미지 빌드 작업은 제외했다. 커밋은 각 로그의 `배포 커밋`을 기준으로 적었다. 전환 후에도 같은 구간을 측정한다.
+
+| 시작 시각 (KST) | 방식 | 커밋 | build job | SSH 시작 ~ 헬스체크 통과 | 실행 기록 및 변경 범위 |
+|---|---|---|---|---|---|
+| 2026-12-15 13:13 | 서버 빌드 (전환 전) | `c1b841e` | 없음 | 43.6초 | [Deploy #40](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49461304102) · PR #126 · 프론트 |
+| 2026-12-15 13:22 | 서버 빌드 (전환 전) | `fd6b4fa` | 없음 | 152.5초 | [Deploy #41](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49462487498) · PR #120 · 백엔드·프론트 |
+| 2026-12-16 01:21 | 서버 빌드 (전환 전) | `c1f279a` | 없음 | 155.1초 | [Deploy #42](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49588195475) · PR #130 · 백엔드·프론트 |
+| 2026-12-16 01:24 | 서버 빌드 (전환 전) | `c4cee8e` | 없음 | 142.1초 | [Deploy #43](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49588611082) · PR #127 · 백엔드 |
+| 2026-12-16 12:16 | 서버 빌드 (전환 전) | `ec586f6` | 없음 | 157.2초 | [Deploy #44](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49708609838) · PR #125 · 백엔드·프론트 |
+| 2026-12-16 15:55 | 서버 빌드 (전환 전) | `5aede31` | 없음 | 62.9초 | [Deploy #45](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49739052597) · PR #128 · 프론트 |
+| (기록 필요) | GHCR (전환 후 첫 배포) | | | | 캐시가 비어 있어 build job이 가장 오래 걸린다 |
+| (기록 필요) | GHCR | | | | |
 
 ## 부록 A. DB 비밀번호 바꾸기
 
