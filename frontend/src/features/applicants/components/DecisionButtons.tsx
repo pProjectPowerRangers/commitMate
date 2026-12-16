@@ -1,5 +1,5 @@
 // 승인·거절 버튼 + 확인 창. 승인은 팀원이 바로 추가되고 거절은 다시 지원할 수 없어서, 누르기 전에 한 번 더 묻는다.
-import { Button, Group, Modal, Text } from '@mantine/core'
+import { Button, Group, Modal, Text, Tooltip } from '@mantine/core'
 import { useState } from 'react'
 import { useDecideApplication } from '../queries'
 import type { DecisionAction } from '../types'
@@ -9,6 +9,8 @@ type Props = {
   applicationId: number
   nickname: string
   roleName: string
+  /** 지원한 역할의 정원이 이미 찼으면 true → 승인 버튼을 끈다 (눌러도 서버가 409 PROJECT_008로 막음). 거절은 그대로 가능 */
+  roleFull?: boolean
   /** 처리가 끝나면 부르는 함수 (예: 상세 창 닫기) */
   onDone?: () => void   // ?는 안 넘겨도 되는 값이라는 뜻
 }
@@ -28,7 +30,7 @@ const CONFIRM_TEXT: Record<DecisionAction, { title: string; body: string; button
   },
 } // Record<'approve' | 'reject', ...>라서 둘 중 하나라도 빠지면 TypeScript가 에러를 냄
 
-export function DecisionButtons({ projectId, applicationId, nickname, roleName, onDone }: Props) {
+export function DecisionButtons({ projectId, applicationId, nickname, roleName, roleFull = false, onDone }: Props) {
   const decide = useDecideApplication(projectId)
   // 확인 창에 띄울 동작. null이면 창 닫힘
   const [pending, setPending] = useState<DecisionAction | null>(null)   // 지금 어떤 확인 창이 떠 있는지를 기억함
@@ -49,9 +51,14 @@ export function DecisionButtons({ projectId, applicationId, nickname, roleName, 
       // → 버튼에만 막으면 확인 창 "승인" 누를 때 서랍도 열리는 버그. 그래서 버튼+Modal을 같이 감쌈 (지우지 말 것)
     <div onClick={(e) => e.stopPropagation()}>
       <Group gap="xs" wrap="nowrap">
-        <Button size="xs" color="teal" onClick={() => setPending('approve')}>
-          승인
-        </Button>
+        {/* 꺼진 버튼은 마우스 이벤트가 없어서 Tooltip이 안 뜬다 → span으로 한 번 감쌈 */}
+        <Tooltip label="이 역할은 정원이 찼어요 (거절은 할 수 있어요)" disabled={!roleFull} withArrow>
+          <span>
+            <Button size="xs" color="teal" disabled={roleFull} onClick={() => setPending('approve')}>
+              승인
+            </Button>
+          </span>
+        </Tooltip>
         <Button size="xs" variant="default" onClick={() => setPending('reject')}>
           거절
         </Button>

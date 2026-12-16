@@ -99,6 +99,7 @@ export function ApplicantCard({ projectId, item, onOpen }: Props) {
               applicationId={item.applicationId}
               nickname={item.applicant.nickname}
               roleName={ROLE_LABELS[item.role.code]}
+              roleFull={item.badges.includes('ROLE_FULL')}   // 카드에 "정원 초과" 배지가 붙은 지원자는 승인 못 함
             />
           )}
         </Group>
