@@ -149,17 +149,20 @@ function ApplyButton({ project }: { project: ProjectDetail }) {
 
 /**
  * 팀장에게만 보이는 버튼. 지원자 관리·상단 노출 결제는 관리 화면(/manage)에 있다.
+ * 공고 수정은 모집 중일 때만 보인다 (서버도 모집 중이 아니면 409 PROJECT_011).
  * 서버도 팀장이 아니면 403을 주므로, 이 버튼은 길 안내만 한다
  */
-function LeaderActions({ projectId }: { projectId: number }) {
+function LeaderActions({ project }: { project: ProjectDetail }) {
   return (
     <Stack gap="xs">
-      <Button fullWidth size="md" component={Link} to={`/projects/${projectId}/manage`}>
+      <Button fullWidth size="md" component={Link} to={`/projects/${project.id}/manage`}>
         지원자 관리 · 상단 노출
       </Button>
-      <Button fullWidth variant="default" component={Link} to={`/projects/${projectId}/edit`}>
-        공고 수정
-      </Button>
+      {project.status === 'RECRUITING' && (
+        <Button fullWidth variant="default" component={Link} to={`/projects/${project.id}/edit`}>
+          공고 수정
+        </Button>
+      )}
     </Stack>
   )
 }
@@ -268,7 +271,7 @@ export default function ProjectDetailPage() {
                 <Text fw={700}>모집 현황</Text>
                 <RoleStatus project={project} />
                 {/* 팀장은 자기 공고에 지원할 수 없으니 지원하기 대신 관리 버튼 */}
-                {isLeader ? <LeaderActions projectId={project.id} /> : <ApplyButton project={project} />}
+                {isLeader ? <LeaderActions project={project} /> : <ApplyButton project={project} />}
               </Stack>
             </Card>
 
