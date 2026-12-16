@@ -96,7 +96,6 @@ export function RecruitSection({ on, index }: SectionProps & { index: number }) 
               <p style={{ margin: '4px 0 0', fontSize: 14, color: '#4A5568' }}>React 빈 곳을 요구 레벨까지 채워 줘요</p>
             </div>
           </div>
-          <p className="lp-note">화면 예시이며 점수는 실제 데이터가 아니에요</p>
         </div>
       </div>
     </section>
