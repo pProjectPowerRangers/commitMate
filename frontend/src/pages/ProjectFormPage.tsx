@@ -1,5 +1,6 @@
 import {
   Button,
+  Center,
   Checkbox,
   Chip,
   Group,
@@ -14,20 +15,25 @@ import {
   Textarea,
   Title,
 } from '@mantine/core'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
   createProject,
+  fetchProject,
+  updateProject,
   type ProjectCreateRequest,
+  type ProjectDetail,
   type ProjectField,
+  type ProjectUpdateRequest,
   type SkillCategory,
   type TimeSlot,
 } from '../api/projects'
-import { PagePlaceholder } from '../components/PagePlaceholder'
+import { PageLoader } from '../components/PageLoader'
 import { FIELD_OPTIONS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
 import { SKILLS, skillName } from '../constants/skills'
 import { toDateString } from '../lib/date'
+import NotFoundPage from './NotFoundPage'
 
 // 서버(ProjectCreateRequest·Project 엔티티)와 같은 제한
 const TITLE_MAX = 100
@@ -110,8 +116,8 @@ function validate(form: FormState): FormErrors {
   return errors
 }
 
-/** 검사를 통과한 폼 → 서버 요청 */
-function toRequest(form: FormState): ProjectCreateRequest {
+/** 검사를 통과한 폼 → 수정 요청 (등록 요청에서 팀장 역할만 빠진 모양) */
+function toUpdateRequest(form: FormState): ProjectUpdateRequest {
   return {
     title: form.title.trim(),
     description: form.description.trim(),
@@ -121,9 +127,34 @@ function toRequest(form: FormState): ProjectCreateRequest {
     endDate: form.endDate,
     weeklyHours: Number(form.weeklyHours),
     timeSlots: form.timeSlots,
-    leaderRole: form.leaderRole as SkillCategory,
     roles: form.roles.map((row) => ({ role: row.role as SkillCategory, capacity: Number(row.capacity) })),
     skills: form.skills,
+  }
+}
+
+/** 검사를 통과한 폼 → 등록 요청 */
+function toRequest(form: FormState): ProjectCreateRequest {
+  return { ...toUpdateRequest(form), leaderRole: form.leaderRole as SkillCategory }
+}
+
+/** 불러온 공고 → 폼. 팀장 역할은 팀원 중 팀장의 역할로 채운다 (수정 화면에서는 바꿀 수 없음) */
+function toForm(project: ProjectDetail): FormState {
+  return {
+    title: project.title,
+    description: project.description,
+    fields: project.fields,
+    deadline: project.deadline,
+    startDate: project.startDate,
+    endDate: project.endDate,
+    weeklyHours: project.weeklyHours,
+    timeSlots: project.timeSlots,
+    leaderRole: project.members.find((member) => member.leader)?.role ?? null,
+    roles: project.roles.map((role) => ({ role: role.role, capacity: role.capacity })),
+    skills: project.skills.map((skill) => ({
+      skillId: skill.skillId,
+      required: skill.required,
+      requiredLevel: skill.requiredLevel,
+    })),
   }
 }
 
@@ -145,15 +176,20 @@ function Section({ title, description, children }: { title: string; description?
   )
 }
 
-/** 역할별 모집 인원 + 팀장 역할. 같은 역할은 한 줄만 (서버 DUPLICATE_ROLE) */
+/**
+ * 역할별 모집 인원 + 팀장 역할. 같은 역할은 한 줄만 (서버 DUPLICATE_ROLE).
+ * lockLeaderRole(수정 화면): 팀장 역할과 그 역할 줄은 바꾸거나 지울 수 없다 (팀장이 그 자리를 차지하고 있음)
+ */
 function RolesInput({
-  roles,
-  leaderRole,
-  errors,
-  onChange,
-}: {
+                      roles,
+                      leaderRole,
+                      lockLeaderRole = false,
+                      errors,
+                      onChange,
+                    }: {
   roles: RoleRow[]
   leaderRole: SkillCategory | null
+  lockLeaderRole?: boolean
   errors: FormErrors
   onChange: (roles: RoleRow[], leaderRole: SkillCategory | null) => void
 }) {
@@ -166,42 +202,46 @@ function RolesInput({
 
   return (
     <Stack gap="sm">
-      {roles.map((row, index) => (
-        <Group key={index} align="flex-end" wrap="nowrap">
-          <Select
-            label={index === 0 ? '역할' : undefined}
-            placeholder="역할 선택"
-            style={{ flex: 1 }}
-            data={ROLE_KEYS.filter((role) => role === row.role || !chosen.includes(role)).map((role) => ({
-              value: role,
-              label: ROLE_LABELS[role],
-            }))}
-            value={row.role}
-            onChange={(value) =>
-              update(roles.map((r, i) => (i === index ? { ...r, role: value as SkillCategory | null } : r)))
-            }
-          />
-          <NumberInput
-            label={index === 0 ? '모집 인원 (팀장 포함)' : undefined}
-            w={160}
-            min={CAPACITY_MIN}
-            max={CAPACITY_MAX}
-            clampBehavior="strict"
-            allowDecimal={false}
-            suffix="명"
-            value={row.capacity}
-            onChange={(value) => update(roles.map((r, i) => (i === index ? { ...r, capacity: value } : r)))}
-          />
-          <Button
-            variant="subtle"
-            color="red"
-            disabled={roles.length === 1}
-            onClick={() => update(roles.filter((_, i) => i !== index))}
-          >
-            삭제
-          </Button>
-        </Group>
-      ))}
+      {roles.map((row, index) => {
+        const lockedRow = lockLeaderRole && row.role === leaderRole
+        return (
+          <Group key={index} align="flex-end" wrap="nowrap">
+            <Select
+              label={index === 0 ? '역할' : undefined}
+              placeholder="역할 선택"
+              style={{ flex: 1 }}
+              disabled={lockedRow}
+              data={ROLE_KEYS.filter((role) => role === row.role || !chosen.includes(role)).map((role) => ({
+                value: role,
+                label: ROLE_LABELS[role],
+              }))}
+              value={row.role}
+              onChange={(value) =>
+                update(roles.map((r, i) => (i === index ? { ...r, role: value as SkillCategory | null } : r)))
+              }
+            />
+            <NumberInput
+              label={index === 0 ? '모집 인원 (팀장 포함)' : undefined}
+              w={160}
+              min={CAPACITY_MIN}
+              max={CAPACITY_MAX}
+              clampBehavior="strict"
+              allowDecimal={false}
+              suffix="명"
+              value={row.capacity}
+              onChange={(value) => update(roles.map((r, i) => (i === index ? { ...r, capacity: value } : r)))}
+            />
+            <Button
+              variant="subtle"
+              color="red"
+              disabled={roles.length === 1 || lockedRow}
+              onClick={() => update(roles.filter((_, i) => i !== index))}
+            >
+              삭제
+            </Button>
+          </Group>
+        )
+      })}
       <Group justify="space-between">
         <Button
           variant="light"
@@ -220,7 +260,8 @@ function RolesInput({
 
       <Select
         label="내가 맡을 역할"
-        description="팀장도 이 역할의 1자리를 차지해요."
+        description={lockLeaderRole ? '팀장 역할은 등록한 뒤에는 바꿀 수 없어요.' : '팀장도 이 역할의 1자리를 차지해요.'}
+        disabled={lockLeaderRole}
         placeholder={chosen.length ? '역할 선택' : '먼저 모집 역할을 골라 주세요'}
         data={chosen.map((role) => ({ value: role, label: ROLE_LABELS[role] }))}
         value={leaderRole}
@@ -234,10 +275,10 @@ function RolesInput({
 
 /** 요구 기술: 필수/우대와 요구 레벨. 같은 기술은 한 번만 (서버 DUPLICATE_SKILL) */
 function SkillsInput({
-  skills,
-  error,
-  onChange,
-}: {
+                       skills,
+                       error,
+                       onChange,
+                     }: {
   skills: SkillRow[]
   error?: string
   onChange: (skills: SkillRow[]) => void
@@ -311,38 +352,41 @@ function SkillsInput({
   )
 }
 
-function ProjectCreateForm() {
+/** 등록·수정이 같이 쓰는 폼. 검사를 통과하면 폼 값을 onSubmit으로 넘긴다 */
+function ProjectForm({
+                       title,
+                       submitText,
+                       initial,
+                       lockLeaderRole = false,
+                       pending,
+                       onSubmit,
+                     }: {
+  title: string
+  submitText: string
+  initial: FormState
+  lockLeaderRole?: boolean
+  pending: boolean
+  onSubmit: (form: FormState) => void
+}) {
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const [form, setForm] = useState<FormState>(INITIAL_FORM)
+  const [form, setForm] = useState<FormState>(initial)
   // 처음엔 에러를 숨기고, 등록을 한 번 누른 뒤부터 입력할 때마다 다시 검사해서 보여준다
   const [submitted, setSubmitted] = useState(false)
   const errors = submitted ? validate(form) : {}
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((prev) => ({ ...prev, [key]: value }))
 
-  const mutation = useMutation({
-    mutationFn: createProject,
-    onSuccess: async (project) => {
-      // 목록은 다시 불러오게 하고, 상세는 응답을 그대로 넣어서 이동하자마자 보이게 한다
-      await queryClient.invalidateQueries({ queryKey: ['projects', 'list'] })
-      queryClient.setQueryData(['projects', project.id], project)
-      void navigate(`/projects/${project.id}`, { replace: true })
-    },
-    // 실패하면 lib/queryClient.ts 공통 정책이 서버 메시지로 토스트를 띄운다. 입력값은 그대로 남는다
-  })
-
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     setSubmitted(true)
     if (Object.keys(validate(form)).length > 0) return
-    mutation.mutate(toRequest(form))
+    onSubmit(form)
   }
 
   return (
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="lg">
-        <Title order={2}>프로젝트 등록</Title>
+        <Title order={2}>{title}</Title>
 
         <Section title="기본 정보">
           <TextInput
@@ -443,6 +487,7 @@ function ProjectCreateForm() {
           <RolesInput
             roles={form.roles}
             leaderRole={form.leaderRole}
+            lockLeaderRole={lockLeaderRole}
             errors={errors}
             onChange={(roles, leaderRole) => setForm((prev) => ({ ...prev, roles, leaderRole }))}
           />
@@ -453,11 +498,11 @@ function ProjectCreateForm() {
         </Section>
 
         <Group justify="flex-end">
-          <Button variant="default" onClick={() => void navigate(-1)} disabled={mutation.isPending}>
+          <Button variant="default" onClick={() => void navigate(-1)} disabled={pending}>
             취소
           </Button>
-          <Button type="submit" loading={mutation.isPending}>
-            등록하기
+          <Button type="submit" loading={pending}>
+            {submitText}
           </Button>
         </Group>
       </Stack>
@@ -465,10 +510,109 @@ function ProjectCreateForm() {
   )
 }
 
+/** 공고 등록 (/projects/new) */
+function ProjectCreatePage() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+
+  const mutation = useMutation({
+    mutationFn: createProject,
+    onSuccess: async (project) => {
+      // 목록은 다시 불러오게 하고, 상세는 응답을 그대로 넣어서 이동하자마자 보이게 한다
+      await queryClient.invalidateQueries({ queryKey: ['projects', 'list'] })
+      queryClient.setQueryData(['projects', project.id], project)
+      void navigate(`/projects/${project.id}`, { replace: true })
+    },
+    // 실패하면 lib/queryClient.ts 공통 정책이 서버 메시지로 토스트를 띄운다. 입력값은 그대로 남는다
+  })
+
+  return (
+    <ProjectForm
+      title="프로젝트 등록"
+      submitText="등록하기"
+      initial={INITIAL_FORM}
+      pending={mutation.isPending}
+      onSubmit={(form) => mutation.mutate(toRequest(form))}
+    />
+  )
+}
+
+/**
+ * 공고 수정 (/projects/:projectId/edit). 기존 공고를 불러와 같은 폼을 채운다.
+ * 모집 중일 때만 고칠 수 있다 (서버 409 PROJECT_011). 팀장이 아니면 저장할 때 서버가 403
+ */
+function ProjectEditPage({ projectId }: { projectId: number }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+
+  // 상세 화면과 같은 키라서, 상세에서 들어오면 기다리지 않고 바로 채운다
+  const { data: project, isPending, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ['projects', projectId],
+    queryFn: ({ signal }) => fetchProject(projectId, signal),
+    meta: { handlesError: true },
+  })
+
+  const mutation = useMutation({
+    mutationFn: (form: FormState) => updateProject(projectId, toUpdateRequest(form)),
+    onSuccess: async (saved) => {
+      // 등록과 같다: 목록은 다시 불러오고, 상세는 응답으로 바꿔서 이동하자마자 고친 내용이 보이게 한다
+      await queryClient.invalidateQueries({ queryKey: ['projects', 'list'] })
+      queryClient.setQueryData(['projects', saved.id], saved)
+      void navigate(`/projects/${saved.id}`, { replace: true })
+    },
+    // 실패(지원자가 있는 역할 삭제, 찬 자리보다 적은 정원 등)는 공통 토스트가 서버 메시지를 보여 준다
+  })
+
+  if (error?.status === 404) return <NotFoundPage />
+  if (isError) {
+    return (
+      <Center h={240}>
+        <Stack align="center" gap="xs">
+          <Text fw={600}>프로젝트를 불러오지 못했어요</Text>
+          <Text c="dimmed" size="sm">
+            {error.message}
+          </Text>
+          <Button variant="light" loading={isFetching} onClick={() => void refetch()}>
+            다시 시도
+          </Button>
+        </Stack>
+      </Center>
+    )
+  }
+  if (isPending) return <PageLoader />
+
+  if (project.status !== 'RECRUITING') {
+    return (
+      <Center h={240}>
+        <Stack align="center" gap="xs">
+          <Text fw={600}>모집 중인 공고만 고칠 수 있어요</Text>
+          <Button variant="light" onClick={() => void navigate(`/projects/${projectId}`)}>
+            공고로 돌아가기
+          </Button>
+        </Stack>
+      </Center>
+    )
+  }
+
+  // 다 불러온 뒤에 폼을 그린다 (폼의 useState 처음 값은 처음 그릴 때 한 번만 정해짐)
+  return (
+    <ProjectForm
+      title="프로젝트 수정"
+      submitText="수정하기"
+      initial={toForm(project)}
+      lockLeaderRole
+      pending={mutation.isPending}
+      onSubmit={(form) => mutation.mutate(form)}
+    />
+  )
+}
+
 /** 프로젝트 등록·수정 — /projects/new 와 /projects/:projectId/edit 이 같은 화면을 쓴다 (로그인 필요) */
 export default function ProjectFormPage() {
-  const { projectId } = useParams()
-  // TODO(수정 티켓): 기존 값을 불러와 같은 폼을 채운다
-  if (projectId !== undefined) return <PagePlaceholder title={`프로젝트 수정 (#${projectId})`} owner="태준" />
-  return <ProjectCreateForm />
+  const params = useParams()
+  if (params.projectId === undefined) return <ProjectCreatePage />
+
+  const projectId = Number(params.projectId)
+  if (!Number.isInteger(projectId) || projectId <= 0) return <NotFoundPage />
+  return <ProjectEditPage projectId={projectId} />
 }

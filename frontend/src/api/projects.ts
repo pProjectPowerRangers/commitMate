@@ -138,3 +138,20 @@ export async function changeProjectStatus(projectId: number, status: Exclude<Pro
   const { data } = await api.patch<ProjectStatusResult>(`/projects/${projectId}/status`, { status })
   return data
 }
+
+/**
+ * PUT /api/projects/{id} 요청 (B-6 백엔드: ProjectUpdateRequest). 공고 전체를 이 내용으로 바꾼다.
+ * 등록 요청과 같은데 leaderRole만 없다 (팀장 역할은 등록 때 정해지고 바꿀 수 없음)
+ */
+export type ProjectUpdateRequest = Omit<ProjectCreateRequest, 'leaderRole'>
+
+/**
+ * 공고 수정. 모집 중일 때만 된다. 성공하면 바뀐 상세를 돌려준다
+ * (정원을 줄여서 모든 역할이 꽉 차면 서버가 바로 마감한다).
+ * 실패: 403 PROJECT_012(팀장 아님), 409 PROJECT_011(모집 중 아님),
+ * 지원자가 있는 역할을 지우거나 찬 자리보다 정원을 줄이면 서버 메시지대로 실패
+ */
+export async function updateProject(projectId: number, request: ProjectUpdateRequest) {
+  const { data } = await api.put<ProjectDetail>(`/projects/${projectId}`, request)
+  return data
+}
