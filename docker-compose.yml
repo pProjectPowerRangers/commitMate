@@ -29,6 +29,10 @@ services:
 
   # 배포용 백엔드. 로컬 개발 중에는 `docker compose up -d mysql`로 DB만 띄우면 됨
   app:
+    # 서버는 GitHub Actions가 GHCR에 올린 이미지를 받아 쓴다 (scripts/deploy.sh가 IMAGE_TAG=<커밋 SHA>로 실행)
+    # IMAGE_TAG 없이 명령을 쓰면 서버에서 마지막으로 배포에 성공한 이미지(:deployed)로 뜬다
+    # 로컬에서는 build로 직접 만든다 (docker compose up -d --build)
+    image: ${IMAGE_REGISTRY:-ghcr.io/pprojectpowerrangers}/commitmate-app:${IMAGE_TAG:-deployed}
     build: ./backend
     container_name: commitmate-app
     environment:
@@ -57,10 +61,13 @@ services:
 
   # D-8: 프론트 정적 파일 서빙 + /api를 app으로 넘기는 리버스 프록시 + HTTPS
   nginx:
+    image: ${IMAGE_REGISTRY:-ghcr.io/pprojectpowerrangers}/commitmate-nginx:${IMAGE_TAG:-deployed}   # app과 같은 방식
     build:
       context: ./frontend
       args:
-        VITE_TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}   # 토스 테스트 클라이언트 키(test_ck_). 비면 상단 노출 버튼이 꺼진 채로 빌드된다
+        # 토스 테스트 클라이언트 키(test_ck_). 비면 상단 노출 버튼이 꺼진 채로 빌드된다
+        # 로컬 빌드용. 서버 이미지는 Actions가 저장소 변수 TOSS_CLIENT_KEY로 빌드한다 (deploy.yml)
+        VITE_TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}
     container_name: commitmate-nginx
     environment:
       DOMAIN: ${DOMAIN:-}   # 비어 있거나 인증서가 없으면 HTTP 전용 설정으로 뜬다

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # D-7: EC2에서 main의 지정 커밋으로 업데이트 배포하고, 헬스체크 통과까지 확인한다.
+# - 이미지는 GitHub Actions가 빌드해 GHCR에 올린다. 이 스크립트는 그 커밋의 이미지를 받아서 교체한다 (서버에서 빌드하지 않음)
 # - GitHub Actions(deploy.yml)가 SSH로 이 파일을 서버에 넘겨 실행한다: bash -s -- <커밋 SHA>
 # - 서버에서 손으로 실행해도 같다:  bash scripts/deploy.sh <커밋 SHA>
 # 실패하면 0이 아닌 코드로 끝나서 Actions에 빨간불이 뜬다.
@@ -92,7 +93,27 @@ if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
 fi
 echo "배포 커밋: $(git log --oneline -1)"
 
-docker compose up -d --build
+# 이미지는 Actions(deploy.yml의 build job)가 커밋 SHA 태그로 GHCR에 올려 둔다. 서버는 받아서 교체만 한다
+# (예전에는 서버가 Gradle·npm 빌드를 직접 해서 2GB 서버에서 배포가 느리고 메모리가 모자랐다)
+export IMAGE_TAG="$SHA"
+mapfile -t APP_IMAGES < <(docker compose config --images | grep -F ":$IMAGE_TAG")
+if [ "${#APP_IMAGES[@]}" -eq 0 ]; then
+  echo "::error::$SHA 의 docker-compose.yml에 IMAGE_TAG를 쓰는 이미지가 없습니다 (GHCR 배포 전환 PR 병합 필요)"
+  exit 1
+fi
+echo "받을 이미지: ${APP_IMAGES[*]}"
+# compose pull은 build 설정이 있는 서비스의 실패를 경고로만 넘길 수 있어서, 받은 뒤 로컬에 있는지 직접 확인한다
+docker compose pull --quiet app nginx || true
+for image in "${APP_IMAGES[@]}"; do
+  if ! docker image inspect "$image" > /dev/null 2>&1; then
+    echo "::error::이미지를 받지 못했습니다: $image"
+    echo "::error::Deploy의 build job이 성공했는지, 서버가 GHCR에 로그인돼 있는지 확인하세요 (docs/deploy.md 2-3)"
+    exit 1
+  fi
+done
+
+# --no-build: 이미지가 없으면 서버에서 빌드하지 않고 실패한다 (서버 빌드로 되돌아가 느려지는 일을 막음)
+docker compose up -d --no-build
 
 for i in $(seq 1 "$HEALTH_TRIES"); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)
@@ -112,7 +133,19 @@ for i in $(seq 1 "$HEALTH_TRIES"); do
   if [ "$code" = "200" ] && [ "$site" = "200" ]; then
     echo "헬스체크 통과 (${i}번째 확인, Nginx $mode, $site_url → $site)"
     echo "$SHA" > "$DEPLOYED_FILE"
-    # 빌드마다 쌓이는 이전 이미지 정리 (디스크 20GB). 정리 실패로 성공한 배포가 실패로 보이지 않게 한다
+    # 이미지 정리 (디스크 20GB). 지금 배포한 것과 직전에 성공한 것만 남긴다 (직전 것은 빠른 롤백용, docs/deploy.md 3장)
+    # :deployed 태그는 IMAGE_TAG 없이 docker compose 명령을 써도 지금 배포한 이미지로 뜨게 한다
+    # 정리 실패로 성공한 배포가 실패로 보이지 않게 한다
+    for image in "${APP_IMAGES[@]}"; do
+      repo="${image%:*}"
+      docker tag "$image" "$repo:deployed" || true
+      docker image ls "$repo" --format '{{.Tag}}' | while read -r tag; do
+        case "$tag" in
+          "$SHA"|deployed|"$DEPLOYED_SHA") ;;
+          *) docker image rm "$repo:$tag" > /dev/null 2>&1 || true ;;
+        esac
+      done
+    done
     docker image prune -f > /dev/null || true
     exit 0
   fi
