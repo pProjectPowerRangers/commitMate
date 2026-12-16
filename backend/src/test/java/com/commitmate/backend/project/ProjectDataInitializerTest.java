@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -22,6 +24,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 /**
  * 프로젝트 시드(B-5). 테스트 컨텍스트가 뜰 때 기술 시드 → 프로젝트 시드가 차례로 이미 한 번 돈다.
@@ -38,6 +43,8 @@ class ProjectDataInitializerTest {
     @Autowired SkillRepository skillRepository;
     @Autowired ProjectDataInitializer initializer;
     @Autowired Clock clock;
+    @Autowired TeamService teamService;
+    @Autowired PasswordEncoder passwordEncoder;
 
     @Test
     @DisplayName("프로젝트 10개가 모두 팀과 함께 들어가고, 마감일은 오늘 이후다")
@@ -84,5 +91,43 @@ class ProjectDataInitializerTest {
 
         assertThat(projectRepository.count()).isEqualTo(10);
         assertThat(userRepository.count()).isEqualTo(17);
+    }
+
+    @Test
+    @DisplayName("팀장·팀원 17명 모두 프로필이 완성돼 있고, 주당 시간·시간대가 자기 프로젝트와 같다 (B-14)")
+    void allSeedUsersHaveCompleteProfile() {
+        List<User> users = userRepository.findAll();
+
+        assertThat(users).hasSize(17);
+        assertThat(users).allSatisfy(user -> {
+            assertThat(user.isProfileComplete()).isTrue();
+            assertThat(user.getPreferredRole()).isNotNull();
+            assertThat(user.getInterests()).isNotEmpty();
+        });
+
+        User leader1 = userRepository.findByEmail("leader01" + ProjectDataInitializer.EMAIL_DOMAIN).orElseThrow();
+        Project p1 = projectRepository.findAll().stream()
+                .filter(p -> p.getLeaderId().equals(leader1.getId()))
+                .findFirst().orElseThrow();
+        assertThat(leader1.getWeeklyHours()).isEqualTo(p1.getWeeklyHours());
+        assertThat(leader1.getTimeSlots()).containsExactlyInAnyOrderElementsOf(p1.getTimeSlots());
+    }
+
+    /**
+     * 서버 .env에 SEED_PASSWORD가 없으면 compose가 빈 문자열("")을 넘긴다 → 로그인할 수 없는 계정이 생기고,
+     * 다음 시작부터는 건너뛰어서 고쳐지지 않는다 (#99 리뷰). UserDataInitializer와 같은 검사.
+     */
+    @Test
+    @DisplayName("시드 비밀번호가 비어 있으면 아무것도 넣지 않고 서버 시작을 막는다 (B-14)")
+    void blankSeedPasswordFails() {
+        UserRepository emptyUserRepository = mock(UserRepository.class); // existsByEmail이 false → 아직 시드가 없는 서버
+        ProjectDataInitializer blank = new ProjectDataInitializer(
+                projectRepository, skillRepository, emptyUserRepository, teamService, passwordEncoder, clock);
+        ReflectionTestUtils.setField(blank, "seedPassword", ""); // @Value 필드 주입이라 직접 넣는다
+
+        assertThatThrownBy(() -> blank.run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SEED_PASSWORD");
+        verify(emptyUserRepository, never()).save(any()); // 한 명도 저장하지 않았다
     }
 }

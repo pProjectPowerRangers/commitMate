@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashSet;
@@ -31,6 +32,7 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final TeamService teamService;
     private final SkillService skillService;
+    private final Clock clock;
 
     /**
      * 프로젝트를 등록한다.
@@ -71,9 +73,15 @@ public class ProjectService {
 
     /**
      * 프로젝트 목록·검색 (B-2). 응답 DTO 변환을 트랜잭션 안에서 해야 roles·skills 지연 로딩이 된다.
+     *
+     * <p>부스트 정렬 (B-9): 노출 중이고 모집 중인 공고 중 결제가 먼저 끝난 순서로 최대 3개를 맨 위에 고정하고,
+     * 고정된 공고에만 boosted = true (상단 노출 배지). 고정 번호를 한 번만 구해서 정렬과 배지에 같이 쓰므로 둘이 어긋나지 않는다.
      */
     public PageResponse<ProjectSummaryResponse> search(ProjectSearchCondition condition, Pageable pageable) {
-        return PageResponse.of(projectRepository.search(condition, pageable), ProjectSummaryResponse::from);
+        List<Long> pinnedIds = projectRepository.findBoostPinnedIds(condition, LocalDateTime.now(clock));
+        Set<Long> pinned = Set.copyOf(pinnedIds);
+        return PageResponse.of(projectRepository.search(condition, pageable, pinnedIds),
+                p -> ProjectSummaryResponse.from(p, pinned.contains(p.getId())));
     }
 
     /**

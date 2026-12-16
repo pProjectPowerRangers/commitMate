@@ -2,7 +2,11 @@ package com.commitmate.backend.project;
 
 import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.project.dto.ProjectSearchCondition;
+import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.CaseBuilder;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
@@ -13,6 +17,8 @@ import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.commitmate.backend.project.QProject.project;
@@ -42,15 +48,19 @@ public class ProjectRepositoryCustomImpl implements ProjectRepositoryCustom {
         this.queryFactory = new JPAQueryFactory(em);
     }
 
+    /**
+     * 상단 고정 공고는 별도 쿼리로 번호만 먼저 구하고(findBoostPinnedIds), 여기서는 ORDER BY CASE로 맨 앞에 둔다.
+     * 목록을 두 번 나눠 붙이지 않고 쿼리 하나로 정렬하므로 offset·limit·count가 그대로 맞는다
+     * (2페이지에 고정 공고가 다시 나오거나 한 페이지가 size를 넘지 않는다).
+     */
     @Override
-    public Page<Project> search(ProjectSearchCondition condition, Pageable pageable) {
+    public Page<Project> search(ProjectSearchCondition condition, Pageable pageable, List<Long> pinnedIds) {
         BooleanExpression[] where = conditions(condition);
 
-        // TODO(3주차, 현서와 정렬 규칙 합의 후): boostedUntil이 남은 공고를 위로 올리는 정렬 추가
         List<Project> content = queryFactory
                 .selectFrom(project)
                 .where(where)
-                .orderBy(project.createdAt.desc(), project.id.desc())
+                .orderBy(orderBy(pinnedIds))
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .fetch();
@@ -62,6 +72,46 @@ public class ProjectRepositoryCustomImpl implements ProjectRepositoryCustom {
 
         // 첫 페이지인데 결과가 size보다 적거나 마지막 페이지면 count 쿼리를 생략한다
         return PageableExecutionUtils.getPage(content, pageable, countQuery::fetchOne);
+    }
+
+    @Override
+    public List<Long> findBoostPinnedIds(ProjectSearchCondition condition, LocalDateTime now) {
+        return queryFactory
+                .select(project.id)
+                .from(project)
+                .where(conditions(condition))
+                .where(project.boostedUntil.after(now),
+                        project.status.eq(ProjectStatus.RECRUITING)) // 마감되면 부스트가 남아도 고정하지 않는다 (#103 합의)
+                .orderBy(project.boostedAt.asc().nullsLast(), project.id.asc()) // 결제가 먼저 끝난 순서
+                .limit(Project.MAX_BOOST_PINNED)
+                .fetch();
+    }
+
+    /**
+     * 고정 공고는 pinnedIds 순서(0, 1, 2)로, 나머지는 모두 같은 순위(pinnedIds.size())로 두고 최신순으로 정렬한다.
+     * 고정 공고가 없으면 CASE 없이 최신순만.
+     *
+     * <p>순위 값은 바인딩 파라미터(?)가 아니라 SQL 숫자 그대로 넣는다(rankLiteral()).
+     * ORDER BY의 CASE 결과가 전부 파라미터면 DB가 타입을 못 정해 실패할 수 있어서다.
+     */
+    private static OrderSpecifier<?>[] orderBy(List<Long> pinnedIds) {
+        List<OrderSpecifier<?>> orders = new ArrayList<>();
+        if (pinnedIds != null && !pinnedIds.isEmpty()) {
+            CaseBuilder.Cases<Integer, NumberExpression<Integer>> rank = new CaseBuilder()
+                    .when(project.id.eq(pinnedIds.get(0))).then(rankLiteral(0));
+            for (int i = 1; i < pinnedIds.size(); i++) {
+                rank = rank.when(project.id.eq(pinnedIds.get(i))).then(rankLiteral(i));
+            }
+            orders.add(rank.otherwise(rankLiteral(pinnedIds.size())).asc());
+        }
+        orders.add(project.createdAt.desc());
+        orders.add(project.id.desc());
+        return orders.toArray(OrderSpecifier[]::new);
+    }
+
+    /** 정렬 순위 숫자를 SQL 리터럴로 (0~3 고정값이라 문자열로 넣어도 안전) */
+    private static NumberExpression<Integer> rankLiteral(int value) {
+        return Expressions.numberTemplate(Integer.class, String.valueOf(value));
     }
 
     private BooleanExpression[] conditions(ProjectSearchCondition c) {

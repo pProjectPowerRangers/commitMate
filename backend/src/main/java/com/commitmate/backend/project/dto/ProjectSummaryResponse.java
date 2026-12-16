@@ -16,6 +16,9 @@ import java.util.List;
  * GET /api/projects 목록의 카드 한 장 (B-2). 상세(ProjectDetailResponse)보다 가볍게: 설명·팀원·시간대는 뺀다.
  *
  * <p>roles·skills·fields는 지연 로딩이라 트랜잭션 안(ProjectService)에서 만들어야 한다.
+ *
+ * <p>boosted: 목록 맨 위에 고정된 부스트 공고면 true → 카드에 "상단 노출" 배지 (B-9).
+ * 배지 기준은 상단 고정 기준과 같다 (노출 중이어도 3개 밖이거나 마감된 공고는 false).
  */
 public record ProjectSummaryResponse(
         Long id,
@@ -30,10 +33,16 @@ public record ProjectSummaryResponse(
         LocalDateTime createdAt,
         int totalRemaining,
         List<RoleSummary> roles,
-        List<SkillSummary> skills
+        List<SkillSummary> skills,
+        boolean boosted
 ) {
 
+    /** 상단 고정과 상관없는 곳(마이페이지 등)용. boosted는 false */
     public static ProjectSummaryResponse from(Project project) {
+        return from(project, false);
+    }
+
+    public static ProjectSummaryResponse from(Project project, boolean boosted) {
         List<RoleSummary> roles = project.getRoles().stream()
                 .sorted(Comparator.comparing(ProjectRole::getRole))
                 .map(RoleSummary::from)
@@ -54,7 +63,8 @@ public record ProjectSummaryResponse(
                 project.getSkills().stream()
                         .sorted(Comparator.comparing(ProjectSkill::isRequired).reversed()) // 필수 먼저
                         .map(SkillSummary::from)
-                        .toList()
+                        .toList(),
+                boosted
         );
     }
 

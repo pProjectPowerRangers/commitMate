@@ -15,6 +15,11 @@ export function ProjectCard({ project }: { project: ProjectSummary }) {
       <Stack gap="sm" h="100%">
         <Group justify="space-between" wrap="nowrap">
           <Group gap={6}>
+            {project.boosted && (
+              <Badge color="yellow" variant="filled">
+                상단 노출
+              </Badge>
+            )}
             <Badge color={STATUS_COLORS[project.status]} variant="light">
               {STATUS_LABELS[project.status]}
             </Badge>
