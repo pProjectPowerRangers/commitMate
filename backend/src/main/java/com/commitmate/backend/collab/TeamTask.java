@@ -45,6 +45,15 @@ public class TeamTask extends BaseEntity {
     @Column(name = "created_by", nullable = false)
     private Long createdBy;
 
+    /**
+     * 낙관적 락 번호. 고칠 때마다 JPA가 1씩 올리고, UPDATE·DELETE에 "where version = 읽었을 때 번호"를 붙인다.
+     * long(기본값 0) + NOT NULL: ddl-auto: update가 이미 행이 있는 테이블에 컬럼을 더할 때 기존 행이 0으로 채워지게
+     * (Long이면 기존 행이 null로 남아 그 행은 영영 수정이 안 됨)
+     */
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     /** 새 할 일은 항상 "할 일"(TODO) 상태로 시작한다 */
     public TeamTask(Long projectId, String title, Long assigneeId, LocalDate dueDate, Long createdBy) {
         this.projectId = Objects.requireNonNull(projectId, "projectId");
@@ -53,6 +62,16 @@ public class TeamTask extends BaseEntity {
         this.dueDate = dueDate;
         this.status = TaskStatus.TODO;
         this.createdBy = Objects.requireNonNull(createdBy, "createdBy");
+    }
+
+    /**
+     * 화면이 받아 갔던 번호와 지금 번호가 다르면 그 사이에 누가 고친 것 → 409 COLLAB_013.
+     * HTTP 요청은 매번 새로 읽기 때문에 @Version만으로는 "화면을 연 뒤 남이 고친 것"을 못 잡는다. 그래서 번호를 직접 비교한다.
+     */
+    public void checkVersion(long seenVersion) {
+        if (this.version != seenVersion) {
+            throw new CollabException(CollabErrorCode.TASK_CONFLICT);
+        }
     }
 
     public void changeStatus(TaskStatus status) {

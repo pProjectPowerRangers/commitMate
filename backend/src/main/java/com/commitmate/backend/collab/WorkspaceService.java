@@ -6,8 +6,12 @@ import com.commitmate.backend.team.dto.MyTeamResponse;
 import com.commitmate.backend.team.dto.TeamMemberResponse;
 import com.commitmate.backend.user.UserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -16,6 +20,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -45,6 +50,7 @@ public class WorkspaceService {
     private final ProjectProgressRepository progressRepository;
     private final TeamTaskRepository taskRepository;
     private final Clock clock;
+    private final TransactionTemplate transactionTemplate;
 
     // ---------- 목록 ----------
 
@@ -140,14 +146,16 @@ public class WorkspaceService {
 
     // ---------- 출석 ----------
 
-    /** 오늘 체크인. 이미 했으면 그 기록을 그대로 돌려준다 (두 번 눌러도 한 번만 남음) */
-    @Transactional
+    /** 오늘 체크인. 이미 했으면 그 기록을 그대로 돌려준다 (두 번 눌러도, 동시에 눌러도 한 번만 남음) */
+    @Transactional(propagation = Propagation.SUPPORTS)   // 트랜잭션은 retryFirstSave가 직접 연다
     public AttendanceResponse.Record checkIn(Long projectId, Long userId) {
-        requireMember(projectId, userId);
-        LocalDateTime now = LocalDateTime.now(clock);
-        Attendance attendance = attendanceRepository.findByProjectIdAndUserIdAndAttendedOn(projectId, userId, now.toLocalDate())
-                .orElseGet(() -> attendanceRepository.save(new Attendance(projectId, userId, now)));
-        return toRecord(attendance);
+        return retryFirstSave(() -> {
+            requireMember(projectId, userId);
+            LocalDateTime now = LocalDateTime.now(clock);
+            Attendance attendance = attendanceRepository.findByProjectIdAndUserIdAndAttendedOn(projectId, userId, now.toLocalDate())
+                    .orElseGet(() -> attendanceRepository.save(new Attendance(projectId, userId, now)));
+            return toRecord(attendance);
+        });
     }
 
     private AttendanceResponse getWeekAttendance(Long projectId) {
@@ -178,21 +186,28 @@ public class WorkspaceService {
                 .toList());
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.SUPPORTS)   // 트랜잭션은 retryFirstSave가 직접 연다
     public void updateMyAvailability(Long projectId, Long userId, AvailabilityUpdateRequest request) {
-        requireMember(projectId, userId);
-        LocalDateTime now = LocalDateTime.now(clock);
-        availabilityRepository.findByProjectIdAndUserId(projectId, userId)
-                .ifPresentOrElse(
-                        availability -> availability.change(request.slots(), now),
-                        () -> availabilityRepository.save(new MemberAvailability(projectId, userId, request.slots(), now)));
+        retryFirstSave(() -> {
+            requireMember(projectId, userId);
+            LocalDateTime now = LocalDateTime.now(clock);
+            availabilityRepository.findByProjectIdAndUserId(projectId, userId)
+                    .ifPresentOrElse(
+                            availability -> availability.change(request.slots(), now),
+                            () -> availabilityRepository.save(new MemberAvailability(projectId, userId, request.slots(), now)));
+            return null;
+        });
     }
 
     // ---------- 모임 시간 ----------
 
     /** 팀장만. 이미 골랐으면 새 시간으로 바꾼다 */
-    @Transactional
+    @Transactional(propagation = Propagation.SUPPORTS)   // 트랜잭션은 retryFirstSave가 직접 연다
     public MeetingResponse chooseMeetingTime(Long projectId, Long userId, MeetingTimeRequest request) {
+        return retryFirstSave(() -> chooseMeetingTimeOnce(projectId, userId, request));
+    }
+
+    private MeetingResponse chooseMeetingTimeOnce(Long projectId, Long userId, MeetingTimeRequest request) {
         MyTeamResponse myTeam = teamService.findMyTeam(projectId, userId)
                 .orElseThrow(() -> new CollabException(CollabErrorCode.NOT_TEAM_MEMBER));
         if (!myTeam.leader()) {
@@ -221,8 +236,12 @@ public class WorkspaceService {
     }
 
     /** 팀장만. 단계 목록과 지금 단계를 통째로 저장한다 (처음이면 새로 만들고, 있으면 덮어쓴다) */
-    @Transactional
+    @Transactional(propagation = Propagation.SUPPORTS)   // 트랜잭션은 retryFirstSave가 직접 연다
     public ProgressResponse updateProgress(Long projectId, Long userId, ProgressUpdateRequest request) {
+        return retryFirstSave(() -> updateProgressOnce(projectId, userId, request));
+    }
+
+    private ProgressResponse updateProgressOnce(Long projectId, Long userId, ProgressUpdateRequest request) {
         MyTeamResponse myTeam = teamService.findMyTeam(projectId, userId)
                 .orElseThrow(() -> new CollabException(CollabErrorCode.NOT_TEAM_MEMBER));
         if (!myTeam.leader()) {
@@ -254,14 +273,19 @@ public class WorkspaceService {
         return TaskResponse.from(task);
     }
 
-    /** 팀원 누구나. 제목·담당자·마감일을 통째로 바꾼다 (상태는 그대로). 담당자 규칙은 만들 때와 같다 */
+    /**
+     * 팀원 누구나. 제목·담당자·마감일을 통째로 바꾼다 (상태는 그대로). 담당자 규칙은 만들 때와 같다.
+     * 화면이 본 version과 지금 version이 다르면 그 사이 누가 고친 것 → 덮어쓰지 않고 409 COLLAB_013
+     */
     @Transactional
     public TaskResponse editTask(Long projectId, Long taskId, Long userId, TaskUpdateRequest request) {
         requireMember(projectId, userId);
         requireAssignee(projectId, request.assigneeId());
         TeamTask task = findTask(projectId, taskId);
+        task.checkVersion(request.version());   // 1. 화면을 연 뒤 다른 요청이 고쳤는지 (몇 초~몇 분 차이)
         task.edit(request.title().strip(), request.assigneeId(), request.dueDate());
-        return TaskResponse.from(task);
+        flushTask();                            // 2. 같은 순간에 겹친 요청은 @Version이 UPDATE에서 잡는다 (몇 ms 차이)
+        return TaskResponse.from(task);         //    flush 뒤라 올라간 version이 응답에 담긴다
     }
 
     /** 팀원 누구나 상태를 바꾼다 (담당자만이 아님) */
@@ -270,6 +294,7 @@ public class WorkspaceService {
         requireMember(projectId, userId);
         TeamTask task = findTask(projectId, taskId);
         task.changeStatus(request.status());
+        flushTask();   // 상태는 version을 받지 않는다(← → 버튼 한 번이라 덮어써도 잃는 게 없음). 같은 순간 겹침만 409
         return TaskResponse.from(task);
     }
 
@@ -278,6 +303,7 @@ public class WorkspaceService {
     public void deleteTask(Long projectId, Long taskId, Long userId) {
         requireMember(projectId, userId);
         taskRepository.delete(findTask(projectId, taskId));
+        flushTask();   // 지우는 순간 다른 요청이 고치고 있었으면 409 (DELETE에도 version 조건이 붙음)
     }
 
     /** 담당자는 없어도 되지만, 있으면 이 팀 팀원이어야 한다. 아니면 400 COLLAB_011 */
@@ -287,12 +313,46 @@ public class WorkspaceService {
         }
     }
 
+    /**
+     * 변경을 지금 DB에 보내서, @Version 충돌을 이 메서드 안에서 409로 바꾼다.
+     * flush 없이 두면 충돌이 커밋 때(서비스 밖) 나서 공통 핸들러의 Exception 그물에 걸려 500이 된다.
+     * (C의 ApplicationExceptionHandler는 application·project 패키지에만 적용돼 협업 공간엔 안 걸린다)
+     */
+    private void flushTask() {
+        try {
+            taskRepository.flush();
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new CollabException(CollabErrorCode.TASK_CONFLICT);
+        }
+    }
+
     private TeamTask findTask(Long projectId, Long taskId) {
         return taskRepository.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new CollabException(CollabErrorCode.TASK_NOT_FOUND));
     }
 
     // ---------- 공통 ----------
+
+    /**
+     * "없으면 만들고, 있으면 고친다"를 트랜잭션 하나로 실행하고, 처음 저장이 겹쳐 유니크 제약에 막히면 딱 한 번 다시 한다.
+     *
+     * <p>왜 필요한가: 행이 없을 때 두 요청이 동시에 오면 둘 다 "없음"을 보고 INSERT → 한쪽은 유니크 위반(DataIntegrityViolationException).
+     * 그대로 두면 500이다 (MySQL에서 8개 동시 요청 시 약 80%가 500, docs/troubleshooting/collab-concurrency.md).
+     *
+     * <p>왜 "다시 하기"인가: 다시 시작한 트랜잭션은 먼저 들어간 행을 보고 "있으면 고친다" 길로 간다 → 사용자에겐 그냥 성공.
+     * 같은 트랜잭션 안에서는 다시 읽을 수 없다(예외가 난 트랜잭션은 롤백만 가능). 그래서 트랜잭션을 TransactionTemplate으로 직접 연다
+     * (C-6 ApplicationService.approve()와 같은 방식, 그래서 이 메서드들은 SUPPORTS).
+     *
+     * <p>테스트처럼 바깥 트랜잭션이 이미 있으면 그 안에 합류한다 (다시 하기는 의미 없지만 동작은 같다).
+     */
+    private <T> T retryFirstSave(Supplier<T> work) {
+        try {
+            return transactionTemplate.execute(status -> work.get());
+        } catch (DataIntegrityViolationException firstInsertRace) {
+            // 다른 요청이 방금 같은 행을 만들었다 → 한 번 더 하면 그 행을 고친다. 또 실패하면 진짜 문제라 그대로 던진다
+            return transactionTemplate.execute(status -> work.get());
+        }
+    }
 
     private void requireMember(Long projectId, Long userId) {
         if (!teamService.isMember(projectId, userId)) {

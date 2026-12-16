@@ -148,10 +148,11 @@ class WorkspaceTaskTest {
     void editTask() {
         Long taskId = workspaceService.addTask(p, leader,
                 new TaskCreateRequest("ERD", leader, LocalDate.now(clock).plusDays(1))).id();
-        workspaceService.changeTaskStatus(p, taskId, leader, new TaskStatusRequest(TaskStatus.IN_PROGRESS));
+        long version = workspaceService.changeTaskStatus(p, taskId, leader, new TaskStatusRequest(TaskStatus.IN_PROGRESS))
+                .version();   // 화면이 받은 version (상태를 바꿔서 1 올라감)
         LocalDate later = LocalDate.now(clock).plusDays(5);
 
-        workspaceService.editTask(p, taskId, member, new TaskUpdateRequest("  ERD 다시  ", member, later));
+        workspaceService.editTask(p, taskId, member, new TaskUpdateRequest("  ERD 다시  ", member, later, version));
         em.flush();
         em.clear();
 
@@ -161,7 +162,7 @@ class WorkspaceTaskTest {
         assertThat(edited.dueDate()).isEqualTo(later);
         assertThat(edited.status()).isEqualTo(TaskStatus.IN_PROGRESS);   // 고쳐도 상태는 그대로
 
-        workspaceService.editTask(p, taskId, member, new TaskUpdateRequest("ERD 다시", null, null));
+        workspaceService.editTask(p, taskId, member, new TaskUpdateRequest("ERD 다시", null, null, edited.version()));
         em.flush();
         em.clear();
 
@@ -175,13 +176,13 @@ class WorkspaceTaskTest {
         Long taskId = workspaceService.addTask(p, leader, new TaskCreateRequest("ERD", null, null)).id();
         Long otherTaskId = workspaceService.addTask(other, outsider, new TaskCreateRequest("남의 할 일", null, null)).id();
 
-        assertThatThrownBy(() -> workspaceService.editTask(p, taskId, leader, new TaskUpdateRequest("ERD", outsider, null)))
+        assertThatThrownBy(() -> workspaceService.editTask(p, taskId, leader, new TaskUpdateRequest("ERD", outsider, null, 0L)))
                 .isInstanceOf(CollabException.class)
                 .extracting("errorCode").isEqualTo(CollabErrorCode.INVALID_ASSIGNEE);
-        assertThatThrownBy(() -> workspaceService.editTask(p, otherTaskId, leader, new TaskUpdateRequest("내 것", null, null)))
+        assertThatThrownBy(() -> workspaceService.editTask(p, otherTaskId, leader, new TaskUpdateRequest("내 것", null, null, 0L)))
                 .isInstanceOf(CollabException.class)
                 .extracting("errorCode").isEqualTo(CollabErrorCode.TASK_NOT_FOUND);
-        assertNotMember(() -> workspaceService.editTask(p, taskId, outsider, new TaskUpdateRequest("몰래", null, null)));
+        assertNotMember(() -> workspaceService.editTask(p, taskId, outsider, new TaskUpdateRequest("몰래", null, null, 0L)));
     }
 
     @Test @DisplayName("팀마다 100개까지, 101번째는 409 COLLAB_012")
