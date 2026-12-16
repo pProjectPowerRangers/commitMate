@@ -218,7 +218,8 @@ main에 PR이 병합되면 자동으로 EC2에 배포되며, 수동 작업은 �
 6. Actions 실행 요약에 배포한 커밋과 걸린 시간(SSH 접속 ~ 헬스체크 통과)이 남는다. 이미지 빌드 시간은 build job의 실행 시간으로 본다
 
 - 결과는 Actions 탭 → Deploy에서 확인한다. 실패하면 빨간불과 함께 로그에 원인 줄(`Caused by:`)이 나온다
-- **헬스체크가 실패해도 이전 버전으로 자동으로 되돌리지 않는다.** 서비스가 깨졌으면 [3. 롤백](#3-롤백)
+- **헬스체크가 실패해도 이전 버전으로 자동으로 되돌리지 않는다.** 서비스가 깨졌으면 로그 마지막 줄의 롤백 명령을 서버에서 실행한다 ([3. 롤백](#3-롤백))
+- 이미지를 받지 못하면 서버 커밋과 컨테이너를 바꾸지 않고 멈춘다. 같은 커밋을 다시 배포할 때도 서버에 남은 이미지로 넘어가지 않고 GHCR에서 다시 받는다
 - 배포는 한 번에 하나씩 한다. 진행 중인 배포는 끊지 않고, 병합이 연달아 오면 뒤의 배포가 기다린다. 기다리는 배포는 하나만 남으므로 그 사이 병합은 가장 최근 배포가 대신하고, Actions에는 취소(cancelled)로 보인다
 - CI가 늦게 끝난 예전 커밋의 배포가 뒤늦게 오면 예전 커밋으로 되돌리지 않는다. 더 새 커밋이 헬스체크까지 통과해 있으면 "배포 건너뜀"으로 끝나고, 그 배포가 실패한 상태면 빨간불로 멈춘다 ([2-3](#2-3-배포가-멈췄을-때))
 - DB 데이터(볼륨)는 그대로 유지된다. 배포 중 앱이 수십 초 정도 내려간다. (무중단 아님)
@@ -255,7 +256,7 @@ Actions 탭 → Deploy → Run workflow → Branch `main` → Run workflow. main
 | 이미지를 받지 못했습니다 | build job이 실패했거나, 서버 GHCR 로그인이 실패했다 | Actions에서 build job 결과 확인. 성공했으면 Run workflow로 다시 배포 |
 | `docker-compose.yml에 IMAGE_TAG를 쓰는 이미지가 없습니다` | GHCR 전환 전 커밋을 배포하려 했다 | 최신 main을 Run workflow |
 | build job이 `denied` | 조직 설정에서 Actions의 패키지 생성이 막혀 있다 | [1-9](#1-9-자동-배포-연결-처음-한-번)의 5번 |
-| 헬스체크 실패 | 앱이 3분 안에 뜨지 않았다 | 로그의 원인 줄 확인, [6번](#6-막혔을-때). 서비스가 깨졌으면 [3. 롤백](#3-롤백) |
+| 헬스체크 실패 | 앱이 3분 안에 뜨지 않았다 | 로그의 원인 줄 확인, [6번](#6-막혔을-때). 서비스가 깨졌으면 로그에 찍힌 `deploy.sh --rollback` 명령 ([3. 롤백](#3-롤백)) |
 | `Connection timed out` | 서버 IP가 바뀌었거나 인스턴스가 꺼져 있다 | [5번](#5-ip가-바뀌었을-때)대로 `EC2_HOST` 수정 → Run workflow |
 | `Permission denied (publickey)` | `EC2_SSH_KEY`가 틀렸거나 `authorized_keys`에서 빠졌다 | [1-9](#1-9-자동-배포-연결-처음-한-번)의 1번 다시 |
 | `Host key verification failed` | 인스턴스를 새로 만들어 호스트 키가 바뀌었다 (IP만 바뀐 경우에는 생기지 않는다) | 새 서버가 맞는지 확인하고 `EC2_HOST_KEY` 갱신 |
@@ -301,17 +302,26 @@ curl -s http://localhost:8080/actuator/health
 
 **기본은 main에서 되돌리기다.** 문제 커밋을 `git revert`하는 PR을 올려 병합하면 CI를 거쳐 자동 배포된다. 시간이 걸리므로, 그동안 서비스를 바로 살려야 하면 서버에서 직접 되돌린다.
 
-**직전에 성공한 배포로 되돌리기 (빠름).** 서버에는 지금 이미지와 직전 성공 이미지가 남아 있어서 빌드·다운로드 없이 바로 바꿀 수 있다:
+**배포 스크립트로 되돌리기 (기본).** 서버에는 지금 이미지와 직전 성공 이미지가 남아 있어서 빌드·다운로드 없이 바로 바꿀 수 있다. 자동 배포가 헬스체크에서 실패하면 Actions 로그 마지막에 이 명령이 직전 성공 커밋과 함께 찍힌다:
 
 ```bash
 cd ~/commitMate
-docker image ls 'ghcr.io/pprojectpowerrangers/commitmate-app'   # 남아 있는 태그(커밋 SHA) 확인
-git switch --detach <직전 커밋 전체 SHA>                           # compose 파일도 그 커밋으로 맞춘다
-IMAGE_TAG=<직전 커밋 전체 SHA> docker compose up -d --no-build
-curl -s http://localhost:8080/actuator/health
+bash scripts/deploy.sh --rollback <되돌릴 커밋 전체 SHA>
 ```
 
-**더 예전 커밋으로 되돌리기.** 서버에 이미지가 없으면 [2-4](#2-4-수동-업데이트-비상용)처럼 GHCR에 로그인한 뒤 `IMAGE_TAG=<커밋 SHA> docker compose pull app nginx`로 받고 위와 같이 올린다. GHCR 전환 전 커밋은 이미지가 없으므로 `git switch --detach <커밋>` 후 `docker compose up -d --build`(서버 빌드)로 올린다.
+- 그 커밋의 compose 파일(`git switch --detach`)과 이미지로 바꾸고, 자동 배포와 같은 헬스체크를 한다
+- 통과하면 **배포 성공 기록과 `:deployed` 태그도 그 커밋으로 바꾼다.** 그래서 나중에 `IMAGE_TAG` 없이 `docker compose up -d`를 해도 문제 버전으로 돌아가지 않는다
+- 이미지는 서버에 있으면 그대로 쓰고, 없으면 GHCR에서 받는다. 받아야 하면 먼저 [2-4](#2-4-수동-업데이트-비상용)처럼 `docker login ghcr.io` 한다. 이미지를 확보하지 못하면 아무것도 바꾸지 않고 멈춘다
+- 남아 있는 커밋 확인: `docker image ls 'ghcr.io/pprojectpowerrangers/commitmate-app'` (태그 = 커밋 SHA), 직전 성공 커밋은 `cat .git/commitmate-deployed-sha`
+- 로컬 검증 (2026-12-16): 격리된 Docker 안에 가짜 서버·레지스트리를 만들어 정상 배포 → 헬스체크 실패 배포 → 롤백 → `IMAGE_TAG` 없이 `docker compose up -d` → 다음 배포를 돌렸다. 롤백 뒤 compose가 문제 이미지가 아닌 되돌린 이미지로 뜨고, 다음 배포에서 문제 이미지가 정리되는 것을 확인했다
+
+**GHCR 전환 전 커밋으로 되돌리기.** 이미지가 없으므로 스크립트가 멈춘다. 서버에서 빌드해서 올린다 (느림, 배포 성공 기록을 남기지 않음):
+
+```bash
+git switch --detach <커밋>
+docker compose up -d --build
+curl -s http://localhost:8080/actuator/health
+```
 
 - **`docker compose down -v`는 쓰지 않는다.** `-v`는 DB 데이터까지 지운다
 - 되돌린 상태는 다음 자동 배포가 덮어쓴다. 고친 PR(또는 revert PR)이 병합되면 `deploy.sh`가 main으로 돌아가 그 커밋을 배포하므로 따로 돌려놓을 필요는 없다
@@ -325,6 +335,7 @@ curl -s http://localhost:8080/actuator/health
 | 상태 | `docker compose ps` |
 | 다시 배포 | GitHub Actions → Deploy → Run workflow ([2-2](#2-2-다시-배포하기-run-workflow)) |
 | 마지막으로 성공한 배포 커밋 | `cat .git/commitmate-deployed-sha` · 지금 서버 커밋은 `git log --oneline -1` |
+| 직전 성공 커밋으로 롤백 | `bash scripts/deploy.sh --rollback <커밋 전체 SHA>` ([3장](#3-롤백)) |
 | 서버에 남은 이미지 | `docker image ls 'ghcr.io/pprojectpowerrangers/*'` (`deployed` = 지금 배포된 것) |
 | 앱 로그 (실시간) | `docker compose logs -f --tail 100 app` |
 | DB 로그 | `docker compose logs --tail 100 mysql` |
