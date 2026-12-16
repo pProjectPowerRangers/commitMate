@@ -76,6 +76,12 @@ export function AppLayout() {
               {import.meta.env.DEV && <DevUserSwitcher />}
               {/* 알림(D-9): 로그인했을 때만. 비로그인이면 받을 알림이 없고, 30초 갱신도 401만 낸다 */}
               {status === 'authenticated' && <NotificationBell />}
+              {/* 비로그인(서버 확인 전·연결 실패 포함)이면 서비스 소개(랜딩) 입구를 둔다 */}
+              {status !== 'authenticated' && (
+                <Button component={Link} to="/welcome" variant="subtle" size="sm">
+                  서비스 소개
+                </Button>
+              )}
               <AuthArea />
             </Group>
           </Group>

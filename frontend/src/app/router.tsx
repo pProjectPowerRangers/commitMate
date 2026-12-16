@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 import { RequireAuth } from '../auth/RequireAuth'
 import { AppLayout } from '../layouts/AppLayout'
+import LandingPage from '../pages/LandingPage'
 import LoginPage from '../pages/LoginPage'
 import MyPage from '../pages/MyPage'
 import NotFoundPage from '../pages/NotFoundPage'
@@ -20,6 +21,8 @@ import WorkspacePage from '../pages/WorkspacePage'
 // MVP 8화면 = 10경로 (로그인/회원가입, 등록/수정이 각각 경로 2개) + 협업 공간 2경로(목록·상세)
 // 공개 화면은 비로그인도 볼 수 있고, RequireAuth 아래는 로그인이 필요하다.
 export const router = createBrowserRouter([
+  // 소개(랜딩): 공통 상단 바 없이 전체 화면으로 보여 준다
+  { path: 'welcome', element: <LandingPage /> },
   {
     element: <AppLayout />,
     children: [
