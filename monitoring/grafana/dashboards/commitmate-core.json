@@ -924,7 +924,7 @@
       "type": "timeseries",
       "id": 23,
       "title": "승인 409 원인별 (분당)",
-      "description": "ApplicationService.approve()가 409로 끝난 횟수를 응답 에러 코드별로 센다 (commitmate_approval_conflicts_total). PROJECT_008 정원 참 · APPLY_003 모집 마감 · APPLY_008 이미 처리됨 · APPLY_009 락 충돌(재시도해도 실패) · TEAM_001 이미 팀원. 비관적 락(기본값)이면 APPLY_009는 0이어야 한다",
+      "description": "ApplicationService.approve()가 409로 끝난 횟수를 응답 에러 코드별로 센다 (commitmate_approval_conflicts_total). PROJECT_008 정원 참 · APPLY_003 모집 마감 · APPLY_008 이미 처리됨 · APPLY_009 락 충돌(재시도해도 실패, 데드락 등 DB 동시성 예외 포함) · TEAM_001 이미 팀원. 비관적 락(기본값)에서는 재시도가 0이며, APPLY_009는 정상적인 처리 상황에서 0을 기대한다",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

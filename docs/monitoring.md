@@ -88,7 +88,7 @@ ssh -i "C:\경로\commitmate-key.pem" -N -L 3000:localhost:3000 -L 9090:localhos
 | 서비스 개요 | 앱 상태, 초당 요청, 5xx 비율, 전체 p95, 상태 코드별, 느린 API 상위 5 | 배포 직후 에러가 튀는지, 어느 API가 느린지 | `up`, `http_server_requests_seconds_*` |
 | 지원자 목록·상세 | p95 | 매칭 점수를 저장하지 않고 조회할 때 계산한다. 지원자가 늘수록 느려지기 쉽다 | `uri=/api/projects/{projectId}/applicants…` |
 | 승인 | p95, 상태 코드별 초당 요청 | 비관적 락 승인. 동시 승인 때 지연이 늘거나 409가 생기는지 | `uri=/api/applications/{applicationId}/approve` |
-| 승인 409 원인별 | 원인별 분당 횟수, 선택 기간 합계 · 락 재시도 | 409를 응답 에러 코드로 나눈다: PROJECT_008 정원 참 · APPLY_003 모집 마감 · APPLY_008 이미 처리됨 · APPLY_009 락 충돌 · TEAM_001 이미 팀원. 비관적 락(기본값)이면 APPLY_009와 락 재시도는 0이어야 한다 | `commitmate_approval_conflicts_total{reason, lock_mode}`, `commitmate_approval_retries_total{lock_mode}` (코드로 직접 센 지표, `ApplicationService.approve()`) |
+| 승인 409 원인별 | 원인별 분당 횟수, 선택 기간 합계 · 락 재시도 | 409를 응답 에러 코드로 나눈다: PROJECT_008 정원 참 · APPLY_003 모집 마감 · APPLY_008 이미 처리됨 · APPLY_009 락 충돌(데드락 등 DB 동시성 예외 포함) · TEAM_001 이미 팀원. 비관적 락(기본값)에서는 재시도 횟수가 0이며, APPLY_009는 정상적인 처리 상황에서 0을 기대한다 | `commitmate_approval_conflicts_total{reason, lock_mode}`, `commitmate_approval_retries_total{lock_mode}` (코드로 직접 센 지표, `ApplicationService.approve()`) |
 | DB 커넥션 풀 | active·pending·idle·max | 락을 오래 잡으면 pending이 생긴다 | `hikaricp_connections_*` |
 | 알림 폴링 | 요청/초, p95 | 로그인한 화면마다 30초에 한 번. 가장 자주 불리는 API일 가능성이 크다 | `uri=/api/notifications/unread-count` |
 | 비동기 스레드 풀 | queued·active·pool size | Spring 공용 비동기 스레드 풀. 지금 `@Async` 사용처는 알림 리스너뿐이라 알림 처리 지연을 보는 데 쓴다. 다른 `@Async`가 생기면 섞인다 | `executor_*` (`applicationTaskExecutor`) |
