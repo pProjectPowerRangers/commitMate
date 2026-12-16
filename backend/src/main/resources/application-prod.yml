@@ -8,3 +8,11 @@ spring:
     show-sql: false
     hibernate:
       ddl-auto: update   # 초기 개발 단계라 update 사용. 추후 Flyway 도입 시 validate로 변경 예정
+
+# 서버 안의 Prometheus가 지표를 수집한다 (docs/monitoring.md). 배포 서버에서만 연다
+# 외부에서는 보이지 않는다: 8080은 127.0.0.1에만 열려 있고 Nginx는 /actuator를 넘기지 않는다
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus

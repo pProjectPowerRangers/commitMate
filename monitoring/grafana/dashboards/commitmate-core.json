@@ -555,8 +555,8 @@
     {
       "type": "timeseries",
       "id": 12,
-      "title": "승인 p95 · 결과",
-      "description": "비관적 락으로 처리. 동시 승인 때 지연과 409(정원 충돌) 수",
+      "title": "승인 p95 · 상태 코드별 요청",
+      "description": "왼쪽 축: 승인 API p95. 오른쪽 축: 상태 코드별 초당 요청 수(409 포함). 409가 정원 충돌인지 다른 충돌인지는 상태 코드만으로 구분되지 않는다 (응답 code를 봐야 함)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -613,7 +613,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, le) (rate(http_server_requests_seconds_bucket{job=\"commitmate-app\", uri=\"/api/applications/{applicationId}/approve\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"commitmate-app\", uri=\"/api/applications/{applicationId}/approve\"}[$__rate_interval])))",
           "legendFormat": "p95"
         },
         {
@@ -764,7 +764,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, le) (rate(http_server_requests_seconds_bucket{job=\"commitmate-app\", uri=\"/api/notifications/unread-count\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"commitmate-app\", uri=\"/api/notifications/unread-count\"}[$__rate_interval])))",
           "legendFormat": "p95"
         },
         {
@@ -781,8 +781,8 @@
     {
       "type": "timeseries",
       "id": 15,
-      "title": "알림 비동기 스레드 풀",
-      "description": "@Async 알림이 쓰는 applicationTaskExecutor. queued가 쌓이면 알림 처리가 밀리고 있다",
+      "title": "비동기 스레드 풀 (applicationTaskExecutor)",
+      "description": "Spring 공용 비동기 스레드 풀. 지금 @Async 사용처는 알림 리스너뿐이라 queued가 쌓이면 알림 처리가 밀리고 있다는 뜻이다. 다른 @Async가 생기면 함께 섞인다",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -906,7 +906,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, le) (rate(http_server_requests_seconds_bucket{job=\"commitmate-app\", uri=\"/api/projects\", method=\"GET\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"commitmate-app\", uri=\"/api/projects\", method=\"GET\"}[$__rate_interval])))",
           "legendFormat": "p95"
         },
         {

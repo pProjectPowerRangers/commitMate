@@ -18,9 +18,9 @@ management:
   endpoints:
     web:
       exposure:
-        # health: 배포 헬스체크용. prometheus: 서버 안의 Prometheus가 수집 (docs/monitoring.md)
-        # 다른 엔드포인트는 열지 않는다. Nginx는 /actuator를 넘기지 않아서 외부에서는 둘 다 안 보인다
-        include: health,prometheus
+        # 배포 헬스체크용. 다른 엔드포인트는 열지 않음
+        # (prometheus는 배포 서버에서만 연다: application-prod.yml)
+        include: health
   endpoint:
     health:
       show-details: never
