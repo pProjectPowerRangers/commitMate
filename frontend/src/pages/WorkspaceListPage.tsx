@@ -82,7 +82,7 @@ function WorkspaceCard({ workspace }: { workspace: WorkspaceSummary }) {
         </Stack>
 
         <Group gap="lg" wrap="nowrap">
-          <Stat value={`${workspace.todayCheckedIn}/${workspace.members.length}`} label="오늘 출석" />
+          <Stat value={`${workspace.todayCheckedIn}/${workspace.members.length}`} label="오늘 체크인" />
           <Stat value={String(workspace.linkCount)} label="링크" />
           <Button component={Link} to={`/workspaces/${project.id}`} size="md" ml="md">
             들어가기 →

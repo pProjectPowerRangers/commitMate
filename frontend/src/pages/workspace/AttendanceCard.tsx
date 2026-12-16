@@ -15,7 +15,10 @@ function addDays(date: string, days: number) {
 const dayOfMonth = (date: string) => Number(date.slice(8, 10))
 const timeOf = (isoDateTime: string) => isoDateTime.slice(11, 16)
 
-/** 한눈에 보기 오른쪽 칸: 오늘 체크인(한 사람·안 한 사람) + 펼치면 이번 주 출석표 */
+/**
+ * 한눈에 보기 오른쪽 칸: 작업 체크인 (모임 출석이 아니라 "오늘 이 프로젝트 작업을 했다"는 표시, #128 리뷰).
+ * 오늘 체크인한 사람·안 한 사람 + 펼치면 이번 주 기록. API 이름은 그대로 attendance
+ */
 export function AttendanceCard({ workspace }: { workspace: Workspace }) {
   const queryClient = useQueryClient()
   const [weekOpened, { toggle: toggleWeek }] = useDisclosure(false)
@@ -40,8 +43,13 @@ export function AttendanceCard({ workspace }: { workspace: Workspace }) {
   return (
     <Card withBorder radius="md" padding="lg" h="100%">
       <Stack gap="md">
-        <Group justify="space-between" align="center">
-          <Title order={4}>출석</Title>
+        <Group justify="space-between" align="flex-start">
+          <Stack gap={2}>
+            <Title order={4}>작업 체크인</Title>
+            <Text size="xs" c="dimmed">
+              오늘 이 프로젝트 작업을 했으면 눌러요
+            </Text>
+          </Stack>
           <Button
             color="teal"
             size="xs"
@@ -61,7 +69,7 @@ export function AttendanceCard({ workspace }: { workspace: Workspace }) {
             </Text>
             {allCheckedIn && (
               <Text size="sm" fw={700} c="teal.7">
-                오늘 팀 전원 출석 🎉
+                오늘 팀 전원 체크인 🎉
               </Text>
             )}
           </Group>
@@ -83,7 +91,7 @@ export function AttendanceCard({ workspace }: { workspace: Workspace }) {
         </Stack>
 
         <Button variant="subtle" color="gray" size="xs" onClick={toggleWeek} style={{ alignSelf: 'flex-start' }}>
-          {weekOpened ? '이번 주 접기 ▴' : '이번 주 보기 ▾'}
+          {weekOpened ? '이번 주 기록 접기 ▴' : '이번 주 기록 ▾'}
         </Button>
 
         {/* Mantine 9부터 열림 상태 prop 이름이 in → expanded */}
@@ -112,7 +120,7 @@ export function AttendanceCard({ workspace }: { workspace: Workspace }) {
                   </Table.Th>
                 ))}
                 <Table.Th ta="right" c="dimmed" fw={500}>
-                  출석
+                  체크인
                 </Table.Th>
               </Table.Tr>
             </Table.Thead>
