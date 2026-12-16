@@ -4,19 +4,26 @@ import com.commitmate.backend.application.dto.ApplicationCreateRequest;
 import com.commitmate.backend.application.dto.ApplicationDecisionResponse;
 import com.commitmate.backend.application.dto.ApplicationResponse;
 import com.commitmate.backend.application.dto.MyApplicationResponse;
+import com.commitmate.backend.global.exception.BusinessException;
+import com.commitmate.backend.global.exception.ErrorCode;
 import com.commitmate.backend.project.Project;
 import com.commitmate.backend.project.ProjectRole;
 import com.commitmate.backend.project.ProjectService;
 import com.commitmate.backend.project.ProjectErrorCode;
 import com.commitmate.backend.project.ProjectException;
 import com.commitmate.backend.project.ProjectStatus;
+import com.commitmate.backend.team.TeamErrorCode;
 import com.commitmate.backend.team.TeamService;
 import com.commitmate.backend.user.User;
 import com.commitmate.backend.user.UserRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -49,6 +56,12 @@ public class ApplicationService {
     private final ApprovalLocker approvalLocker;    // C-6 승인 동시성 (낙관적·비관적 락 선택)
     private final TransactionTemplate approveTransaction;  // C-6 승인 한 번 = 트랜잭션 하나 (READ COMMITTED, 재시도마다 새로)
     private final ApplicationEventPublisher eventPublisher;  // C-8 지원·승인·거절 이벤트 → 알림(D-9)이 커밋 뒤에 받음
+    private final MeterRegistry meterRegistry;  // 승인 409 원인별 지표 (#136 모니터링 후속). /actuator/prometheus로 나간다
+
+    /** 승인 409를 원인(에러 코드)별로 센다. Prometheus 이름: commitmate_approval_conflicts_total{reason, lock_mode} */
+    static final String CONFLICT_METRIC = "commitmate.approval.conflicts";
+    /** 낙관적 락 충돌로 다시 시도한 횟수. 비관적 락(기본값)이면 항상 0. Prometheus: commitmate_approval_retries_total{lock_mode} */
+    static final String RETRY_METRIC = "commitmate.approval.retries";
 
     /** 낙관적 락 충돌 시 최대 시도 횟수 (첫 시도 포함) */
     static final int MAX_APPROVE_ATTEMPTS = 3;
@@ -56,7 +69,7 @@ public class ApplicationService {
     public ApplicationService(ApplicationRepository applicationRepository, ProjectService projectService,
                               UserRepository userRepository, TeamService teamService, Clock clock,
                               ApprovalLocker approvalLocker, PlatformTransactionManager transactionManager,
-                              ApplicationEventPublisher eventPublisher) {
+                              ApplicationEventPublisher eventPublisher, ObjectProvider<MeterRegistry> meterRegistry) {
         this.applicationRepository = applicationRepository;
         this.projectService = projectService;
         this.userRepository = userRepository;
@@ -64,6 +77,18 @@ public class ApplicationService {
         this.clock = clock;
         this.approvalLocker = approvalLocker;
         this.eventPublisher = eventPublisher;
+        // 실제 서버에는 Actuator가 만든 레지스트리가 있다. @DataJpaTest처럼 없는 테스트에서는 메모리용으로 대신해서
+        // 이 서비스를 @Import하는 기존 테스트를 고치지 않아도 된다.
+        this.meterRegistry = meterRegistry.getIfAvailable(SimpleMeterRegistry::new);
+        // 승인 409가 날 수 있는 원인과 재시도 지표를 서버가 뜰 때 0으로 미리 만들어 둔다. 이유 두 가지:
+        // 1) 한 번도 안 일어나면 지표가 아예 없어서 그래프가 "데이터 없음"인데, 보여 주고 싶은 건 "비관적 락이라 0번"
+        // 2) 처음 생긴 지표의 첫 증가는 Prometheus increase()가 놓친다 (로컬 확인: APPLY_008 30번 중 28번만 보임)
+        String lockMode = approvalLocker.mode().name();
+        this.meterRegistry.counter(RETRY_METRIC, "lock_mode", lockMode);
+        for (ErrorCode code : List.<ErrorCode>of(ApplyErrorCode.PROJECT_NOT_RECRUITING, ApplyErrorCode.APPLICATION_NOT_PENDING,
+                ApplyErrorCode.CONCURRENT_UPDATE, ProjectErrorCode.ROLE_FULL, TeamErrorCode.ALREADY_MEMBER)) {
+            this.meterRegistry.counter(CONFLICT_METRIC, "reason", code.getCode(), "lock_mode", lockMode);
+        }
         this.approveTransaction = new TransactionTemplate(transactionManager);
         // MySQL 기본(REPEATABLE READ)은 트랜잭션에서 처음 읽은 순간의 스냅샷을 계속 보여 줘서,
         // 비관적 락을 기다린 뒤에도 앞사람이 커밋한 충원 수가 안 보인다 → 승인만 READ COMMITTED로 연다 (C-6)
@@ -151,11 +176,27 @@ public class ApplicationService {
             } catch (ConcurrencyFailureException e) {
                 // 낙관적 락 충돌(버전 불일치)과 DB 데드락(MySQL에서 역할 행 두 개를 서로 다른 순서로 고칠 때)을 같이 받는다
                 if (!approvalLocker.retriesOnConflict() || attempt >= MAX_APPROVE_ATTEMPTS) {
+                    countConflict(ApplyErrorCode.CONCURRENT_UPDATE);    // 지표: 재시도해도 못 이긴 락 충돌
                     throw asConflict(e);    // ApplicationExceptionHandler가 409 APPLY_009로 바꾼다
                 }
+                meterRegistry.counter(RETRY_METRIC, "lock_mode", approvalLocker.mode().name()).increment();  // 지표: 재시도 1번
                 backoff(attempt);
+            } catch (BusinessException e) {
+                // 정원 참(PROJECT_008)·이미 처리됨(APPLY_008)·모집 마감(APPLY_003)·이미 팀원(TEAM_001) 같은 409만 센다.
+                // 404·403은 "동시에 부딪힘"이 아니라 잘못된 요청이라 이 지표에 넣지 않는다. 예외는 그대로 다시 던진다.
+                if (e.getErrorCode().getStatus() == HttpStatus.CONFLICT) {
+                    countConflict(e.getErrorCode());
+                }
+                throw e;
             }
         }
+    }
+
+    /** 승인 409 한 건을 원인(에러 코드)별로 센다. 태그 값은 에러 코드·락 모드라 종류가 몇 개뿐이다 (지표가 무한히 늘지 않음) */
+    private void countConflict(ErrorCode errorCode) {
+        meterRegistry.counter(CONFLICT_METRIC,
+                "reason", errorCode.getCode(),
+                "lock_mode", approvalLocker.mode().name()).increment();
     }
 
     /** 데드락 등 다른 동시성 예외도 사용자에겐 같은 409 APPLY_009("다른 요청이 먼저 처리됨")로 보이게 바꾼다 */
