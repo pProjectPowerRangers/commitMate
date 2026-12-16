@@ -57,6 +57,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()                       // 가입·로그인
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()  // Swagger 화면
                         .requestMatchers("/actuator/health").permitAll()                   // 배포 헬스체크 (우주 #56)
+                        // 서버 안의 Prometheus가 로그인 없이 수집한다. 외부 차단은 네트워크로 한다:
+                        // 8080은 127.0.0.1에만 열려 있고 Nginx는 /actuator를 넘기지 않는다 (docs/monitoring.md)
+                        .requestMatchers("/actuator/prometheus").permitAll()
                         .requestMatchers("/error").permitAll()                             // 스프링 기본 에러 주소
                         // 프로젝트 목록·상세 조회는 로그인 없이 구경 가능
                         // ("/api/projects/**" 전체로 열면 나중에 생길 "지원자 목록" 같은 GET까지 열려서 일부러 2개만)
