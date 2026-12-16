@@ -91,7 +91,7 @@ export function RecruitSection({ on, index }: SectionProps & { index: number }) 
             </div>
             <div>
               <p style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-                [지원자 A] <span style={{ fontSize: 13, fontWeight: 500, color: '#4A5568' }}>FRONTEND · 추천</span>
+                지원자 A <span style={{ fontSize: 13, fontWeight: 500, color: '#4A5568' }}>FRONTEND · 추천</span>
               </p>
               <p style={{ margin: '4px 0 0', fontSize: 14, color: '#4A5568' }}>React 빈 곳을 요구 레벨까지 채워 줘요</p>
             </div>
@@ -124,7 +124,7 @@ export function TeamSection({ on, index }: SectionProps & { index: number }) {
           </p>
         </div>
         <div className="lp-up lp-col lp-card lp-visual tint" style={{ position: 'relative', ...delay(0.2) }}>
-          <p className="lp-card-title">[프로젝트 이름] · 팀원 4 / 4</p>
+          <p className="lp-card-title">캠퍼스 중고거래 앱 · 팀원 4 / 4</p>
           {FILLS.map((f) => (
             <div key={f.name}>
               <div className="lp-meter-head">
@@ -171,7 +171,7 @@ const EXTERNAL_ICON = (
 
 const LINKS = [
   {
-    label: '[GitHub 저장소]',
+    label: 'GitHub 저장소',
     d: 0.8,
     icon: (
       <svg role="img" aria-label="GitHub" width="18" height="18" viewBox="0 0 24 24">
@@ -183,7 +183,7 @@ const LINKS = [
     ),
   },
   {
-    label: '[Figma 디자인]',
+    label: 'Figma 디자인',
     d: 0.95,
     icon: (
       <svg role="img" aria-label="Figma" width="18" height="18" viewBox="0 0 24 24">
@@ -196,7 +196,7 @@ const LINKS = [
     ),
   },
   {
-    label: '[Notion 회의록]',
+    label: 'Notion 회의록',
     d: 1.1,
     icon: (
       <svg role="img" aria-label="Notion" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1f2328" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
@@ -208,8 +208,9 @@ const LINKS = [
 ]
 
 const WEEK = ['월', '화', '수', '목', '금', '토', '일']
-// 수요일 하나는 불참, 월·화·목은 출석, 금~일은 아직
-const weekColor = (i: number) => (i === 2 ? '#F08C3A' : i < 4 ? '#1971C2' : '#E3ECF8')
+// 작업 체크인은 "했다/아직" 두 가지뿐이다 (#128). 월·화·목은 체크인, 나머지는 아직
+const CHECKED_IN = [0, 1, 3]
+const weekColor = (i: number) => (CHECKED_IN.includes(i) ? '#1971C2' : '#E3ECF8')
 
 const HEAT_COLORS = ['#E3ECF8', '#B9D3F5', '#74A9E6', '#1971C2']
 const HEAT_TIMES = ['18시', '19시', '20시', '21시']
@@ -232,7 +233,7 @@ export function CollabSection({ on, index }: SectionProps & { index: number }) {
             팀이 꾸려지면, 협업 공간이 열려요
           </h2>
           <p className="lp-up lp-lead" style={{ margin: '18px auto 0', maxWidth: 640, fontSize: 17, ...delay(0.2) }}>
-            링크 모음, 출석 체크, 모임 시간 맞추기, 진행 단계까지 팀이 함께 쓰는 공간이에요.
+            링크 모음, 작업 체크인, 모임 시간 맞추기, 진행 단계까지 팀이 함께 쓰는 공간이에요.
           </p>
         </div>
 
@@ -277,7 +278,7 @@ export function CollabSection({ on, index }: SectionProps & { index: number }) {
           </div>
 
           <div className="lp-up lp-card" style={delay(0.42)}>
-            <p className="lp-card-title">출석 체크</p>
+            <p className="lp-card-title">작업 체크인</p>
             <div className="lp-week">
               {WEEK.map((d, i) => (
                 <div key={d} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
@@ -289,18 +290,14 @@ export function CollabSection({ on, index }: SectionProps & { index: number }) {
             <div className="lp-legend">
               <span>
                 <span className="lp-dot" style={{ width: 9, height: 9, background: '#1971C2' }} />
-                출석
-              </span>
-              <span>
-                <span className="lp-dot" style={{ width: 9, height: 9, background: '#F08C3A' }} />
-                불참
+                체크인
               </span>
               <span>
                 <span className="lp-dot" style={{ width: 9, height: 9, background: '#E3ECF8', border: '1px solid #B9D3F5', boxSizing: 'border-box' }} />
                 아직
               </span>
             </div>
-            <p className="lp-note">이번 주 누가 들어왔는지 확인해요</p>
+            <p className="lp-note">이번 주 누가 작업했는지 확인해요</p>
           </div>
 
           <div className="lp-up lp-card" style={delay(0.54)}>
@@ -360,11 +357,13 @@ const MATES = [
   { i: 'C', c: '#C25E12', d: 1.3 },
   { i: '팀', c: '#1971C2', d: 1.5 },
 ]
-const TEMP_TARGET = 72.8 // 예시 수치
+// 예시 수치: 실제 시작값 36.5℃에서 출발해 그 근처까지만 올라간다
+const TEMP_START = 36.5
+const TEMP_TARGET = 42.7
 
-/** 섹션이 보이면 1.5초 뒤 0에서 목표 온도까지 빠르게 올린다 */
-function useCountUp(start: boolean, target: number, duration = 1800, wait = 1500) {
-  const [value, setValue] = useState(0)
+/** 섹션이 보이면 1.5초 뒤 시작값에서 목표 온도까지 빠르게 올린다 */
+function useCountUp(start: boolean, from: number, target: number, duration = 1800, wait = 1500) {
+  const [value, setValue] = useState(from)
   // 움직임 줄이기 설정이면 올라가는 연출 없이 바로 목표값을 보여 준다
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
@@ -374,7 +373,7 @@ function useCountUp(start: boolean, target: number, duration = 1800, wait = 1500
       const t0 = performance.now()
       const tick = (now: number) => {
         const k = Math.min(1, (now - t0) / duration)
-        setValue(target * (1 - Math.pow(1 - k, 3)))
+        setValue(from + (target - from) * (1 - Math.pow(1 - k, 3)))
         if (k < 1) raf = requestAnimationFrame(tick)
       }
       raf = requestAnimationFrame(tick)
@@ -383,13 +382,13 @@ function useCountUp(start: boolean, target: number, duration = 1800, wait = 1500
       clearTimeout(timer)
       cancelAnimationFrame(raf)
     }
-  }, [start, reduced, target, duration, wait])
+  }, [start, reduced, from, target, duration, wait])
   return start && reduced ? target : value
 }
 
 export function WrapUpSection({ on, index }: SectionProps & { index: number }) {
-  const temp = useCountUp(on, TEMP_TARGET)
-  const hot = temp > 50
+  const temp = useCountUp(on, TEMP_START, TEMP_TARGET)
+  const hot = temp > 40
   const color = hot ? '#D9480F' : '#E8590C'
   return (
     <section data-sec={index} className={secClass(on, 'lp-white')}>

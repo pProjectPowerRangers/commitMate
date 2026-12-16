@@ -12,7 +12,7 @@ const SECTION_COUNT = 5 // STEP 1~4 + 마지막 안내
 const JOURNEY = [
   { label: '모집', desc: '빈 곳에 맞는 지원자', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6' },
   { label: '팀 구성', desc: '승인하고 정원 채우기', icon: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' },
-  { label: '협업', desc: '링크 · 출석 · 모임 시간', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
+  { label: '협업', desc: '링크 · 체크인 · 모임 시간', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
   { label: '마무리', desc: '서로 평가하고 다음으로', icon: 'M4 22V4M4 4h13l-2 4 2 4H4' },
 ]
 
@@ -138,16 +138,17 @@ export default function LandingPage() {
           <br />
           CommitMate에서 시작해 보세요
         </h2>
+        {/* 버튼 이름·순서는 첫 화면과 같게 둔다 (로그인 → 회원가입 → 회원가입 없이 시작) */}
         <div className="lp-up" style={{ marginTop: 40, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14, ...delay(0.15) }}>
-          <Link to="/signup" className="lp-btn lp-btn-lg lp-btn-white" style={{ minWidth: 240 }}>
-            회원가입하고 시작하기
+          <Link to="/login" className="lp-btn lp-btn-lg lp-btn-white">
+            로그인 하기
           </Link>
-          <Link to="/" className="lp-btn lp-btn-lg lp-btn-ghost" style={{ minWidth: 240 }}>
-            회원가입 없이 시작하기
+          <Link to="/signup" className="lp-btn lp-btn-lg lp-btn-ghost">
+            회원가입 하기
           </Link>
         </div>
-        <Link to="/login" className="lp-up lp-text-link" style={{ minHeight: 48, marginTop: 10, fontSize: 16, color: '#FFFFFF', textDecoration: 'underline', ...delay(0.3) }}>
-          이미 계정이 있다면 로그인 →
+        <Link to="/" className="lp-up lp-text-link" style={{ minHeight: 48, marginTop: 10, fontSize: 16, color: '#FFFFFF', textDecoration: 'underline', ...delay(0.3) }}>
+          회원가입 없이 시작하기 →
         </Link>
       </section>
     </div>

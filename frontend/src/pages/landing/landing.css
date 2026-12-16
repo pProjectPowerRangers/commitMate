@@ -268,7 +268,9 @@
   .lp-row,
   .lp-row.reverse { flex-direction: column; align-items: stretch; }
   .lp-collab { grid-template-columns: 1fr; }
-  .lp-stages { flex-wrap: wrap; }
+  /* 좁은 화면에서는 6단계를 3칸×2줄로 놓고, 줄 끝에 혼자 남는 연결선은 숨긴다 */
+  .lp-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .lp-stage-link { display: none; }
   .lp-steps,
   .lp-hide { display: none; }
 }
