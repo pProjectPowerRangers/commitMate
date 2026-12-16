@@ -556,7 +556,7 @@
       "type": "timeseries",
       "id": 12,
       "title": "승인 p95 · 상태 코드별 요청",
-      "description": "왼쪽 축: 승인 API p95. 오른쪽 축: 상태 코드별 초당 요청 수(409 포함). 409가 정원 충돌인지 다른 충돌인지는 상태 코드만으로 구분되지 않는다 (응답 code를 봐야 함)",
+      "description": "왼쪽 축: 승인 API p95. 오른쪽 축: 상태 코드별 초당 요청 수(409 포함). 409의 원인(정원 참·락 충돌 등)은 아래 '승인 409 원인별' 패널에서 본다",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -921,6 +921,242 @@
       ]
     },
     {
+      "type": "timeseries",
+      "id": 23,
+      "title": "승인 409 원인별 (분당)",
+      "description": "ApplicationService.approve()가 409로 끝난 횟수를 응답 에러 코드별로 센다 (commitmate_approval_conflicts_total). PROJECT_008 정원 참 · APPLY_003 모집 마감 · APPLY_008 이미 처리됨 · APPLY_009 락 충돌(재시도해도 실패, 데드락 등 DB 동시성 예외 포함) · TEAM_001 이미 팀원. 비관적 락(기본값)에서는 재시도가 0이며, APPLY_009는 정상적인 처리 상황에서 0을 기대한다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PROJECT_008"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "PROJECT_008 정원 참"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "APPLY_003"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "APPLY_003 모집 마감"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "APPLY_008"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "APPLY_008 이미 처리됨"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "APPLY_009"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "APPLY_009 락 충돌"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TEAM_001"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "TEAM_001 이미 팀원"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (reason) (rate(commitmate_approval_conflicts_total{job=\"commitmate-app\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 24,
+      "title": "선택 기간 승인 409 원인별 · 락 재시도",
+      "description": "화면 오른쪽 위에서 고른 기간 동안의 합계. '락 재시도'는 낙관적 락 충돌로 승인을 다시 시도한 횟수 (commitmate_approval_retries_total). 비관적 락(기본값)은 줄을 서서 처리해 재시도가 없으므로 0이다. 값은 Prometheus increase()로 계산해 수집 간격 때문에 소수점이 생길 수 있어 반올림해 보여 준다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PROJECT_008"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "PROJECT_008 정원 참"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "APPLY_003"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "APPLY_003 모집 마감"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "APPLY_008"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "APPLY_008 이미 처리됨"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "APPLY_009"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "APPLY_009 락 충돌"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TEAM_001"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "TEAM_001 이미 팀원"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (reason) (increase(commitmate_approval_conflicts_total{job=\"commitmate-app\"}[$__range]))",
+          "legendFormat": "{{reason}}",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "sum by (lock_mode) (increase(commitmate_approval_retries_total{job=\"commitmate-app\"}[$__range]))",
+          "legendFormat": "락 재시도 ({{lock_mode}})",
+          "instant": true
+        }
+      ]
+    },
+    {
       "type": "row",
       "id": 17,
       "title": "서버 자원 (EC2 2GB)",
@@ -929,7 +1165,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 30
+        "y": 38
       },
       "panels": []
     },
@@ -946,7 +1182,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 31
+        "y": 39
       },
       "fieldConfig": {
         "defaults": {
@@ -1013,7 +1249,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 31
+        "y": 39
       },
       "fieldConfig": {
         "defaults": {
@@ -1062,7 +1298,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 31
+        "y": 39
       },
       "fieldConfig": {
         "defaults": {
@@ -1129,7 +1365,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 39
+        "y": 47
       },
       "fieldConfig": {
         "defaults": {
@@ -1180,7 +1416,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 39
+        "y": 47
       },
       "fieldConfig": {
         "defaults": {
