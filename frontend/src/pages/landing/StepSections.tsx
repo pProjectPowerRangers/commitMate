@@ -447,7 +447,6 @@ export function WrapUpSection({ on, index }: SectionProps & { index: number }) {
               </div>
             </div>
           </div>
-          <p className="lp-note">예시 수치예요 · 온도 범위는 협업 온도 기능 기준을 따라요</p>
         </div>
       </div>
     </section>
