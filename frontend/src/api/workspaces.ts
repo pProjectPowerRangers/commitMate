@@ -54,6 +54,8 @@ export type Task = {
   dueDate: string | null
   status: TaskStatus
   createdBy: number
+  /** 고칠 때 그대로 돌려보내는 번호. 그 사이 다른 팀원이 고쳤으면 서버가 409 COLLAB_013 */
+  version: number
 }
 
 /** 할 일 만들기·수정에 보내는 내용. 담당자·마감일을 비우려면 null */
@@ -143,7 +145,8 @@ export async function addTask(projectId: number, request: TaskInput) {
   return data
 }
 
-export async function editTask(projectId: number, taskId: number, request: TaskInput) {
+/** version: 수정 창을 열 때 받은 할 일의 version (낙관적 락) */
+export async function editTask(projectId: number, taskId: number, request: TaskInput & { version: number }) {
   const { data } = await api.put<Task>(`/workspaces/${projectId}/tasks/${taskId}`, request)
   return data
 }

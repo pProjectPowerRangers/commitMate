@@ -17,6 +17,7 @@ import {
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { ApiError } from '../../api/errors'
 import {
   addTask,
   changeTaskStatus,
@@ -92,6 +93,8 @@ function TaskFormModal({
   const [assignee, setAssignee] = useState<string | null>(task?.assigneeId != null ? String(task.assigneeId) : null)
   const [dueDate, setDueDate] = useState(task?.dueDate ?? '')
   const [touched, setTouched] = useState(false)
+  // 창을 연 순간의 version을 붙잡아 둔다. 목록이 새로 불러와져도 이 값은 그대로라, 그사이 남이 고쳤으면 서버가 409로 막는다
+  const [baseVersion] = useState(task?.version)
 
   const save = useMutation({
     mutationFn: () => {
@@ -100,7 +103,7 @@ function TaskFormModal({
         assigneeId: assignee === null ? null : Number(assignee),
         dueDate: dueDate || null, // 날짜 칸이 비어 있으면 ''라서 null로 바꿔 보낸다
       }
-      return task ? editTask(projectId, task.id, input) : addTask(projectId, input)
+      return task ? editTask(projectId, task.id, { ...input, version: baseVersion ?? 0 }) : addTask(projectId, input)
     },
     onSuccess: (saved) => {
       notifications.show({
@@ -108,6 +111,10 @@ function TaskFormModal({
         message: task ? `"${saved.title}" 할 일을 고쳤어요` : `"${saved.title}" 할 일을 추가했어요`,
       })
       onClose()
+    },
+    // 409 COLLAB_013(다른 팀원이 먼저 고침): 안내 토스트는 공통 처리가 띄운다. 창을 닫아 새로 불러온 내용을 보게 한다
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'COLLAB_013') onClose()
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) }),
   })
