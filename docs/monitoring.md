@@ -128,3 +128,4 @@ ssh -i "C:\경로\commitmate-key.pem" -N -L 3000:localhost:3000 -L 9090:localhos
 | Prometheus Targets에서 `commitmate-app`이 down | 앱이 이 변경 이후 버전으로 배포됐는지 (`/actuator/prometheus`), 401이면 `SecurityConfig`의 permitAll |
 | Grafana 패널이 `No data` | 해당 API가 아직 호출되지 않았거나(요청이 있어야 지표가 생긴다), 시간 범위가 너무 짧다 |
 | 서버 메모리 부족 | `docker stats --no-stream`. 모니터링부터 끄고 원인을 본다 |
+| 앱 스택을 `docker compose down` 했더니 `Network commitmate_default Resource is still in use` | 정상이다. Prometheus가 앱 네트워크에 붙어 있어서 네트워크만 지워지지 않고 남는다. 앱 컨테이너는 정상적으로 내려가고, 명령도 실패하지 않는다. 다시 `docker compose up -d`하면 남은 네트워크를 그대로 써서 Prometheus가 다시 앱에 닿는다. 앱 스택을 완전히 정리하려면 **모니터링을 먼저 내린다** (`cd monitoring && docker compose down` → `cd .. && docker compose down`). 자동 배포는 `down` 없이 `up`만 써서 해당 없다. 로컬 확인 (2026-12-16) |
