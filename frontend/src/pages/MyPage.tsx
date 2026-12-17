@@ -15,6 +15,7 @@ import {
 } from '../api/me'
 import type { ProjectStatus } from '../api/projects'
 import { PageLoader } from '../components/PageLoader'
+import { MyProfileCard } from '../components/profile/MyProfileCard'
 import { ProjectCard } from '../components/project/ProjectCard'
 import { ReviewRequestList } from '../components/review/ReviewRequestList'
 import { ROLE_LABELS, STATUS_COLORS, STATUS_LABELS } from '../constants/labels'
@@ -241,8 +242,14 @@ export default function MyPage() {
         </Button>
       </Group>
 
-      {/* B-8: 완료 후 14일 안에 평가할 팀원이 남아 있으면 맨 위에 보여 준다 */}
-      <ReviewRequestList />
+      {/*
+        D-15: 내 프로필 요약(왼쪽)과 평가 요청(오른쪽, B-8)을 나란히 둔다. 그리드 칸이라 두 카드 높이가 같아진다.
+        평가할 팀원이 없으면 오른쪽에 빈 상태 카드가, 불러오기에 실패하면 빈 칸이 남는다 (화면 폭이 좁으면 위아래로 쌓인다)
+      */}
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+        <MyProfileCard />
+        <ReviewRequestList />
+      </SimpleGrid>
 
       <Tabs defaultValue="applications" keepMounted={false}>
         <Tabs.List>

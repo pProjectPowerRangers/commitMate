@@ -2,7 +2,7 @@ import { Anchor, Badge, Button, Center, Group, Stack, Text, Title, Tooltip } fro
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { fetchUserProfile, type Profile } from '../api/profile'
+import { fetchMyProfile, fetchUserProfile, type Profile } from '../api/profile'
 import { useSession } from '../auth/useSession'
 import { PageLoader } from '../components/PageLoader'
 import { CollabTemperatureSection } from '../components/review/CollabTemperatureSection'
@@ -30,8 +30,8 @@ function Empty({children}: { children: ReactNode }) {
   )
 }
 
-/** 프로필 본문: 기본 정보 → 협업 온도 → 기술 → 관심 분야 → 가능 시간 */
-function ProfileView({profile}: { profile: Profile }) {
+/** 프로필 본문: 기본 정보 → 협업 온도 → 기술 → 관심 분야 → 가능 시간 (내 프로필이면 맨 아래 마이페이지 이동 버튼) */
+function ProfileView({profile, isMine}: { profile: Profile; isMine: boolean }) {
   const subtitle = [profile.major, profile.grade ? `${profile.grade}학년` : null].filter(Boolean).join(' · ')
 
   return (
@@ -99,6 +99,15 @@ function ProfileView({profile}: { profile: Profile }) {
           </Text>
         )}
       </Section>
+
+      {/* D-15: 마이페이지의 [내 프로필 보기 →]로 들어온 길을 되돌아가는 버튼. 남의 프로필에는 보이지 않는다 */}
+      {isMine && (
+        <Group justify="flex-end">
+          <Button component={Link} to="/mypage" variant="light">
+            마이페이지로 이동
+          </Button>
+        </Group>
+      )}
     </Stack>
   )
 }
@@ -115,6 +124,14 @@ export default function UserProfilePage() {
     queryKey: ['users', userId],
     queryFn: ({signal}) => fetchUserProfile(userId, signal),
     // 앱 시작 직후(checking)에 부르면 401이 날 수 있어서, 로그인이 확인된 뒤에만 부른다
+    enabled: validId && status === 'authenticated',
+    meta: {handlesError: true},
+  })
+  // 내 프로필인지 알려고 부른다 (세션에 userId가 없어서). 로그인·프로필 편집 화면과 같은 키라 대개 캐시에 있고,
+  // 실패하면 버튼만 숨긴다. 잘못된 주소(404 화면)에서는 부를 필요가 없어서 validId도 본다
+  const {data: me} = useQuery({
+    queryKey: ['users', 'me'],
+    queryFn: ({signal}) => fetchMyProfile(signal),
     enabled: validId && status === 'authenticated',
     meta: {handlesError: true},
   })
@@ -157,5 +174,5 @@ export default function UserProfilePage() {
 
   if (isPending) return <PageLoader/>
 
-  return <ProfileView profile={profile}/>
+  return <ProfileView profile={profile} isMine={me?.userId === profile.userId}/>
 }
