@@ -1,5 +1,7 @@
 package com.commitmate.backend.collab;
 
+import com.commitmate.backend.application.ApplicationService;
+import com.commitmate.backend.application.dto.ApplicationCreateRequest;
 import com.commitmate.backend.common.ProjectField;
 import com.commitmate.backend.matching.TimeSlot;
 import com.commitmate.backend.notification.NotificationService;
@@ -79,6 +81,24 @@ import static com.commitmate.backend.skill.SkillCategory.UI_UX;
  * 도우주도 두 팀 팀원을 모두 평가해 둔다 → 마이페이지 "평가할 팀원"에는 협업 온도 시드의 김민서·이준호만 남는다.
  * 완료 프로젝트도 협업 공간 목록에 보이지만 오래전 합류라 ①·② 아래에 놓인다.
  *
+ * <h3>④ 도우주가 팀장인 모집 중 "캠퍼스 분실물 찾기 서비스" + 지원자 9명</h3>
+ * "매칭 점수가 높아도 팀에 겹치는 사람은 기여도가 낮고, 매칭이 낮아 보여도 팀의 빈 곳을 채우는 사람이 있다"를 보여 주는 프로젝트.
+ * 팀은 도우주(React 3·Java 1·Docker 2) + 주현서 demo-leader(Java 3·Spring Boot 3). 요구 기술은 Java·Spring Boot·React 필수 r2,
+ * Docker 필수 r3, AWS·TypeScript 우대 r2 → 지금 팀 커버리지 79, 빈 곳은 Docker 3·AWS·TypeScript.
+ * <pre>
+ * 지원자        매칭  기여도
+ * 이준호 user02  74    0    ← 매칭 1등이지만 현서와 겹침
+ * 황태준 demo-b  70    0
+ * 김민서 user01  66    0
+ * 강시우 user14  57   33
+ * 박서윤 user03  56    0
+ * 권나연 user20  44   33
+ * 최유진 user05  44   33
+ * 김서연 demo-c  38    0
+ * 신동현 user19  35  100    ← 매칭 꼴찌(분야 INFRA·평일)지만 빈 곳을 전부 채워 기여도 1등 (TypeScript 2를 이 시드에서 추가)
+ * </pre>
+ * 지원은 실제 API와 같은 ApplicationService.apply()로 넣는다 → 도우주에게 "새 지원" 알림도 같이 생긴다.
+ *
  * <p>①이 이미 있으면 다시 만들지 않는다. 단, 체크인은 "이번 주"가 지나면 비어 버리므로
  * 서버를 켤 때마다 이번 주 빈 날을 채운다 (이미 있는 날은 그대로). 할 일 마감일은 처음 넣은 날 기준이라
  * 촬영 전에는 DB를 비우고 다시 넣는 것을 권한다 (docs/demo-checklist.md).
@@ -94,6 +114,7 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
 
     static final String MAIN_TITLE = "캠퍼스 공간 예약 서비스";
     static final String NEW_TEAM_TITLE = "자취방 가구 나눔 앱";
+    static final String RECRUITING_TITLE = "캠퍼스 분실물 찾기 서비스";
 
     /** 시연 계정과 메인 팀 팀원. 순서는 체크인 시각을 흩어 놓는 데만 쓴다 */
     static final List<String> MAIN_MEMBERS = List.of("demo-a", "user06", "user10", "user20", "user27");
@@ -116,6 +137,7 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
     private final TeamService teamService;
     private final NotificationService notificationService;
     private final ReviewService reviewService;
+    private final ApplicationService applicationService;
     private final CollabTemperatureService temperatureService;
     private final TeamLinkRepository linkRepository;
     private final AttendanceRepository attendanceRepository;
@@ -131,7 +153,8 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
         Map<String, User> users = new HashMap<>();
         for (String id : List.of("demo-a", "user06", "user10", "user20", "user27", "user29", "user07",
                 "user12", "user08", "user28", "user26", "user09", "user23", "user30",
-                "user22", "user13", "user19", "user24", "user17", "user15", "user21", "user25")) {
+                "user22", "user13", "user19", "user24", "user17", "user15", "user21", "user25",
+                "demo-leader", "demo-b", "demo-c", "user01", "user02", "user03", "user05", "user14", "user19")) {
             Optional<User> user = userRepository.findByEmail(id + EMAIL_DOMAIN);
             if (user.isEmpty()) {
                 log.info("협업 공간 시드를 건너뜁니다: 시드 계정 {}이 없습니다", id);
@@ -146,6 +169,7 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
             main = mainTeam(users, now);
             newTeam(users, now);
             finishedTeams(users, now);
+            recruitingProject(users, now);
         }
         fillThisWeekCheckIns(main.getId(), users, now);
     }
@@ -399,6 +423,58 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
     private void review(Project project, User reviewer, User reviewee, PraiseKeyword... praises) {
         reviewService.write(reviewer.getId(), project.getId(),
                 new ReviewCreateRequest(reviewee.getId(), Set.of(praises), Set.of()));
+    }
+
+    // ───────────── ④ 모집 중 프로젝트 + 지원자 ─────────────
+
+    private void recruitingProject(Map<String, User> u, LocalDateTime now) {
+        LocalDate today = now.toLocalDate();
+        Project project = Project.builder()
+                .leaderId(u.get("demo-a").getId())
+                .title(RECRUITING_TITLE)
+                .description("학교 곳곳의 분실물을 사진과 위치로 등록하고, 주인이 바로 찾을 수 있게 알려 주는 웹 서비스입니다. "
+                        + "화면은 우주, 서버는 현서가 맡고 있어요. Docker·AWS로 배포를 맡아 줄 팀원과 함께할 개발자를 찾아요.")
+                .fields(Set.of(ProjectField.WEB))
+                .deadline(today.plusDays(7))
+                .startDate(today.plusDays(10))
+                .endDate(today.plusDays(60))
+                .weeklyHours(10)
+                .timeSlots(Set.of(TimeSlot.WEEKEND))
+                .build();
+        project.addRole(FRONTEND, 2);
+        project.addRole(BACKEND, 2);
+        project.addRole(DEVOPS, 1);
+        project.addSkill(skill("Java"), true, 2);
+        project.addSkill(skill("Spring Boot"), true, 2);
+        project.addSkill(skill("React"), true, 2);
+        project.addSkill(skill("Docker"), true, 3);
+        project.addSkill(skill("AWS"), false, 2);
+        project.addSkill(skill("TypeScript"), false, 2);
+        // 목록 순서: 진행 중 팀·새 팀 다음 (목록은 내가 합류한 순서가 최근인 팀이 먼저)
+        open(project, u.get("demo-a"), FRONTEND, now.minusDays(25));
+        join(project, u.get("demo-leader"), BACKEND, now.minusDays(24));
+
+        Long pid = project.getId();
+        // 매칭은 높지만 팀(현서)과 기술이 겹쳐 기여도 0
+        apply(u.get("user02"), pid, BACKEND, "Java·Spring Boot로 서비스를 여러 번 만들어 봤어요. 주 15시간까지 참여할 수 있어요.");
+        apply(u.get("demo-b"), pid, BACKEND, "Spring Boot로 API 서버를 세 번 만들어 봤어요. 분실물 등록·검색 API를 맡고 싶어요.");
+        apply(u.get("user01"), pid, BACKEND, "JPA로 게시판·검색 API를 만들어 봤어요. 분실물 검색 기능을 맡아 보고 싶어요.");
+        apply(u.get("user03"), pid, BACKEND, "Spring은 아직 배우는 중이지만, 주말마다 꾸준히 참여할 수 있어요.");
+        apply(u.get("demo-c"), pid, FRONTEND, "React를 배우고 있어요. 작은 화면부터 맡아서 함께 만들어 보고 싶어요.");
+        // 매칭은 중간, 팀에 없는 TypeScript·AWS를 조금 채움
+        apply(u.get("user14"), pid, FRONTEND, "Next.js와 TypeScript로 화면을 여러 번 만들었어요. 사진 업로드 화면을 맡고 싶어요.");
+        apply(u.get("user20"), pid, DEVOPS, "AWS에 서비스를 올려 본 경험이 있어요. 평일 저녁에 배포 작업을 맡을 수 있어요.");
+        apply(u.get("user05"), pid, BACKEND, "NestJS와 TypeScript를 주로 써요. Spring도 이번에 배워 보고 싶어요.");
+        // 매칭은 가장 낮지만(분야·시간대가 다름) 팀의 빈 곳(Docker 3·AWS·TypeScript)을 전부 채움.
+        // 사용자 시드의 신동현(Docker·Kubernetes·AWS·GitHub Actions)에 TypeScript 2를 더한다 (이 시드가 처음 들어갈 때 한 번만)
+        User shin = u.get("user19");
+        shin.addSkill(skill("TypeScript"), 2);
+        userRepository.saveAndFlush(shin);
+        apply(u.get("user19"), pid, DEVOPS, "Docker·Kubernetes·AWS로 배포 파이프라인을 만들어 봤어요. 배포는 제가 책임질게요.");
+    }
+
+    private void apply(User applicant, Long projectId, SkillCategory role, String motivation) {
+        applicationService.apply(applicant.getId(), projectId, new ApplicationCreateRequest(role, motivation));
     }
 
     // ───────────── 이번 주 체크인 (서버를 켤 때마다) ─────────────

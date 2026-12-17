@@ -1,6 +1,12 @@
 package com.commitmate.backend.collab;
 
+import com.commitmate.backend.application.Application;
+import com.commitmate.backend.application.ApplicationRepository;
+import com.commitmate.backend.application.ApplicationService;
+import com.commitmate.backend.application.ApprovalLocker;
 import com.commitmate.backend.common.JpaAuditingConfig;
+import com.commitmate.backend.project.ProjectService;
+import com.commitmate.backend.project.ProjectStatus;
 import com.commitmate.backend.collab.dto.AttendanceResponse;
 import com.commitmate.backend.collab.dto.TaskResponse;
 import com.commitmate.backend.collab.dto.WorkspaceResponse;
@@ -45,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest
 @Import({JpaAuditingConfig.class, PasswordConfig.class,
         SkillDataInitializer.class, UserDataInitializer.class, ReviewDataInitializer.class, WorkspaceDataInitializer.class,
-        ReviewService.class, CollabTemperatureService.class,
+        ReviewService.class, CollabTemperatureService.class, ProjectService.class, ApplicationService.class, ApprovalLocker.class,
         TeamService.class, UserService.class, SkillService.class, NotificationService.class, WorkspaceService.class,
         WorkspaceDataInitializerTest.ClockConfig.class})
 @DisplayName("협업 공간 시드")
@@ -66,6 +72,7 @@ class WorkspaceDataInitializerTest {
     @Autowired WorkspaceService workspaceService;
     @Autowired NotificationService notificationService;
     @Autowired ReviewService reviewService;
+    @Autowired ApplicationRepository applicationRepository;
     @Autowired MemberAvailabilityRepository availabilityRepository;
     @Autowired TeamTaskRepository taskRepository;
     @Autowired AttendanceRepository attendanceRepository;
@@ -152,7 +159,7 @@ class WorkspaceDataInitializerTest {
     }
 
     @Test
-    @DisplayName("도우주에게 읽지 않은 승인 알림 1개")
+    @DisplayName("도우주에게 읽지 않은 승인 알림 1개 (새 지원 알림은 비동기 알림 리스너가 만들어서 이 테스트에는 없다)")
     void unreadNotification() {
         assertThat(notificationService.countUnread(id("demo-a"))).isEqualTo(1);
     }
@@ -168,7 +175,7 @@ class WorkspaceDataInitializerTest {
 
         assertThat(taskRepository.count()).isEqualTo(tasks);
         assertThat(attendanceRepository.count()).isEqualTo(checkIns);
-        assertThat(workspaceService.getMyWorkspaces(id("demo-a"))).hasSize(7);
+        assertThat(workspaceService.getMyWorkspaces(id("demo-a"))).hasSize(8);
         assertThat(userRepository.findById(id("demo-a")).orElseThrow().getReviewCount()).isEqualTo(16);
     }
 
@@ -191,13 +198,29 @@ class WorkspaceDataInitializerTest {
     }
 
     @Test
-    @DisplayName("협업 공간 목록: 메인 팀 → 팀원인 팀 → 완료된 팀 5개 (완료 팀은 오래전 합류라 아래)")
+    @DisplayName("협업 공간 목록: 메인 팀 → 팀원인 팀 → 모집 중인 내 팀 → 완료된 팀 5개 (완료 팀은 오래전 합류라 아래)")
     void listIncludesFinishedTeams() {
         List<String> titles = workspaceService.getMyWorkspaces(id("demo-a")).stream()
                 .map(w -> w.project().title()).toList();
 
-        assertThat(titles).hasSize(7);
-        assertThat(titles.subList(0, 2))
-                .containsExactly(WorkspaceDataInitializer.MAIN_TITLE, WorkspaceDataInitializer.NEW_TEAM_TITLE);
+        assertThat(titles).hasSize(8);
+        assertThat(titles.subList(0, 3)).containsExactly(WorkspaceDataInitializer.MAIN_TITLE,
+                WorkspaceDataInitializer.NEW_TEAM_TITLE, WorkspaceDataInitializer.RECRUITING_TITLE);
+    }
+
+    @Test
+    @DisplayName("도우주가 팀장인 모집 중 프로젝트: 지원자 9명(백엔드 5·프론트엔드 2·DevOps 2), 모두 대기 중")
+    void recruitingProjectApplicants() {
+        List<Application> applications = applicationRepository.findAll().stream()
+                .filter(a -> a.getProject().getTitle().equals(WorkspaceDataInitializer.RECRUITING_TITLE))
+                .toList();
+
+        assertThat(applications).hasSize(9);
+        assertThat(applications).allSatisfy(a -> {
+            assertThat(a.getStatus().name()).isEqualTo("PENDING");
+            assertThat(a.getProject().getLeaderId()).isEqualTo(id("demo-a"));
+            assertThat(a.getProject().getStatus()).isEqualTo(ProjectStatus.RECRUITING);
+        });
+        assertThat(applications.stream().filter(a -> a.getRole().getRole().name().equals("BACKEND"))).hasSize(5);
     }
 }
