@@ -127,11 +127,12 @@ export default function UserProfilePage() {
     enabled: validId && status === 'authenticated',
     meta: {handlesError: true},
   })
-  // 내 프로필인지 알려고 부른다. 로그인·프로필 편집 화면과 같은 키라 대개 캐시에 있고, 실패하면 버튼만 숨긴다
+  // 내 프로필인지 알려고 부른다 (세션에 userId가 없어서). 로그인·프로필 편집 화면과 같은 키라 대개 캐시에 있고,
+  // 실패하면 버튼만 숨긴다. 잘못된 주소(404 화면)에서는 부를 필요가 없어서 validId도 본다
   const {data: me} = useQuery({
     queryKey: ['users', 'me'],
     queryFn: ({signal}) => fetchMyProfile(signal),
-    enabled: status === 'authenticated',
+    enabled: validId && status === 'authenticated',
     meta: {handlesError: true},
   })
 

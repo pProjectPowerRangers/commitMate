@@ -25,9 +25,10 @@ export function ReviewRequestList() {
   if (isPending) return <Skeleton h={SUMMARY_CARD_MIN_HEIGHT} radius="md" />
   if (isError) return null
 
-  if (data.length === 0) {
-    return (
-      <Card withBorder radius="md" padding="lg" mih={SUMMARY_CARD_MIN_HEIGHT} h="100%" bg="teal.0" style={{ borderColor: 'var(--mantine-color-teal-2)' }}>
+  // 평가할 팀원이 있든 없든 같은 초록 카드에 담고, 안쪽 내용만 바꾼다
+  return (
+    <Card radius="md" padding="lg" mih={SUMMARY_CARD_MIN_HEIGHT} h="100%" bg="teal.0" withBorder style={{ borderColor: 'var(--mantine-color-teal-2)' }}>
+      {data.length === 0 ? (
         <Stack gap={4} justify="center" align="center" h="100%" ta="center">
           <Text fw={600} c="teal.8">
             지금 평가할 팀원이 없어요
@@ -36,43 +37,39 @@ export function ReviewRequestList() {
             프로젝트가 끝나면 14일 동안 함께한 팀원을 평가할 수 있어요.
           </Text>
         </Stack>
-      </Card>
-    )
-  }
-
-  return (
-    <Card radius="md" padding="lg" mih={SUMMARY_CARD_MIN_HEIGHT} h="100%" bg="teal.0" withBorder style={{ borderColor: 'var(--mantine-color-teal-2)' }}>
-      <Stack gap="sm">
-        <Group gap="xs">
-          <Text fw={700} c="teal.8">
-            함께한 팀원을 평가해 주세요
-          </Text>
-          <Badge color="teal" variant="filled" size="sm" circle={data.length < 10}>
-            {data.length}
-          </Badge>
-        </Group>
-        {/*
-          세로로만 스크롤한다. Mantine ScrollArea는 안쪽 상자가 긴 제목만큼 넓어져서 말줄임이 안 되고
-          평가하기 버튼이 스크롤 막대 밑으로 밀려 들어가, 자기 폭만큼 자리를 차지하는 브라우저 기본 스크롤을 쓴다
-        */}
-        <Box mah={LIST_MAX_HEIGHT} style={{ overflowY: 'auto', overflowX: 'hidden' }}>
-          <Stack gap="xs" pr={4}>
-            {data.map((request) => {
-              const deadline = request.reviewDeadline.slice(0, 10)
-              return (
-                <Group key={request.projectId} justify="space-between" wrap="nowrap" gap="sm">
-                  <Text size="sm" truncate>
-                    <b>{request.projectTitle}</b> · 남은 팀원 {request.remaining}명 · {shortDate(deadline)}까지 ({dDayLabel(deadline)})
-                  </Text>
-                  <Button size="xs" color="teal" component={Link} to={`/projects/${request.projectId}/reviews`} style={{ flexShrink: 0 }}>
-                    평가하기
-                  </Button>
-                </Group>
-              )
-            })}
-          </Stack>
-        </Box>
-      </Stack>
+      ) : (
+        <Stack gap="sm">
+          <Group gap="xs">
+            <Text fw={700} c="teal.8">
+              함께한 팀원을 평가해 주세요
+            </Text>
+            <Badge color="teal" variant="filled" size="sm" circle={data.length < 10}>
+              {data.length}
+            </Badge>
+          </Group>
+          {/*
+            세로로만 스크롤한다. Mantine ScrollArea는 안쪽 상자가 긴 제목만큼 넓어져서 말줄임이 안 되고
+            평가하기 버튼이 스크롤 막대 밑으로 밀려 들어가, 자기 폭만큼 자리를 차지하는 브라우저 기본 스크롤을 쓴다
+          */}
+          <Box mah={LIST_MAX_HEIGHT} style={{ overflowY: 'auto', overflowX: 'hidden' }}>
+            <Stack gap="xs" pr={4}>
+              {data.map((request) => {
+                const deadline = request.reviewDeadline.slice(0, 10)
+                return (
+                  <Group key={request.projectId} justify="space-between" wrap="nowrap" gap="sm">
+                    <Text size="sm" truncate>
+                      <b>{request.projectTitle}</b> · 남은 팀원 {request.remaining}명 · {shortDate(deadline)}까지 ({dDayLabel(deadline)})
+                    </Text>
+                    <Button size="xs" color="teal" component={Link} to={`/projects/${request.projectId}/reviews`} style={{ flexShrink: 0 }}>
+                      평가하기
+                    </Button>
+                  </Group>
+                )
+              })}
+            </Stack>
+          </Box>
+        </Stack>
+      )}
     </Card>
   )
 }

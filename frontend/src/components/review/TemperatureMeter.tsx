@@ -3,9 +3,29 @@
 import { Badge, Group, Progress, Stack, Text, Tooltip } from '@mantine/core'
 import { MAX_TEMPERATURE, formatTemperature, temperatureColor } from '../../lib/temperature'
 
-/** 큰 숫자 + 막대. 프로필 화면용 */
-export function TemperatureMeter({ value, fewReviews }: { value: number; fewReviews: boolean }) {
+/**
+ * 큰 숫자 + 막대. 프로필 화면용.
+ * compact: 숫자와 막대를 한 줄에 두고 "기록이 적어요"는 아래 줄로 (마이페이지 요약 카드, D-15)
+ */
+export function TemperatureMeter({ value, fewReviews, compact = false }: { value: number; fewReviews: boolean; compact?: boolean }) {
   const color = temperatureColor(value)
+  if (compact) {
+    return (
+      <Stack gap={4}>
+        <Group gap="xs" wrap="nowrap">
+          <Text fw={700} size="lg" c={color} lh={1} style={{ flexShrink: 0 }}>
+            {formatTemperature(value)}
+          </Text>
+          <Progress value={(value / MAX_TEMPERATURE) * 100} color={color} size="sm" radius="xl" style={{ flex: 1 }} aria-label="협업 온도" />
+        </Group>
+        {fewReviews && (
+          <Text size="xs" c="dimmed">
+            아직 협업 기록이 적어요
+          </Text>
+        )}
+      </Stack>
+    )
+  }
   return (
     <Stack gap={6}>
       <Group gap="xs" align="baseline">

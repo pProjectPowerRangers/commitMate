@@ -3,18 +3,18 @@
 // 아쉬움은 본인에게만 내려오는 값이라도 요약에는 넣지 않는다 (프로필 상세에서만 보여 줌).
 // 화면 폭 전체로 늘이면 왼쪽(이름)과 오른쪽(온도) 사이가 크게 비어서, 한 열로 모은다.
 // 폭은 마이페이지 그리드 칸(반 폭)이 정하고, 옆의 평가 요청 카드와 높이를 맞추려고 칸 높이를 꽉 채운다.
-import { Badge, Button, Card, Group, Progress, Skeleton, Stack, Text } from '@mantine/core'
+import { Badge, Box, Button, Card, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { fetchMyProfile } from '../../api/profile'
 import { fetchTemperature } from '../../api/reviews'
 import { ROLE_LABELS } from '../../constants/labels'
-import { MAX_TEMPERATURE, formatTemperature, temperatureColor } from '../../lib/temperature'
+import { TemperatureMeter } from '../review/TemperatureMeter'
 
 /** 요약·평가 요청 카드가 같이 쓰는 최소 높이 */
 export const SUMMARY_CARD_MIN_HEIGHT = 190
 
-/** 협업 온도 한 줄(라벨·숫자·막대) + 받은 칭찬 배지 */
+/** 협업 온도 한 줄(라벨 + TemperatureMeter compact) + 받은 칭찬 배지 */
 function TemperatureSummary({ userId }: { userId: number }) {
   // 프로필 상세(CollabTemperatureSection)와 같은 키라서 서로 캐시를 나눠 쓴다
   const { data, isPending, isError } = useQuery({
@@ -33,40 +33,35 @@ function TemperatureSummary({ userId }: { userId: number }) {
     )
   }
 
-  const color = temperatureColor(data.temperature)
-
   return (
     <Stack gap={8}>
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs" wrap="nowrap" align="flex-start">
         <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
           협업 온도
         </Text>
-        <Text fw={700} size="lg" c={color} lh={1} style={{ flexShrink: 0 }}>
-          {formatTemperature(data.temperature)}
-        </Text>
-        <Progress
-          value={(data.temperature / MAX_TEMPERATURE) * 100}
-          color={color}
-          size="sm"
-          radius="xl"
-          style={{ flex: 1 }}
-          aria-label="협업 온도"
-        />
+        <Box style={{ flex: 1 }}>
+          <TemperatureMeter value={data.temperature} fewReviews={data.fewReviews} compact />
+        </Box>
       </Group>
-      {data.fewReviews ? (
-        <Text size="xs" c="dimmed">
-          아직 협업 기록이 적어요
-        </Text>
-      ) : (
-        data.topPraises.length > 0 && (
-          <Group gap={6}>
-            {data.topPraises.map((praise) => (
-              <Badge key={praise.code} variant="light" color="teal" tt="none">
-                {praise.label} · {praise.count}
-              </Badge>
-            ))}
-          </Group>
-        )
+      {/*
+        프로필 상세(CollabTemperatureSection)와 같은 기준: 평가가 적어도 받은 칭찬이 있으면 보여 준다.
+        카드 높이를 지키려고 한 줄에만 두고, 넘치면 배지가 줄어들며 글자가 말줄임(…)된다 (전체 문구는 마우스를 올리면 보임)
+      */}
+      {data.topPraises.length > 0 && (
+        <Group gap={6} wrap="nowrap" style={{ overflow: 'hidden' }}>
+          {data.topPraises.map((praise) => (
+            <Badge
+              key={praise.code}
+              variant="light"
+              color="teal"
+              tt="none"
+              title={`${praise.label} · ${praise.count}`}
+              style={{ minWidth: 0, flexShrink: 1 }}
+            >
+              {praise.label} · {praise.count}
+            </Badge>
+          ))}
+        </Group>
       )}
     </Stack>
   )
