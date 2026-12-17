@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
+import { BrandLogo } from '../components/BrandLogo'
 import './landing/landing.css'
 import { CollabSection, RecruitSection, TeamSection, WrapUpSection } from './landing/StepSections'
 
@@ -59,7 +60,7 @@ export default function LandingPage() {
     <div ref={scrollRef} className="lp" onScroll={update}>
       <header className={`lp-header ${top > 8 ? 'scrolled' : ''} ${navOn ? 'nav-on' : ''}`}>
         <Link to="/welcome" className="lp-logo" onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}>
-          Commit<span>Mate</span>
+          <BrandLogo />
         </Link>
         <ol className="lp-steps" aria-label="프로젝트 단계">
           {STEPS.map((label, i) => (

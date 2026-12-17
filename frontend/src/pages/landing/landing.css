@@ -82,13 +82,10 @@
   box-shadow: 0 1px 0 #d6e4fa;
 }
 .lp-logo {
-  font-weight: 800;
-  font-size: 22px;
-  letter-spacing: -0.5px;
-  color: #18212f;
+  display: flex;
+  align-items: center;
   text-decoration: none;
 }
-.lp-logo span { color: #1971c2; }
 .lp-steps,
 .lp-nav {
   opacity: 0;

@@ -2,6 +2,7 @@ import { Anchor, AppShell, Button, Container, Group, Loader, Tooltip } from '@ma
 import { Link, NavLink, Outlet } from 'react-router'
 import { logout, retryRestoreSession } from '../api/auth'
 import { useSession } from '../auth/useSession'
+import { BrandLogo } from '../components/BrandLogo'
 import { NotificationBell } from '../components/NotificationBell'
 import { DevUserSwitcher } from '../dev/DevUserSwitcher'
 
@@ -61,8 +62,8 @@ export function AppLayout() {
         <Container size="lg" h="100%">
           <Group h="100%" justify="space-between" wrap="nowrap">
             <Group gap="lg" wrap="nowrap">
-              <Anchor component={Link} to="/" fw={700} fz="lg" underline="never">
-                CommitMate
+              <Anchor component={Link} to="/" underline="never" aria-label="CommitMate 홈">
+                <BrandLogo />
               </Anchor>
               <Group gap={4} wrap="nowrap">
                 <NavButton to="/" label="프로젝트 찾기" />
