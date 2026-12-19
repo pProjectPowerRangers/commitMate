@@ -47,8 +47,7 @@ const TIME_SLOT_KEYS = Object.keys(TIME_SLOT_LABELS) as TimeSlot[]
 // 협업 방식 고르기 선택지 (사용자 테스트 반영). 라벨 표에서 [값, 글자] 목록을 만든다
 const GOAL_OPTIONS = (Object.keys(COLLAB_GOAL_LABELS) as CollabGoal[]).map((value) => ({value, label: COLLAB_GOAL_LABELS[value]}))
 const MEETING_OPTIONS = (Object.keys(MEETING_STYLE_LABELS) as MeetingStyle[]).map((value) => ({value, label: MEETING_STYLE_LABELS[value]}))
-const URL_PREFIX = /^https?:\/\//   // 포트폴리오 주소는 http:// 또는 https://로 시작해야 한다
-const ROLE_KEYS = Object.keys(ROLE_LABELS) as SkillCategory[]
+const URL_PREFIX = /^https:\/\//   // 포트폴리오 주소는 https://로 시작해야 한다 (프로필·지원자 상세는 https:// 주소만 링크로 보여 줘서)const ROLE_KEYS = Object.keys(ROLE_LABELS) as SkillCategory[]
 
 type SkillRow = { skillId: number; name: string; category: SkillCategory; level: number }
 
@@ -109,7 +108,7 @@ function validate(form: FormState): FormErrors {
 
   const portfolio = form.portfolioUrl.trim()   // 비워도 되지만, 적었다면 링크 형식이어야 누를 수 있다
   if (portfolio !== '' && !URL_PREFIX.test(portfolio)) {
-    errors.portfolioUrl = 'http:// 또는 https://로 시작하는 주소를 입력해 주세요.'
+    errors.portfolioUrl = 'https://로 시작하는 주소를 입력해 주세요.'
   }
 
   return errors
