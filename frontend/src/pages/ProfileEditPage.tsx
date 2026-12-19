@@ -22,10 +22,10 @@ import { notifications } from '@mantine/notifications'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { fetchMyProfile, type Profile, type ProfileUpdateRequest, searchSkills, updateMyProfile } from '../api/profile'
+import { type CollabGoal, fetchMyProfile, type MeetingStyle, type Profile, type ProfileUpdateRequest, searchSkills, updateMyProfile } from '../api/profile'
 import type { ProjectField, SkillCategory, TimeSlot } from '../api/projects'
 import { PageLoader } from '../components/PageLoader'
-import { FIELD_OPTIONS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
+import { COLLAB_GOAL_LABELS, FIELD_OPTIONS, MEETING_STYLE_LABELS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
 import { LEVEL_EXAMPLES, LEVEL_LABELS, LEVEL_OPTIONS } from '../constants/levels'
 
 // 서버(ProfileUpdateRequest)와 같은 제한
@@ -44,6 +44,10 @@ const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as SkillCategory[]).map((role) =>
   label: ROLE_LABELS[role]
 }))
 const TIME_SLOT_KEYS = Object.keys(TIME_SLOT_LABELS) as TimeSlot[]
+// 협업 방식 고르기 선택지 (사용자 테스트 반영). 라벨 표에서 [값, 글자] 목록을 만든다
+const GOAL_OPTIONS = (Object.keys(COLLAB_GOAL_LABELS) as CollabGoal[]).map((value) => ({value, label: COLLAB_GOAL_LABELS[value]}))
+const MEETING_OPTIONS = (Object.keys(MEETING_STYLE_LABELS) as MeetingStyle[]).map((value) => ({value, label: MEETING_STYLE_LABELS[value]}))
+const URL_PREFIX = /^https?:\/\//   // 포트폴리오 주소는 http:// 또는 https://로 시작해야 한다
 const ROLE_KEYS = Object.keys(ROLE_LABELS) as SkillCategory[]
 
 type SkillRow = { skillId: number; name: string; category: SkillCategory; level: number }
@@ -53,6 +57,9 @@ type FormState = {
   grade: string | null // Select 값은 문자열('1'~'6')
   intro: string
   githubUrl: string
+  portfolioUrl: string // 아래 세 칸은 사용자 테스트 반영
+  collabGoal: CollabGoal | null
+  meetingStyle: MeetingStyle | null
   preferredRole: SkillCategory | null
   weeklyHours: number | string // NumberInput은 비우면 ''를 준다
   timeSlots: TimeSlot[]
@@ -69,6 +76,9 @@ function toForm(profile: Profile): FormState {
     grade: profile.grade === null ? null : String(profile.grade),
     intro: profile.intro ?? '',
     githubUrl: profile.githubUrl ?? '',
+    portfolioUrl: profile.portfolioUrl ?? '',
+    collabGoal: profile.collabGoal,
+    meetingStyle: profile.meetingStyle,
     preferredRole: profile.preferredRole,
     weeklyHours: profile.weeklyHours ?? '',
     timeSlots: profile.timeSlots,
@@ -97,6 +107,11 @@ function validate(form: FormState): FormErrors {
     errors.githubUrl = `${GITHUB_PREFIX}아이디 형식으로 입력해 주세요.`
   }
 
+  const portfolio = form.portfolioUrl.trim()   // 비워도 되지만, 적었다면 링크 형식이어야 누를 수 있다
+  if (portfolio !== '' && !URL_PREFIX.test(portfolio)) {
+    errors.portfolioUrl = 'http:// 또는 https://로 시작하는 주소를 입력해 주세요.'
+  }
+
   return errors
 }
 
@@ -119,6 +134,9 @@ function toRequest(form: FormState): ProfileUpdateRequest {
     interests: form.interests,
     // PUT은 통째로 바꾸는 요청이라, 기술을 빼고 보내면 서버에서 기술이 전부 지워진다
     skills: form.skills.map((skill) => ({skillId: skill.skillId, level: skill.level})),
+    portfolioUrl: emptyToNull(form.portfolioUrl),
+    collabGoal: form.collabGoal,
+    meetingStyle: form.meetingStyle,
   }
 }
 
@@ -373,6 +391,37 @@ function ProfileForm({profile}: { profile: Profile }) {
                 ))}
               </Group>
             </Checkbox.Group>
+          </Group>
+        </Section>
+
+        {/* 팀장이 기술 레벨 말고도 작업 이력과 협업 방식을 보고 고를 수 있게 (12/19 사용자 테스트 반영). 모두 선택 입력 */}
+        <Section title="작업 이력·협업 방식">
+          <TextInput
+            label="포트폴리오"
+            description="노션·블로그 등 작업 이력을 볼 수 있는 링크 (선택)"
+            placeholder="https://"
+            maxLength={GITHUB_MAX}
+            value={form.portfolioUrl}
+            onChange={(event) => set('portfolioUrl', event.currentTarget.value)}
+            error={errors.portfolioUrl}
+          />
+          <Group grow align="flex-start">
+            <Select
+              label="팀 프로젝트 목표"
+              placeholder="선택"
+              data={GOAL_OPTIONS}
+              clearable
+              value={form.collabGoal}
+              onChange={(value) => set('collabGoal', value as CollabGoal | null)}
+            />
+            <Select
+              label="선호 회의 방식"
+              placeholder="선택"
+              data={MEETING_OPTIONS}
+              clearable
+              value={form.meetingStyle}
+              onChange={(value) => set('meetingStyle', value as MeetingStyle | null)}
+            />
           </Group>
         </Section>
 

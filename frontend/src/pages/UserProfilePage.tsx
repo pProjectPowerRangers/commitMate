@@ -7,7 +7,7 @@ import { useSession } from '../auth/useSession'
 import { PageLoader } from '../components/PageLoader'
 import { CollabTemperatureSection } from '../components/review/CollabTemperatureSection'
 import { ServerUnavailable } from '../components/ServerUnavailable'
-import { FIELD_LABELS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
+import { COLLAB_GOAL_LABELS, FIELD_LABELS, MEETING_STYLE_LABELS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
 import { LEVEL_LABELS } from '../constants/levels'
 import NotFoundPage from './NotFoundPage'
 
@@ -48,11 +48,19 @@ function ProfileView({profile, isMine}: { profile: Profile; isMine: boolean }) {
         )}
         {profile.intro && <Text>{profile.intro}</Text>}
         {/* 사용자가 입력한 주소라서 https:// 로 시작할 때만 링크로 만든다 (javascript: 같은 주소 차단) */}
-        {profile.githubUrl?.startsWith('https://') && (
-          <Anchor href={profile.githubUrl} target="_blank" rel="noopener noreferrer" size="sm">
-            GitHub
-          </Anchor>
-        )}
+        <Group gap="md">
+          {profile.githubUrl?.startsWith('https://') && (
+            <Anchor href={profile.githubUrl} target="_blank" rel="noopener noreferrer" size="sm">
+              GitHub
+            </Anchor>
+          )}
+          {/* 포트폴리오도 GitHub과 같은 이유로 https:// 일 때만 링크로 (사용자 테스트 반영) */}
+          {profile.portfolioUrl?.startsWith('https://') && (
+            <Anchor href={profile.portfolioUrl} target="_blank" rel="noopener noreferrer" size="sm">
+              포트폴리오
+            </Anchor>
+          )}
+        </Group>
       </Stack>
 
       <Section title="협업 온도">
@@ -96,6 +104,19 @@ function ProfileView({profile, isMine}: { profile: Profile; isMine: boolean }) {
           <Text size="sm">
             주 {profile.weeklyHours}시간
             {profile.timeSlots.length > 0 && ` · ${profile.timeSlots.map((slot) => TIME_SLOT_LABELS[slot]).join(', ')}`}
+          </Text>
+        )}
+      </Section>
+
+      {/* 협업 방식 (사용자 테스트 반영). 둘 다 비어 있으면 안내 문구 */}
+      <Section title="협업 방식">
+        {profile.collabGoal === null && profile.meetingStyle === null ? (
+          <Empty>아직 입력하지 않았어요</Empty>
+        ) : (
+          <Text size="sm">
+            {profile.collabGoal && `목표: ${COLLAB_GOAL_LABELS[profile.collabGoal]}`}
+            {profile.collabGoal && profile.meetingStyle && ' · '}
+            {profile.meetingStyle && `회의: ${MEETING_STYLE_LABELS[profile.meetingStyle]}`}
           </Text>
         )}
       </Section>
