@@ -9,6 +9,12 @@ const delay = (s: number): CSSProperties => ({ animationDelay: `${s}s` })
 type SectionProps = { on: boolean }
 const secClass = (on: boolean, extra = '') => `lp-sec lp-snap ${extra} ${on ? 'on' : ''}`
 
+const TERMS = [
+  { term: '팀 밸런스', desc: '요구 기술마다 우리 팀이 어디까지 채웠는지 한눈에 봐요' },
+  { term: '매칭 점수', desc: '지원자가 프로젝트 조건과 얼마나 맞는지 나타내요' },
+  { term: '팀 기여도', desc: '합류했을 때 팀의 빈 곳을 얼마나 채우는지 미리 계산해요' },
+]
+
 const BALANCE = [
   { name: 'Spring Boot', w: 75, req: 75, ok: true, label: '충족' },
   { name: 'React', w: 25, req: 75, ok: false, label: '부족 · Lv.1 / 3' },
@@ -24,14 +30,21 @@ export function RecruitSection({ on, index }: SectionProps & { index: number }) 
           <h2 className="lp-up lp-h2" style={delay(0.1)}>
             팀의 빈 곳을 보고,
             <br />
-            채워 줄 사람을 찾아요
+            우리 팀에서 꼭 필요한 사람을 찾아요
           </h2>
           <p className="lp-up lp-lead" style={delay(0.2)}>
             요구 기술과 지금 팀의 레벨을 비교해 부족한 곳을 보여 주고,
             <br />그 빈 곳을 채워 줄 지원자를 먼저 추천해요.
-            <br />
-            우리 팀에서 꼭 필요한 사람을 뽑을 수 있어요.
           </p>
+          {/* 화면에 나오는 세 지표의 뜻 (docs/algorithm.md 정의). 점수는 판단을 돕는 지표라 평가하는 말투를 피한다 */}
+          <dl className="lp-terms">
+            {TERMS.map((t, i) => (
+              <div key={t.term} className="lp-up" style={delay(0.3 + i * 0.1)}>
+                <dt>{t.term}</dt>
+                <dd>{t.desc}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
         <div className="lp-up lp-col lp-card lp-visual" style={delay(0.2)}>
           <p className="lp-card-title">팀 밸런스</p>
@@ -92,6 +105,9 @@ export function RecruitSection({ on, index }: SectionProps & { index: number }) 
             <div>
               <p style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
                 지원자 A <span style={{ fontSize: 13, fontWeight: 500, color: '#4A5568' }}>FRONTEND · 추천</span>
+              </p>
+              <p className="lp-num" style={{ margin: '4px 0 0', fontSize: 14, color: '#1971C2' }}>
+                <b>기여도 87</b> <span style={{ color: '#4A5568' }}>· 매칭 62</span>
               </p>
               <p style={{ margin: '4px 0 0', fontSize: 14, color: '#4A5568' }}>React 빈 곳을 요구 레벨까지 채워 줘요</p>
             </div>
