@@ -1,6 +1,6 @@
 {
   "applicationId": 301,
-  "applicant": { "userId": 41, "nickname": "지원자B", "temperature": 36.5 },
+  "applicant": { "userId": 41, "nickname": "지원자B", "temperature": 36.5, "reviewCount": 0 },
   "role": { "roleId": 22, "code": "FRONTEND", "name": "프론트엔드", "remaining": 1 },
   "status": "PENDING",
   "appliedAt": "2026-11-30T14:10:00+09:00",

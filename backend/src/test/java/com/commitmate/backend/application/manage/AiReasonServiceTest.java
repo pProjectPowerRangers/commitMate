@@ -79,7 +79,7 @@ class AiReasonServiceTest {
     private static ApplicantDetailResponse detail(ApplicantDetailResponse.Coverage coverage, Integer contribution) {
         return new ApplicantDetailResponse(
                 301L,
-                new ApplicantDetailResponse.Applicant(41L, "지원자B", null),
+                new ApplicantDetailResponse.Applicant(41L, "지원자B", null, null, null, null, null, null, null),
                 new ApplicantDetailResponse.Role(22L, "FRONTEND", "프론트엔드", 1),
                 coverage == null ? ApplicationStatus.APPROVED : ApplicationStatus.PENDING,
                 OffsetDateTime.parse("2026-12-12T10:00:00+09:00"),

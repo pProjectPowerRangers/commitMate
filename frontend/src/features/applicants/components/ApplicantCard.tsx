@@ -33,6 +33,10 @@ function Metric({ label, value, hint }: { label: string; value: string; hint: st
 export function ApplicantCard({ projectId, item, onOpen }: Props) {
   const status = STATUS_BADGE[item.status]
   const { summary } = item
+  // 추천 이유 한 줄: 이 사람이 팀에 없던 필수 기술을 채우면(fills) 그 기술 이름을 모아 문장으로 만든다.
+  // 상세 서랍을 열어야만 이유가 보여서, 카드에서도 바로 보이게 했다 (사용자 테스트 반영)
+  const filled = summary.requiredHave.filter((skill) => skill.fills).map((skill) => skill.name)
+  const reason = filled.length > 0 ? `팀에 없는 ${filled.join(', ')} 기술을 채워요` : null
 
   return (
     <Card withBorder radius="md" padding="md" style={{ cursor: 'pointer' }} onClick={() => onOpen(item.applicationId)}> {/*카드 아무 데나 누르면 → 부모가 준 onOpen에 지원서 번호를 넘김*/}
@@ -41,7 +45,7 @@ export function ApplicantCard({ projectId, item, onOpen }: Props) {
           <Group gap="xs">
             <Text fw={600}>{item.applicant.nickname}</Text>
             <Badge variant="light">{ROLE_LABELS[item.role.code]}</Badge>  {/* 서버가 준 "FRONTEND"를 표에서 찾아 "프론트엔드"로 바꿈 */}
-            {item.applicant.temperature !== null && <TemperatureBadge value={item.applicant.temperature} />}  {/* 협업 온도(B-8). 점수엔 안 넣고 표시만 */}
+            {item.applicant.temperature !== null && <TemperatureBadge value={item.applicant.temperature} reviewCount={item.applicant.reviewCount} />}  {/* 협업 온도(B-8). 점수엔 안 넣고 표시만 */}
             {item.status !== 'PENDING' && (   // 검토 중이 아니면 "승인"/"거절" 테두리 배지를 보여줌.
               <Badge variant="outline" color={status.color}>
                 {status.label}
@@ -53,6 +57,12 @@ export function ApplicantCard({ projectId, item, onOpen }: Props) {
               </Badge>
             ))}
           </Group>
+
+          {reason && (   // 채우는 기술이 없으면 이 줄은 안 보인다
+            <Text size="sm" fw={600} c="teal.8">
+              추천 이유: {reason}
+            </Text>
+          )}
 
           {/* 기술 요약: 필수 보유(팀을 채우면 굵게) · 시간대 · 필수 미보유 */}
           <Group gap={6}>

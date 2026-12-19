@@ -273,6 +273,7 @@ class ApplicantManageServiceTest {
             assertThat(res.role().remaining()).isEqualTo(1);
             assertThat(res.motivation()).isEqualTo("같이 하고 싶어요");
             assertThat(res.applicant().temperature()).isEqualTo(36.5);   // 협업 온도(B-8): 평가 전 기본값
+            assertThat(res.applicant().reviewCount()).isZero();          // 받은 평가 수: 아직 0건 → 36.5℃가 기본값임을 알 수 있다
             assertThat(res.skills()).extracting(ApplicantDetailResponse.SkillRow::name, ApplicantDetailResponse.SkillRow::effect)
                     .containsExactly(
                             tuple("React", SkillEffect.FILLS),

@@ -55,6 +55,7 @@ export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Pro
               <Text size="sm" c="dimmed">
                 {ROLE_LABELS[data.role.code]} 지원 · 남은 자리 {data.role.remaining} · {formatAppliedAt(data.appliedAt)}
                 {data.applicant.temperature !== null && ` · 협업 온도 ${formatTemperature(data.applicant.temperature)}`}
+                {data.applicant.reviewCount !== null && ` (평가 ${data.applicant.reviewCount}건)`}  {/* 평가 수를 같이 보여 줘야 36.5℃가 기본값인지 알 수 있다 */}
               </Text>
             </Stack>
             {data.status === 'PENDING' && (
@@ -158,7 +159,7 @@ export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Pro
 
           <Divider />
           <Text size="xs" c="dimmed">
-            점수는 참고용이며 실력 평가가 아닙니다.
+            기여도는 우리 팀 빈칸을 채우는 정도이며 실력 점수가 아닙니다.
           </Text>
         </Stack>
       )}

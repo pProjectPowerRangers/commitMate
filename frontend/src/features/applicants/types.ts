@@ -34,7 +34,8 @@ export interface SkillSummary {
 export interface ApplicantListItem {
   applicationId: number
   /** temperature: 협업 온도(B-8), 사용자 정보가 없으면 null */
-  applicant: { userId: number; nickname: string; temperature: number | null }   // 객체 안에 객체
+  /** reviewCount: 받은 평가 수, 사용자 정보가 없으면 null */
+  applicant: { userId: number; nickname: string; temperature: number | null; reviewCount: number | null }   // 객체 안에 객체
   /** code는 역할 enum("FRONTEND"). 화면 글자는 ROLE_LABELS[code]로 (name은 서버가 붙여 준 한국어, 예비용) */
   role: { roleId: number; code: SkillCategory; name: string }
   status: ApplicationStatus
@@ -76,7 +77,7 @@ export interface SkillComparison {
 // 뺀 두 칸을 칸이 더 많은 버전으로 다시 넣음 + 상세에만 있는 칸을 더함
 export interface ApplicantDetail extends Omit<ApplicantListItem, 'applicant' | 'role'> {
   /** temperature: 협업 온도(B), 기록 없으면 null */
-  applicant: { userId: number; nickname: string; temperature: number | null }
+  applicant: { userId: number; nickname: string; temperature: number | null; reviewCount: number | null }
   /** remaining: 그 역할 남은 자리 */
   role: { roleId: number; code: SkillCategory; name: string; remaining: number }
   motivation: string
