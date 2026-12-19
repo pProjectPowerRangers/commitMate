@@ -13,6 +13,9 @@ public record ProfileResponse(
         Integer grade,
         String intro,
         String githubUrl,
+        String portfolioUrl,        // 포트폴리오 주소 (12/19 사용자 테스트 반영)
+        CollabGoal collabGoal,      // 팀 프로젝트 목표
+        MeetingStyle meetingStyle,  // 선호 회의 방식
         SkillCategory preferredRole,
         Integer weeklyHours,
         List<TimeSlot> timeSlots,
@@ -44,6 +47,9 @@ public record ProfileResponse(
                 user.getGrade(),
                 user.getIntro(),
                 user.getGithubUrl(),
+                user.getPortfolioUrl(),
+                user.getCollabGoal(),
+                user.getMeetingStyle(),
                 user.getPreferredRole(),
                 user.getWeeklyHours(),
                 user.getTimeSlots().stream().sorted().toList(),

@@ -113,6 +113,25 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("포트폴리오 주소·목표·회의 방식을 저장하면 다시 조회해도 그대로다 (사용자 테스트 반영)")
+    void saveCollaboration() {
+        ProfileUpdateRequest base = request(List.of(new SkillLevel(java.getId(), 3)));
+        // record는 값을 못 바꿔서, 기본 요청을 복사하면서 마지막 세 칸만 채운 새 요청을 만든다
+        ProfileUpdateRequest withCollab = new ProfileUpdateRequest(
+                base.major(), base.grade(), base.intro(), base.githubUrl(),
+                base.preferredRole(), base.weeklyHours(), base.timeSlots(), base.interests(), base.skills(),
+                "https://notion.so/me", CollabGoal.PORTFOLIO, MeetingStyle.ONLINE);
+
+        userService.updateProfile(userId, withCollab);
+        flushAndClear();
+
+        ProfileResponse profile = userService.getProfile(userId);
+        assertThat(profile.portfolioUrl()).isEqualTo("https://notion.so/me");
+        assertThat(profile.collabGoal()).isEqualTo(CollabGoal.PORTFOLIO);
+        assertThat(profile.meetingStyle()).isEqualTo(MeetingStyle.ONLINE);
+    }
+
+    @Test
     @DisplayName("기술이 0개면 저장은 되지만 프로필 미완성이다")
     void noSkillsMeansIncomplete() {
         userService.updateProfile(userId, request(List.of()));
@@ -127,7 +146,7 @@ class UserServiceTest {
                 "컴퓨터공학과", 3, "백엔드 공부 중", null,
                 SkillCategory.BACKEND, 10,
                 Set.of(TimeSlot.WEEKEND), Set.of(ProjectField.WEB),
-                skills);
+                skills, null, null, null);   // 포트폴리오·목표·회의 방식은 선택 입력
     }
 
 

@@ -2,6 +2,12 @@
 import { api } from './client'
 import type { ProjectField, SkillCategory, TimeSlot } from './projects'
 
+/** 팀 프로젝트 목표 (12/19 사용자 테스트 반영). 화면 글자는 COLLAB_GOAL_LABELS */
+export type CollabGoal = 'COMPLETE' | 'PORTFOLIO' | 'AWARD'
+
+/** 선호 회의 방식 (12/19 사용자 테스트 반영). 화면 글자는 MEETING_STYLE_LABELS */
+export type MeetingStyle = 'OFFLINE' | 'ONLINE' | 'HYBRID'
+
 /** 기술 하나 (GET /api/skills 응답의 한 줄) */
 export type SkillOption = {
     id: number
@@ -25,6 +31,9 @@ export type Profile = {
     grade: number | null
     intro: string | null
     githubUrl: string | null
+    portfolioUrl: string | null // 포트폴리오 주소 (사용자 테스트 반영)
+    collabGoal: CollabGoal | null // 팀 프로젝트 목표
+    meetingStyle: MeetingStyle | null // 선호 회의 방식
     preferredRole: SkillCategory | null
     weeklyHours: number | null // 가입 직후엔 null
     timeSlots: TimeSlot[]
@@ -44,6 +53,9 @@ export type ProfileUpdateRequest = {
     timeSlots: TimeSlot[] // 1개 이상 필수
     interests: ProjectField[]
     skills: { skillId: number; level: number }[] // 최대 20개
+    portfolioUrl: string | null // 아래 세 칸은 선택 입력 (사용자 테스트 반영)
+    collabGoal: CollabGoal | null
+    meetingStyle: MeetingStyle | null
 }
 
 /** 내 프로필 조회. 로그인 안 했으면 401 */

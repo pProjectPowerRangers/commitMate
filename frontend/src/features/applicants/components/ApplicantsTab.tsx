@@ -75,7 +75,8 @@ export function ApplicantsTab({ projectId }: { projectId: number }) {   // React
       ))}
 
       <Text size="xs" c="dimmed" ta="center">
-        점수는 참고용이며 실력 평가가 아닙니다.
+        {/* "참고용"만으로는 실력 서열처럼 느껴진다는 의견이 있어서, 기여도가 무엇인지를 직접 설명한다 (사용자 테스트 반영) */}
+        기여도는 우리 팀 빈칸을 채우는 정도이며 실력 점수가 아닙니다.
       </Text>
 
       <ApplicantDetailDrawer projectId={projectId} applicationId={openId} onClose={() => setOpenId(null)} />

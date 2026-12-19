@@ -44,7 +44,13 @@ public record ProfileUpdateRequest(
 
         @NotNull(message = "보유 기술 목록을 보내 주세요")
         @Size(max = 20, message = "기술은 20개까지 등록할 수 있습니다")
-        List<@Valid SkillLevel> skills
+        List<@Valid SkillLevel> skills,
+
+        // 아래 세 칸은 12/19 사용자 테스트 반영. 모두 선택 입력이라 비워도 된다
+        @Size(max = 200, message = "포트폴리오 주소는 200자 이내로 입력해 주세요")
+        String portfolioUrl,
+        CollabGoal collabGoal,      // 팀 프로젝트 목표
+        MeetingStyle meetingStyle   // 선호 회의 방식
 ) {
 
     /** 기술 하나 + 레벨 */

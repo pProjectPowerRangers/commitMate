@@ -20,6 +20,7 @@ import { fetchMyProfile } from '../api/profile'
 import { fetchProject, type ProjectDetail, type TeamMember } from '../api/projects'
 import { useSession } from '../auth/useSession'
 import { PageLoader } from '../components/PageLoader'
+import { ProjectQuestions } from '../components/project/ProjectQuestions'
 import { SkillBadges } from '../components/project/SkillBadges'
 import { ApplyModal } from '../features/applications/ApplyModal'
 import { MyMatchCard } from '../features/my-match/MyMatchCard'
@@ -298,6 +299,15 @@ export default function ProjectDetailPage() {
 
             <Section title={`현재 팀 구성 (${project.members.length}명)`}>
               <MemberList members={project.members} />
+            </Section>
+
+            {/* 지원 전 질문 (12/19 사용자 테스트 반영). 내 정보를 다 불러온 로그인 사용자 중 팀장이 아니면 질문할 수 있다 */}
+            <Section title="지원 전 질문">
+              <ProjectQuestions
+                projectId={project.id}
+                canAsk={status === 'authenticated' && me !== undefined && !isLeader}
+                isLeader={isLeader}
+              />
             </Section>
           </Stack>
         </Grid.Col>

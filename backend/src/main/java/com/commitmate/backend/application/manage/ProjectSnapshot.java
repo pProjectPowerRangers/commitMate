@@ -5,6 +5,8 @@ import com.commitmate.backend.matching.Availability;
 import com.commitmate.backend.matching.MatchingService;
 import com.commitmate.backend.matching.SkillRequirement;
 import com.commitmate.backend.project.Project;
+import com.commitmate.backend.user.CollabGoal;
+import com.commitmate.backend.user.MeetingStyle;
 import com.commitmate.backend.user.User;
 
 import java.util.HashMap;
@@ -36,10 +38,14 @@ record ProjectSnapshot(Project project,
      */
     record Member(Long userId, String nickname, Map<Long, Integer> skills, Map<Long, String> skillNames,
                   Availability availability, Set<String> interests,   // interests = 지원자의 관심 분야("WEB" 등). 이게 있어야 매칭 점수의 관심 분야 20%가 0이 아니게 계산된다
-                  Double temperature) {   // 협업 온도(B-8). 카드·상세에 표시만 하고 점수엔 안 넣는다. 사용자 행이 없으면 null
+                  Double temperature,     // 협업 온도(B-8). 카드·상세에 표시만 하고 점수엔 안 넣는다. 사용자 행이 없으면 null
+                  Integer reviewCount,    // 받은 평가 수(아래 줄 설명 참고)
+                  String githubUrl, String portfolioUrl,          // 작업 이력 링크 (사용자 테스트 반영). 표시만
+                  CollabGoal collabGoal, MeetingStyle meetingStyle) {  // 협업 방식 (사용자 테스트 반영). 표시만, 점수엔 안 넣음
+            // reviewCount: 받은 평가 수. 온도 옆에 "(평가 0건)"처럼 보여 줘서 기본값 36.5℃와 좋은 평가를 구분한다. 사용자 행이 없으면 null
 
         static Member of(Long userId, User user) {
-            if (user == null) return new Member(userId, null, Map.of(), Map.of(), new Availability(null, Set.of()), Set.of(), null);  // 사용자가 없으면(시드·테스트) null 대신 빈 값으로 채운다 → 계산할 때 NPE 없이 기술·관심 분야 0개, 0점으로 처리
+            if (user == null) return new Member(userId, null, Map.of(), Map.of(), new Availability(null, Set.of()), Set.of(), null, null, null, null, null, null);  // 사용자가 없으면(시드·테스트) null 대신 빈 값으로 채운다 → 계산할 때 NPE 없이 기술·관심 분야 0개, 0점으로 처리
             Map<Long, Integer> skills = new HashMap<>();
             Map<Long, String> names = new HashMap<>();
             user.getSkills().forEach(us -> {        // skills·skill은 fetch join으로 이미 읽어 둠 → 추가 SELECT 없음
@@ -51,7 +57,8 @@ record ProjectSnapshot(Project project,
             Set<String> interests = user.getInterests().stream().map(ProjectField::name).collect(Collectors.toUnmodifiableSet());   // 사용자의 관심 분야 꺼냄 >> 하나씩 흘려보낼 준비 >> enum을 이름 문자열로 바꿈 >> 다시 Set으로 모음.
             return new Member(userId, user.getName(), Map.copyOf(skills), Map.copyOf(names),
                     new Availability(user.getWeeklyHours(), user.getTimeSlots()), interests,
-                    user.getTemperature().doubleValue());
+                    user.getTemperature().doubleValue(), user.getReviewCount(),
+                    user.getGithubUrl(), user.getPortfolioUrl(), user.getCollabGoal(), user.getMeetingStyle());
         }
     }
 

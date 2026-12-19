@@ -425,35 +425,50 @@ function ProjectForm({
               </Group>
             </Chip.Group>
           </Input.Wrapper>
-          <Group grow align="flex-start">
+          {/* 모집 마감일과 활동 기간을 서로 다른 상자로 나눈다.
+              한 줄에 날짜 칸 3개가 나란히 있으면 헷갈린다는 의견이 있었다 (사용자 테스트 반영) */}
+          <Paper withBorder p="sm" radius="md">
+            <Text size="sm" fw={600}>모집</Text>
+            <Text size="xs" c="dimmed" mb={6}>
+              이날까지 지원을 받아요
+            </Text>
             <TextInput
               type="date"
               label="모집 마감일"
+              maw={240}
               min={toDateString()}
               value={form.deadline}
               onChange={(event) => set('deadline', event.currentTarget.value)}
               error={errors.deadline}
               withAsterisk
             />
-            <TextInput
-              type="date"
-              label="시작일"
-              min={form.deadline || toDateString()}
-              value={form.startDate}
-              onChange={(event) => set('startDate', event.currentTarget.value)}
-              error={errors.startDate}
-              withAsterisk
-            />
-            <TextInput
-              type="date"
-              label="종료일"
-              min={form.startDate || form.deadline || toDateString()}
-              value={form.endDate}
-              onChange={(event) => set('endDate', event.currentTarget.value)}
-              error={errors.endDate}
-              withAsterisk
-            />
-          </Group>
+          </Paper>
+          <Paper withBorder p="sm" radius="md">
+            <Text size="sm" fw={600}>활동 기간</Text>
+            <Text size="xs" c="dimmed" mb={6}>
+              팀이 실제로 함께 일하는 기간이에요. 모집 마감일 이후로 골라 주세요
+            </Text>
+            <Group grow align="flex-start">
+              <TextInput
+                type="date"
+                label="시작일"
+                min={form.deadline || toDateString()}
+                value={form.startDate}
+                onChange={(event) => set('startDate', event.currentTarget.value)}
+                error={errors.startDate}
+                withAsterisk
+              />
+              <TextInput
+                type="date"
+                label="종료일"
+                min={form.startDate || form.deadline || toDateString()}
+                value={form.endDate}
+                onChange={(event) => set('endDate', event.currentTarget.value)}
+                error={errors.endDate}
+                withAsterisk
+              />
+            </Group>
+          </Paper>
           <Group grow align="flex-start">
             <NumberInput
               label="주당 활동 시간"
