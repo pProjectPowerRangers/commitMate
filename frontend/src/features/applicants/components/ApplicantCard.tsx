@@ -71,6 +71,11 @@ export function ApplicantCard({ projectId, item, onOpen }: Props) {
                 {skill.name}
               </Badge>
             ))}
+            {item.applicant.weeklyHours !== null && (   // 주당 가능 시간 (사용자 테스트 반영)
+              <Badge size="sm" color="gray" variant="light">
+                주 {item.applicant.weeklyHours}시간
+              </Badge>
+            )}
             {summary.slotMatch && (   // 시간대가 하나라도 겹치면 "시간대 일치" 초록 태그
               <Badge size="sm" color="teal" variant="light">
                 시간대 일치

@@ -1,8 +1,8 @@
 // 지원자 상세 (오른쪽 서랍): 동기, 점수 내역, 커버리지 전→후, 기술별 3색 막대, 그 밖의 보유 기술, 추천 이유 전부.
-import { Alert, Badge, Divider, Drawer, Group, List, Loader, Stack, Text } from '@mantine/core'
+import { Alert, Anchor, Badge, Divider, Drawer, Group, List, Loader, Stack, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { formatTemperature } from '../../../lib/temperature'
-import { ROLE_LABELS } from '../../../constants/labels'
+import { COLLAB_GOAL_LABELS, MEETING_STYLE_LABELS, ROLE_LABELS } from '../../../constants/labels'
 import { EFFECT_STYLE, STATUS_BADGE, formatAppliedAt } from '../labels'
 import { useApplicantAiReason, useApplicantDetail } from '../queries'
 import { DecisionButtons } from './DecisionButtons'
@@ -69,6 +69,35 @@ export function ApplicantDetailDrawer({ projectId, applicationId, onClose }: Pro
               />
             )}
           </Group>
+
+          {/* 작업 이력·협업 방식 (12/19 사용자 테스트 반영). 점수엔 안 넣고 팀장이 참고만 한다 */}
+          <Section title="작업 이력·협업 방식">
+            <Stack gap={4}>
+              <Text size="sm">
+                주당 가능 시간: {data.applicant.weeklyHours === null ? '미입력' : `${data.applicant.weeklyHours}시간`}
+              </Text>
+              <Text size="sm">
+                목표: {data.applicant.collabGoal ? COLLAB_GOAL_LABELS[data.applicant.collabGoal] : '미입력'}
+                {' · '}회의: {data.applicant.meetingStyle ? MEETING_STYLE_LABELS[data.applicant.meetingStyle] : '미입력'}
+              </Text>
+              <Group gap="md">
+                {/* 사용자가 적은 주소라서 https:// 로 시작할 때만 링크로 만든다 (프로필 화면과 같은 기준) */}
+                {data.applicant.githubUrl?.startsWith('https://') && (
+                  <Anchor href={data.applicant.githubUrl} target="_blank" rel="noopener noreferrer" size="sm">
+                    GitHub
+                  </Anchor>
+                )}
+                {data.applicant.portfolioUrl?.startsWith('https://') && (
+                  <Anchor href={data.applicant.portfolioUrl} target="_blank" rel="noopener noreferrer" size="sm">
+                    포트폴리오
+                  </Anchor>
+                )}
+                {!data.applicant.githubUrl && !data.applicant.portfolioUrl && (
+                  <Text size="sm" c="dimmed">등록한 링크가 없어요</Text>
+                )}
+              </Group>
+            </Stack>
+          </Section>
 
           <Section title="지원 동기">
             <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>

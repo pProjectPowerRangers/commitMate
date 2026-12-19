@@ -45,7 +45,7 @@
 | `teamCoverage.fullyCovered` | boolean | true면 카드에 "요구 기술을 모두 충족한 팀" 안내 |
 | `applicants[]` | array | 서버가 정렬해서 내려줌. 지원자가 없으면 빈 배열 |
 | `applicants[].applicationId` | number | 상세 조회·승인·거절에 사용 |
-| `applicants[].applicant` | object | `userId`, `nickname`, `temperature` (협업 온도 0~99℃, B-8. 카드에 작게 표시, 매칭 점수엔 안 넣음. 사용자 정보가 없으면 null), `reviewCount` (받은 평가 수. 온도 옆에 "(평가 N건)"으로 표시. 사용자 정보가 없으면 null) |
+| `applicants[].applicant` | object | `userId`, `nickname`, `temperature` (협업 온도 0~99℃, B-8. 카드에 작게 표시, 매칭 점수엔 안 넣음. 사용자 정보가 없으면 null), `reviewCount` (받은 평가 수. 온도 옆에 "(평가 N건)"으로 표시. 사용자 정보가 없으면 null), `weeklyHours` (주당 가능 시간. 카드에 "주 N시간"으로 표시. 안 채웠으면 null) |
 | `applicants[].role` | object | `roleId`, `code`(`BACKEND` 같은 역할 enum 값, #71에서 추가), `name`(화면용 한국어) (지원한 역할) |
 | `applicants[].status` | `PENDING` \| `APPROVED` \| `REJECTED` | |
 | `applicants[].appliedAt` | string (ISO-8601, +09:00) | |
@@ -76,6 +76,10 @@
 | `role.remaining` | number | 그 역할 남은 자리 |
 | `applicant.temperature` | number \| null | 협업 온도(B-8). 상세 상단에 **크게** 표시, 매칭 점수엔 안 넣음. 0.0~99.0, 소수 첫째 자리까지, 처음 36.5 ([reviews.md](reviews.md)). 사용자 정보가 없으면 null |
 | `applicant.reviewCount` | number \| null | 받은 평가 수. 온도 옆에 "(평가 N건)"으로 표시해 기본값 36.5와 좋은 평가를 구분한다(12/19 사용자 테스트 반영). 사용자 정보가 없으면 null |
+| `applicant.weeklyHours` | number \| null | 주당 가능 시간(1~40). 안 채웠으면 null (12/19 사용자 테스트 반영) |
+| `applicant.githubUrl`, `applicant.portfolioUrl` | string \| null | 작업 이력 링크. `https://`로 시작할 때만 화면에서 링크로 만든다. 안 채웠으면 null |
+| `applicant.collabGoal` | `COMPLETE` \| `PORTFOLIO` \| `AWARD` \| null | 팀 프로젝트 목표(학점·완주 / 포트폴리오·고도화 / 공모전·수상). 표시만, 점수엔 안 넣음 |
+| `applicant.meetingStyle` | `OFFLINE` \| `ONLINE` \| `HYBRID` \| null | 선호 회의 방식(대면 / 비대면 / 둘 다). 표시만, 점수엔 안 넣음 |
 | `motivation` | string | 지원 동기 (500자 이내) |
 | `scores` | object | 매칭 점수 내역 `skill`, `interest`, `availability` (모두 0~100). 합친 값은 최상위 `matchScore` |
 | `coverage.before` · `coverage.after` | number (0~100) \| null | 지금 팀 커버리지 → 이 사람이 합류하면. 팀 100이면 둘 다 100, `PENDING`이 아니면 `coverage` 자체가 null |

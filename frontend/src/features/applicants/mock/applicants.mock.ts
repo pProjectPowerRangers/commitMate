@@ -19,7 +19,7 @@ export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모�
   applicants: [
     {
       applicationId: 301,
-      applicant: { userId: 41, nickname: '지원자B', temperature: 36.5, reviewCount: 0 },
+      applicant: { userId: 41, nickname: '지원자B', temperature: 36.5, reviewCount: 0, weeklyHours: 10 },
       role: { roleId: 22, code: 'FRONTEND', name: '프론트엔드' },
       status: 'PENDING',
       appliedAt: '2026-11-30T14:10:00+09:00',
@@ -34,7 +34,7 @@ export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모�
     },
     {
       applicationId: 300,
-      applicant: { userId: 40, nickname: '지원자A', temperature: 37.3, reviewCount: 3 },
+      applicant: { userId: 40, nickname: '지원자A', temperature: 37.3, reviewCount: 3, weeklyHours: 6 },
       role: { roleId: 21, code: 'BACKEND', name: '백엔드' },
       status: 'PENDING',
       appliedAt: '2026-11-30T09:00:00+09:00',
@@ -57,7 +57,8 @@ export const MOCK_LIST: ApplicantList = { // 이 데이터는 목록 응답 모�
 export const MOCK_DETAILS: Record<number, ApplicantDetail> = {
   301: {
     applicationId: 301,
-    applicant: { userId: 41, nickname: '지원자B', temperature: 36.5, reviewCount: 0 },
+    applicant: { userId: 41, nickname: '지원자B', temperature: 36.5, reviewCount: 0, weeklyHours: 10,
+      githubUrl: 'https://github.com/doyun', portfolioUrl: null, collabGoal: 'PORTFOLIO', meetingStyle: 'HYBRID' },
     role: { roleId: 22, code: 'FRONTEND', name: '프론트엔드', remaining: 1 },
     status: 'PENDING',
     appliedAt: '2026-11-30T14:10:00+09:00',
@@ -83,7 +84,8 @@ export const MOCK_DETAILS: Record<number, ApplicantDetail> = {
   },
   300: {
     applicationId: 300,
-    applicant: { userId: 40, nickname: '지원자A', temperature: null, reviewCount: null },
+    applicant: { userId: 40, nickname: '지원자A', temperature: null, reviewCount: null, weeklyHours: null,
+      githubUrl: null, portfolioUrl: null, collabGoal: null, meetingStyle: null },
     role: { roleId: 21, code: 'BACKEND', name: '백엔드', remaining: 1 },
     status: 'PENDING',
     appliedAt: '2026-11-30T09:00:00+09:00',
