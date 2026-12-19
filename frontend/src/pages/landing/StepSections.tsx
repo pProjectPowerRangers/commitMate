@@ -32,10 +32,6 @@ export function RecruitSection({ on, index }: SectionProps & { index: number }) 
             <br />
             우리 팀에서 꼭 필요한 사람을 찾아요
           </h2>
-          <p className="lp-up lp-lead" style={delay(0.2)}>
-            요구 기술과 지금 팀의 레벨을 비교해 부족한 곳을 보여 주고,
-            <br />그 빈 곳을 채워 줄 지원자를 먼저 추천해요.
-          </p>
           {/* 화면에 나오는 세 지표의 뜻 (docs/algorithm.md 정의). 점수는 판단을 돕는 지표라 평가하는 말투를 피한다 */}
           <dl className="lp-terms">
             {TERMS.map((t, i) => (
