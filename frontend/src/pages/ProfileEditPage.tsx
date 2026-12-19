@@ -26,7 +26,7 @@ import { fetchMyProfile, type Profile, type ProfileUpdateRequest, searchSkills, 
 import type { ProjectField, SkillCategory, TimeSlot } from '../api/projects'
 import { PageLoader } from '../components/PageLoader'
 import { FIELD_OPTIONS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
-import { LEVEL_LABELS, LEVEL_OPTIONS } from '../constants/levels'
+import { LEVEL_EXAMPLES, LEVEL_LABELS, LEVEL_OPTIONS } from '../constants/levels'
 
 // 서버(ProfileUpdateRequest)와 같은 제한
 const HOURS_MIN = 1
@@ -146,6 +146,10 @@ function LevelGuide() {
               {option.label}
             </Text>{' '}
             {LEVEL_LABELS[Number(option.value)]}
+            {/* 기준 문장 아래에 예시를 한 줄 더 (회색 작은 글씨). 사용자 테스트 반영 */}
+            <Text span display="block" size="xs" c="dimmed">
+              {LEVEL_EXAMPLES[Number(option.value)]}
+            </Text>
           </Text>
         ))}
       </SimpleGrid>

@@ -7,6 +7,14 @@ export const LEVEL_LABELS: Record<number, string> = {
     4: '배포·운영까지 해 봤거나 다른 사람에게 설명할 수 있다',
 }
 
+// 레벨마다 붙이는 구체적인 예시. 사용자 테스트에서 "기준만으로는 내가 몇 레벨인지 모르겠다"는 의견이 나와서 넣었다
+export const LEVEL_EXAMPLES: Record<number, string> = {
+    1: '예: 수업·과제에서 예제를 따라 쳐 봤다',
+    2: '예: 혼자 만든 프로젝트에 이 기술을 넣어 동작시켰다',
+    3: '예: 팀 프로젝트에서 이 기술로 내 담당 기능을 끝까지 만들었다',
+    4: '예: 실제 서비스로 배포했거나 팀원에게 가르쳐 봤다',
+}
+
 /** 레벨 고르기(SegmentedControl)용 선택지. 값은 문자열이어야 해서 String으로 바꾼다. 뜻은 LEVEL_LABELS로 따로 보여 준다 */
 export const LEVEL_OPTIONS = [1, 2, 3, 4].map((level) => ({
     value: String(level),

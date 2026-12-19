@@ -39,6 +39,7 @@ public class UserService {
         user.updateProfile( // 기술 말고 나머지 칸 전부 덮어쓰기
                 request.major(), request.grade(), request.intro(), request.githubUrl(),
                 request.preferredRole(), request.weeklyHours(), request.timeSlots(), interests);
+        user.updateCollaboration(request.portfolioUrl(), request.collabGoal(), request.meetingStyle()); // 협업 방식 칸 (사용자 테스트 반영)
         user.changeSkills(newLevels); // 기술: 빠진 건 삭제, 있는 건 레벨 변경, 새 건 추가
 
         return ProfileResponse.from(user); // 바뀐 프로필을 돌려준다 (프론트가 다시 조회하지 않아도 되게)
