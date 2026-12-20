@@ -49,6 +49,19 @@ public class User extends BaseEntity { // BaseEntity를 상속하면 created_at�
     @Column(length = 200) // GitHub 주소
     private String githubUrl;
 
+    // 아래 세 칸은 12/19 사용자 테스트 반영: 팀장이 "실력 숫자" 말고도 작업 이력과 협업 방식을 보고 고를 수 있게 한다
+
+    @Column(length = 200) // 포트폴리오 주소 (노션·블로그 등). 작업 이력은 링크로만 받아서 따로 표를 만들지 않는다
+    private String portfolioUrl;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private CollabGoal collabGoal; // 팀 프로젝트 목표 (학점·완주 / 포트폴리오 / 수상). 비어 있을 수 있음
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private MeetingStyle meetingStyle; // 선호 회의 방식 (대면 / 비대면 / 둘 다). 비어 있을 수 있음
+
     @Enumerated(EnumType.STRING) // DB에 숫자가 아니라 "BACKEND"처럼 이름으로 저장
     @Column(length = 20)
     private SkillCategory preferredRole; // 희망 역할
@@ -133,6 +146,13 @@ public class User extends BaseEntity { // BaseEntity를 상속하면 created_at�
         this.timeSlots.addAll(timeSlots); // 새 값으로 채운다 (유니크 제약이 없어서 지웠다 넣어도 괜찮다)
         this.interests.clear(); // 관심 분야도 비우고
         this.interests.addAll(interests); // 새 값으로 채운다
+    }
+
+    // 협업 방식 칸 수정. updateProfile과 따로 둔 이유: 기존 호출부(테스트·시드)를 건드리지 않고 칸만 늘리려고
+    public void updateCollaboration(String portfolioUrl, CollabGoal collabGoal, MeetingStyle meetingStyle) {
+        this.portfolioUrl = portfolioUrl; // 포트폴리오 주소
+        this.collabGoal = collabGoal; // 목표
+        this.meetingStyle = meetingStyle; // 회의 방식
     }
 
     /**

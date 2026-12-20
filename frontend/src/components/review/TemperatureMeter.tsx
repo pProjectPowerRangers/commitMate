@@ -44,11 +44,13 @@ export function TemperatureMeter({ value, fewReviews, compact = false }: { value
 }
 
 /** 작은 배지. 지원자 카드용 (점수 옆에 두지 않고 이름 옆에 둬서 매칭 점수와 섞이지 않게) */
-export function TemperatureBadge({ value }: { value: number }) {
+// reviewCount를 주면 "(평가 N건)"을 붙인다. 평가 0건이면 36.5℃가 좋은 평가가 아니라 기본값이라는 걸 알 수 있게 (사용자 테스트 반영)
+export function TemperatureBadge({ value, reviewCount }: { value: number; reviewCount?: number | null }) {
   return (
     <Tooltip label="함께한 팀원들의 평가로 오르내리는 협업 온도 (처음 36.5℃, 매칭 점수엔 안 들어가요)" withArrow multiline w={240}>
       <Badge variant="light" color={temperatureColor(value)} tt="none">
         협업 {formatTemperature(value)}
+        {reviewCount != null && ` (평가 ${reviewCount}건)`}
       </Badge>
     </Tooltip>
   )

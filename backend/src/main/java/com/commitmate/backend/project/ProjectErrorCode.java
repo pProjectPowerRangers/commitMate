@@ -36,7 +36,11 @@ public enum ProjectErrorCode implements ErrorCode{
     /** B-6: 충원된 사람(팀장 포함)이나 지원서가 있는 역할을 지우려 함. 지원서가 이 역할을 가리키고 있어서 지우면 FK가 깨진다 */
     ROLE_IN_USE("PROJECT_016", HttpStatus.CONFLICT, "팀원이나 지원서가 있는 역할은 삭제할 수 없습니다."),
     /** B-1(#55) 후속: 등록·수정 요청의 요구 기술에 없는 기술 번호가 있음 (프로필의 USER_004와 같은 기준) */
-    SKILL_NOT_FOUND("PROJECT_017", HttpStatus.BAD_REQUEST, "존재하지 않는 기술입니다.");
+    SKILL_NOT_FOUND("PROJECT_017", HttpStatus.BAD_REQUEST, "존재하지 않는 기술입니다."),
+    /** 지원 전 질문(사용자 테스트 반영): 이 공고에 없는 질문 번호 */
+    QUESTION_NOT_FOUND("PROJECT_018", HttpStatus.NOT_FOUND, "질문을 찾을 수 없습니다."),
+    /** 지원 전 질문: 답은 팀장만 (NOT_LEADER와 같은 403 기준, 메시지만 다름) */
+    NOT_LEADER_TO_ANSWER("PROJECT_019", HttpStatus.FORBIDDEN, "팀장만 질문에 답할 수 있습니다.");
 
     private final String code;
     private final HttpStatus status;

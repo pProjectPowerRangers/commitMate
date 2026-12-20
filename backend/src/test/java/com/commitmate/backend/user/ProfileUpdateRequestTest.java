@@ -54,6 +54,6 @@ class ProfileUpdateRequestTest {
         return new ProfileUpdateRequest(
                 null, null, null, null, null,
                 weeklyHours, timeSlots, null,
-                List.of(new SkillLevel(1L, level)));
+                List.of(new SkillLevel(1L, level)), null, null, null);   // 포트폴리오·목표·회의 방식은 선택 입력
     }
 }
