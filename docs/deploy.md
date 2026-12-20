@@ -192,6 +192,7 @@ nginx 이미지는 Actions가 빌드하므로, 프론트에 들어갈 토스 테
 
 - 브라우저에 그대로 보이는 공개 키라 시크릿이 아닌 변수로 둔다. 시크릿 키(`test_sk_`)는 여기에 넣지 않는다 (서버 `.env`의 `TOSS_SECRET_KEY`)
 - 비어 있으면 상단 노출 결제 버튼이 꺼진 채로 배포되고, Deploy의 build 로그에 경고가 뜬다
+- **Secrets에 등록했는데도 경고가 뜨면** [Actions → Variables](https://github.com/pProjectPowerRangers/commitMate/settings/variables/actions)에 같은 이름으로 공개 테스트 클라이언트 키를 등록한다. `deploy.yml`은 `vars.TOSS_CLIENT_KEY`를 읽으며 `secrets.TOSS_CLIENT_KEY`는 참조하지 않는다. Vite가 빌드할 때 값을 포함하므로 Deploy를 main에서 새로 실행해 nginx 이미지를 다시 빌드·배포한다. 경고가 사라졌는지와 결제 버튼 상태를 확인한다.
 - 예전에는 서버 `.env`의 `TOSS_CLIENT_KEY`로 서버에서 빌드했다. 이제 서버 값은 로컬 빌드(1-7)에만 쓰인다
 
 **5. 이미지 저장소(GHCR) 확인**
@@ -479,7 +480,35 @@ docker compose ps        # 컨테이너는 그대로 떠 있어야 한다
 |---|---|---|---|---|
 | 2026-12-02 | (기록 필요) | (기록 필요) | 두 컨테이너 자동 복구 확인 | 탄력적 IP 할당 불가(학교 계정 권한) |
 
-GHCR 전환 전후 비교 ([troubleshooting/slow-deploy-server-build.md](troubleshooting/slow-deploy-server-build.md)). 같은 종류의 변경(예: 백엔드 소스만 바뀜)끼리 비교한다.
+### 2026-12-16 GHCR 전환 전후 실측
+
+프론트만 변경한 #129·#133의 평균과 #134를 비교했다. **EC2 작업은 45.01초에서 33.15초로 짧아졌지만, 이미지 빌드를 포함한 전체 배포 시간은 49.33초에서 112.02초로 늘었다.** [원인과 비교 한계](troubleshooting/slow-deploy-server-build.md#전후-결과)
+
+| SSH 시작 (KST) | Deploy | PR · 변경 범위 | 배포 커밋 | 방식 | Actions 이미지 빌드 | EC2 작업 | 전체 배포 |
+|---|---|---|---|---|---:|---:|---:|
+| 17:28:59 | [#46](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49753657105) | #129 프론트 | `579110f` | 서버 빌드 | — | 46.55초 | 53.04초 |
+| 18:55:20 | [#47](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49769081090) | #131 백엔드·프론트 | `6eac109` | 서버 빌드 | — | 152.17초 | 158.33초 |
+| 19:04:54 | [#48](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49770838973) | #132 백엔드·프론트 | `7773ba4` | 서버 빌드 | — | 155.91초 | 157.42초 |
+| 19:19:01 | [#50](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49773469535) | #133 프론트 | `54e843c` | 서버 빌드 | — | 43.46초 | 45.61초 |
+| 19:30:12 | [#51](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49774916448) | #135 배포 방식 전환 | `351f96c` | GHCR 최초 | 195.07초 | 38.93초 | 242.57초 |
+| 19:36:51 | [#52](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49776512943) | #134 프론트 | `84a5436` | GHCR | 71.28초 | 33.15초 | 112.02초 |
+
+- **전체 배포**는 Deploy의 첫 작업 로그부터 HTTPS 헬스체크 통과까지다. CI와 첫 러너 배정 대기는 제외하고 작업 간 대기는 포함했다. **EC2 작업**은 SSH 실행 직전부터 같은 헬스체크 통과까지다. 서비스 중단 시간은 측정하지 않았다.
+- **Actions 이미지 빌드**는 app·nginx 병렬 작업 중 첫 로그부터 두 작업 모두 끝날 때까지다. 업로드와 캐시 저장, 정리를 포함한다. 서버 빌드 때는 EC2 작업 안에서 이미지를 만들었다.
+- [Deploy #49](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49771190539)는 CI 취소로 건너뛰었다. #133은 CI 재실행 후 성공한 #50만 집계했다.
+
+| PR | 최대 RAM (MiB) | 최대 사용률 | 최소 가용 RAM (MiB) | 최대 스왑 사용 (MiB) | 스왑 읽기 (MiB) | 스왑 쓰기 (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| #129 | 1,483.2 | 77.8% | 422.7 | 827.1 | 56.41 | 135.95 |
+| #131 | 1,510.4 | 79.2% | 395.5 | 1,145.5 | 231.95 | 535.39 |
+| #132 | 1,631.1 | 85.6% | 274.9 | 1,145.1 | 302.77 | 655.29 |
+| #133 | 1,541.6 | 80.9% | 364.4 | 769.2 | 30.91 | 56.89 |
+| #135 | 1,371.1 | 71.9% | 534.8 | 714.5 | 6.05 | 6.90 |
+| #134 | 1,257.2 | 66.0% | 648.7 | 700.8 | 3.47 | 0.00 |
+
+EC2 작업 구간에서 서버 전체를 1초마다 관측했다. RAM 사용량은 `/proc/meminfo`의 `MemTotal - MemAvailable`, 스왑 사용량은 `SwapTotal - SwapFree`다. 스왑 읽기·쓰기는 구간 내 첫 표본과 마지막 표본의 `/proc/vmstat` 카운터(`pswpin`, `pswpout`) 차이에 페이지 크기를 곱했다. #134에서는 스왑이 이미 약 701 MiB 사용 중이었고 추가 쓰기가 없었다.
+
+### 기존 서버 빌드 이력
 
 Deploy #40~45는 Actions의 `EC2에 배포` 단계에서 SSH 실행 직전(실행 스크립트 출력 종료)부터 `헬스체크 통과` 로그까지의 차이를 0.1초 단위로 반올림했다. CI, 대기 시간, 별도 이미지 빌드 작업은 제외했다. 커밋은 각 로그의 `배포 커밋`을 기준으로 적었다. 전환 후에도 같은 구간을 측정한다.
 
@@ -491,8 +520,6 @@ Deploy #40~45는 Actions의 `EC2에 배포` 단계에서 SSH 실행 직전(실�
 | 2026-12-16 01:24 | 서버 빌드 (전환 전) | `c4cee8e` | 없음 | 142.1초 | [Deploy #43](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49588611082) · PR #127 · 백엔드 |
 | 2026-12-16 12:16 | 서버 빌드 (전환 전) | `ec586f6` | 없음 | 157.2초 | [Deploy #44](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49708609838) · PR #125 · 백엔드·프론트 |
 | 2026-12-16 15:55 | 서버 빌드 (전환 전) | `5aede31` | 없음 | 62.9초 | [Deploy #45](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49739052597) · PR #128 · 프론트 |
-| (기록 필요) | GHCR (전환 후 첫 배포) | | | | 캐시가 비어 있어 build job이 가장 오래 걸린다 |
-| (기록 필요) | GHCR | | | | |
 
 ## 부록 A. DB 비밀번호 바꾸기
 
