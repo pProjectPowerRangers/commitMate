@@ -3,11 +3,11 @@
 > 작성 D(우주) · 2026-12-03 · 관련: D-1 [#22](https://github.com/pProjectPowerRangers/commitMate/issues/22), D-6 [#27](https://github.com/pProjectPowerRangers/commitMate/issues/27), D-7 [#43](https://github.com/pProjectPowerRangers/commitMate/issues/43)
 > 시연 전 확인은 [demo-checklist.md](demo-checklist.md), 헬스체크 설계 이유는 [troubleshooting/mysql-healthcheck.md](troubleshooting/mysql-healthcheck.md)
 
-EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다. 배포 주소에서 `/actuator/health`가 `200`이면 정상이다.
+EC2 한 대에서 `docker compose`로 MySQL, 백엔드 앱, Nginx, Certbot을 실행한다. EC2 내부의 `/actuator/health`와 Nginx를 경유한 공개 API(`/api/projects`)를 함께 확인한다. 외부에서는 HTTPS 도메인으로 접속한다. 모니터링은 [별도 Compose 스택](monitoring.md)으로 운영한다.
 
 처음 한 번은 1장대로 서버를 손으로 만든다. 그 뒤로는 **main에 병합하면 GitHub Actions가 자동으로 배포한다** (2장). 서버에서 직접 `git pull`하는 방법은 비상용이다.
 
-> ⚠️ 탄력적 IP가 없어서(학교 계정 권한) **인스턴스를 중지 → 시작하면 공인 IP가 바뀐다** (재부팅은 유지). 바뀌면 [5. IP가 바뀌었을 때](#5-ip가-바뀌었을-때).
+> 현재는 EC2에 **탄력적 IP(Elastic IP)를 연결하여 인스턴스를 중지 → 시작해도 공인 IP가 유지된다.** 탄력적 IP를 변경하거나 연결이 해제되어 주소가 달라진 예외 상황에서만 [5. IP가 바뀌었을 때](#5-ip가-바뀌었을-때)의 절차를 참고한다. 5장은 실제 주소가 변경된 경우의 복구 절차다.
 
 ## 0. 구성 한눈에
 
@@ -16,25 +16,24 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
    build: 러너가 app·nginx 이미지 빌드 → GHCR(ghcr.io)에 커밋 SHA 태그로 push
    deploy: SSH(22) → EC2에서 scripts/deploy.sh → 이미지 받아서 교체 (서버는 빌드하지 않는다)
 
- 팀원 (API 호출 · Swagger · curl)
-        │  http://<공인 IP>:8080   ※ 프론트 화면 서빙은 D-8(Nginx + HTTPS)에서 추가
+ 브라우저 (서비스 · API · Swagger)
+        │  https://<도메인> :443 (HTTP :80 → HTTPS)
         ▼
-┌─ EC2 (Ubuntu 24.04) ─────────────────────────────────┐
-│  보안 그룹: 22(SSH, 전체·키 인증만) · 8080(전체)      │
-│                                                      │
-│  docker compose (restart: unless-stopped)            │
-│  ┌───────────────────┐        ┌────────────────────┐ │
-│  │ app :8080         │──────▶│ mysql :3306        │ │
-│  │ Spring Boot, prod │   TCP  │ MySQL 8.4          │ │
-│  └───────────────────┘        │ 볼륨: mysql-data   │ │
-│                               └────────────────────┘ │
-│  .env (비밀번호, git에 안 올라감)                     │
-└──────────────────────────────────────────────────────┘
+┌─ EC2 (Ubuntu 24.04, 탄력적 IP) ───────────────────────┐
+│  보안 그룹: 22(SSH, 키 인증) · 80(HTTP) · 443(HTTPS)   │
+│  docker compose (restart: unless-stopped)             │
+│  nginx ── / → React 정적 파일                         │
+│    └─ /api, Swagger → app:8080 ──TCP──▶ mysql:3306    │
+│        certbot ↔ nginx (인증서·검증 파일 볼륨 공유)     │
+│  호스트 127.0.0.1:8080(app)·3307(mysql)만 내부 공개  │
+│  mysql-data 볼륨 · .env (비밀값, git에 안 올라감)      │
+└───────────────────────────────────────────────────────┘
 ```
 
 | 항목 | 값 | 비고 |
 |---|---|---|
-| 앱 포트 | 8080 | 보안 그룹에서 열림 |
+| 외부 접속 | Nginx `80` / `443` | HTTP는 인증서 발급 및 HTTPS 리다이렉트, 서비스는 HTTPS |
+| 앱 포트 | 호스트 `127.0.0.1:8080` → 컨테이너 8080 | 외부 직접 접속 금지, 앱 헬스체크는 EC2 내부에서 실행 |
 | MySQL 포트 | 호스트 `127.0.0.1:3307` → 컨테이너 3306 | 서버 안에서만 접속된다. 보안 그룹에서도 열지 않는다 |
 | 앱 프로필 | `prod` | DB 접속 정보는 환경 변수로 받음 (`application-prod.yml`) |
 | 비밀값 | 서버의 `.env` | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET`, `SEED_PASSWORD` |
@@ -43,7 +42,7 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 | 이미지 | `ghcr.io/pprojectpowerrangers/commitmate-app`, `commitmate-nginx` | 태그는 커밋 SHA. Actions가 빌드해 올리고 서버는 받기만 한다 |
 | 서버 시간대 | app·mysql 컨테이너 `Asia/Seoul` (compose의 `TZ`) | EC2 호스트는 UTC 그대로지만 컨테이너 안의 JVM·MySQL·로그 시각은 한국 시간이다. `Clock` 없이 `LocalDate.now()`를 쓰는 곳(예: 목록 마감일 필터)도 한국 날짜로 계산된다 ([#88](https://github.com/pProjectPowerRangers/commitMate/issues/88)) |
 | 기동 순서 | mysql이 healthy가 된 뒤 app | 헬스체크: TCP + 앱 계정 + `SELECT 1` |
-| 재부팅 | 두 컨테이너 모두 자동 복구 | Docker 자동 시작(`systemctl enable docker`) + `restart: unless-stopped` |
+| 재부팅 | 앱 스택 컨테이너 자동 복구 | Docker 자동 시작(`systemctl enable docker`) + `restart: unless-stopped` |
 
 ## 1. 처음 배포
 
@@ -56,16 +55,17 @@ EC2 한 대에서 `docker compose`로 MySQL과 백엔드 앱을 함께 띄운다
 | 인스턴스 유형 | t3.small (메모리 2GB) 이상 | MySQL + Spring + Nginx를 함께 돌린다. 업데이트 배포는 Actions가 빌드하지만, 처음 한 번(1-7)은 서버에서 빌드한다. 1GB는 그때 메모리 부족 위험 |
 | 키 페어 | 새로 만들고 `.pem` 보관 | 잃어버리면 접속 불가 |
 | 스토리지 | 20GB gp3 | Docker 이미지 + DB 데이터 |
-| 퍼블릭 IP 자동 할당 | **활성화** | 끄면 외부에서 접속할 주소가 없다 |
+| 공인 IPv4 | 탄력적 IP 할당 후 인스턴스에 연결 | 중지 → 시작해도 같은 주소를 사용. 초기 접속에 자동 할당 IP를 쓸 수 있으나 EIP 연결 후에는 그 주소를 사용한다 |
 
 ### 1-2. 보안 그룹 (인바운드)
 
 | 포트 | 소스 | 용도 |
 |---|---|---|
 | 22 | 0.0.0.0/0 | SSH. 자동 배포는 GitHub Actions 러너가 접속하는데 러너 IP가 매번 바뀌어서 특정 IP로 막을 수 없다 |
-| 8080 | 0.0.0.0/0 | 백엔드 (D-8 Nginx 적용 후 80/443으로 교체) |
+| 80 | 0.0.0.0/0 | HTTP 인증서 발급·갱신 확인, HTTPS 리다이렉트 |
+| 443 | 0.0.0.0/0 | HTTPS 서비스 |
 
-3307(MySQL)은 추가하지 않는다.
+8080(백엔드), 3307(MySQL), 3000(Grafana), 9090(Prometheus)은 외부에 열지 않는다.
 
 22를 열어 두는 대신 **키 인증만** 받는다. Ubuntu AMI는 기본으로 비밀번호 로그인이 꺼져 있다. 접속한 뒤 한 번 확인한다:
 
@@ -75,7 +75,7 @@ sudo sshd -T | grep -i '^passwordauthentication'   # passwordauthentication no �
 
 ### 1-3. 접속
 
-공인 IP는 콘솔의 인스턴스 상세 → **퍼블릭 IPv4 주소**에서 확인한다.
+공인 IP(현재는 탄력적 IP)는 콘솔의 인스턴스 상세 → **퍼블릭 IPv4 주소**에서 확인한다.
 
 ```powershell
 ssh -i "C:\경로\commitmate-key.pem" ubuntu@<공인 IP>
@@ -114,10 +114,12 @@ MYSQL_PASSWORD=$(openssl rand -hex 16)
 MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
 JWT_SECRET=$(openssl rand -base64 48)
 SEED_PASSWORD=$(openssl rand -hex 12)
+DOMAIN=<DuckDNS_도메인>
 EOF
 chmod 600 .env
 ```
 
+- 위 `DOMAIN=<DuckDNS_도메인>`은 예시다. 실제 도메인으로 바꾸고, `CERTBOT_EMAIL`(선택), 토스 테스트 키 등은 `.env.example`과 [HTTPS 배포](deploy-https.md)를 참고한다. 기존 서버에서는 이 `.env` 생성 명령으로 기존 비밀값을 덮어쓰지 않는다
 - 비밀번호는 서버에서 랜덤으로 만들어 채팅·문서에 옮기지 않는다
 - **DB가 만들어진 뒤에는 `.env`만 바꾸지 않는다.** MySQL은 처음 초기화할 때의 비밀번호를 기억해서 앱이 접속하지 못한다. 바꾸는 방법은 [부록 A](#부록-a-db-비밀번호-바꾸기)
 - `SEED_PASSWORD`는 시드 계정(`leader01@seed.commitmate.dev` 등) 비밀번호다. 저장소가 공개라 로컬 기본값(`seed1234!`)을 서버에서 쓰지 않는다. 시연할 때는 서버에서 `grep '^SEED_PASSWORD=' .env`로 확인한다
@@ -128,27 +130,26 @@ chmod 600 .env
 
 ```bash
 docker compose up -d --build
-docker compose ps            # mysql: Up (healthy), app: Up
+docker compose ps            # mysql: Up (healthy), app·nginx·certbot: Up
 docker compose logs -f app   # "Started BackendApplication" 확인 후 Ctrl+C
 curl -i http://localhost:8080/actuator/health
 ```
 
-첫 빌드는 Gradle 의존성을 받느라 몇 분 걸린다.
-
-내 PC에서:
+첫 빌드는 Gradle 의존성을 받느라 몇 분 걸린다. EC2 내부의 헬스체크가 `200`과 `{"status":"UP"}`를 반환하는지 확인한다. 최초 서버에서는 [HTTPS 인증서 발급](deploy-https.md#4-첫-배포와-인증서-발급)을 진행한 뒤, 내 PC에서 확인한다:
 
 ```powershell
-curl.exe -i http://<공인 IP>:8080/actuator/health
+curl.exe -I https://<도메인>/
+curl.exe -i https://<도메인>/api/projects
 ```
 
-`200`과 `{"status":"UP"}`가 나오면 끝. **공인 IP는 팀 채널에만 공유한다** (레포는 공개).
+두 요청이 `200`이면 화면과 공개 API에 접근할 수 있다. **공인 IP는 팀 채널에만 공유한다** (레포는 공개).
 
 ### 1-8. 재부팅 확인
 
 ```bash
 sudo reboot
 # 1~2분 뒤 다시 접속
-cd ~/commitMate && docker compose ps   # 두 컨테이너가 모두 다시 떠 있어야 함
+cd ~/commitMate && docker compose ps   # 앱 스택 컨테이너가 모두 다시 떠 있어야 함
 ```
 
 ### 1-9. 자동 배포 연결 (처음 한 번)
@@ -157,7 +158,7 @@ GitHub Actions가 서버에 들어올 수 있게 시크릿 3개를 등록한다.
 
 | 시크릿 | 값 | 바뀌는 때 |
 |---|---|---|
-| `EC2_HOST` | 서버 공인 IP | 인스턴스를 중지 → 시작할 때마다 ([5번](#5-ip가-바뀌었을-때)) |
+| `EC2_HOST` | 서버 탄력적 IP | 실제 공인 IP가 바뀔 때만 수정. 인스턴스 중지 → 시작 시에는 수정할 필요 없음 |
 | `EC2_SSH_KEY` | 배포 전용 개인 키 (사람이 쓰는 `.pem`과 분리) | 키가 유출됐을 때만 |
 | `EC2_HOST_KEY` | 서버 호스트 키 `ssh-ed25519 AAAA...` (가짜 서버 접속 방지) | 인스턴스를 새로 만들 때만. IP가 바뀌어도 그대로 |
 
@@ -191,6 +192,7 @@ nginx 이미지는 Actions가 빌드하므로, 프론트에 들어갈 토스 테
 
 - 브라우저에 그대로 보이는 공개 키라 시크릿이 아닌 변수로 둔다. 시크릿 키(`test_sk_`)는 여기에 넣지 않는다 (서버 `.env`의 `TOSS_SECRET_KEY`)
 - 비어 있으면 상단 노출 결제 버튼이 꺼진 채로 배포되고, Deploy의 build 로그에 경고가 뜬다
+- **Secrets에 등록했는데도 경고가 뜨면** [Actions → Variables](https://github.com/pProjectPowerRangers/commitMate/settings/variables/actions)에 같은 이름으로 공개 테스트 클라이언트 키를 등록한다. `deploy.yml`은 `vars.TOSS_CLIENT_KEY`를 읽으며 `secrets.TOSS_CLIENT_KEY`는 참조하지 않는다. Vite가 빌드할 때 값을 포함하므로 Deploy를 main에서 새로 실행해 nginx 이미지를 다시 빌드·배포한다. 경고가 사라졌는지와 결제 버튼 상태를 확인한다.
 - 예전에는 서버 `.env`의 `TOSS_CLIENT_KEY`로 서버에서 빌드했다. 이제 서버 값은 로컬 빌드(1-7)에만 쓰인다
 
 **5. 이미지 저장소(GHCR) 확인**
@@ -213,8 +215,8 @@ main에 PR이 병합되면 자동으로 EC2에 배포되며, 수동 작업은 �
 1. main push로 CI(`ci.yml`)가 돈다. **CI가 실패하면 배포하지 않는다**
 2. CI가 성공하면 Deploy 워크플로(`deploy.yml`)의 **build job**이 app·nginx 이미지를 만들어 GHCR에 `<커밋 SHA>` 태그로 올린다. 레이어 캐시를 써서 의존성이 그대로면 Gradle·npm 설치를 건너뛴다
 3. **deploy job**이 SSH로 서버에 접속해 GHCR에 로그인한 뒤 `scripts/deploy.sh <커밋>`을 실행한다
-4. `deploy.sh`는 검사한 뒤([2-3](#2-3-배포가-멈췄을-때)) 그 커밋으로 fast-forward하고, 그 커밋의 이미지를 받아(`docker compose pull`) 교체한다(`docker compose up -d --no-build`). **서버에서는 빌드하지 않는다**
-5. `/actuator/health`가 `200`이 될 때까지 최대 3분 기다린다. 통과하면 배포 성공을 기록하고, 이미지는 지금 것과 직전 성공한 것만 남기고 정리한다
+4. `deploy.sh`는 검사한 뒤([2-3](#2-3-배포가-멈췄을-때)), 대상 커밋의 app·nginx 이미지를 `docker pull`로 먼저 확보한다. 성공하면 해당 커밋으로 fast-forward하고 컨테이너를 교체한다(`docker compose up -d --no-build`). **서버에서는 빌드하지 않는다**
+5. EC2 내부의 `/actuator/health`와 Nginx 경유 공개 API(`/api/projects`)가 모두 `200`이 될 때까지 최대 3분 기다린다. 인증서가 있으면 HTTPS 인증서도 검증한다. 통과하면 배포 성공을 기록하고, 이미지는 지금 것과 직전 성공한 것만 남기고 정리한다
 6. Actions 실행 요약에 배포한 커밋과 걸린 시간(SSH 접속 ~ 헬스체크 통과)이 남는다. 이미지 빌드 시간은 build job의 실행 시간으로 본다
 
 - 결과는 Actions 탭 → Deploy에서 확인한다. 실패하면 빨간불과 함께 로그에 원인 줄(`Caused by:`)이 나온다
@@ -245,7 +247,7 @@ Actions 탭 → Deploy → Run workflow → Branch `main` → Run workflow. main
 
 ### 2-3. 배포가 멈췄을 때
 
-`deploy.sh`는 위험한 상태면 빌드 전에 멈추고 Actions에 빨간불을 띄운다. 로그의 메시지로 찾는다.
+`deploy.sh`는 위험한 상태면 컨테이너 교체 전에 멈추고 Actions에 빨간불을 띄운다. 로그의 메시지로 찾는다.
 
 | 메시지 | 원인 | 조치 |
 |---|---|---|
@@ -257,7 +259,7 @@ Actions 탭 → Deploy → Run workflow → Branch `main` → Run workflow. main
 | `docker-compose.yml에 IMAGE_TAG를 쓰는 이미지가 없습니다` | GHCR 전환 전 커밋을 배포하려 했다 | 최신 main을 Run workflow |
 | build job이 `denied` | 조직 설정에서 Actions의 패키지 생성이 막혀 있다 | [1-9](#1-9-자동-배포-연결-처음-한-번)의 5번 |
 | 헬스체크 실패 | 앱이 3분 안에 뜨지 않았다 | 로그의 원인 줄 확인, [6번](#6-막혔을-때). 서비스가 깨졌으면 로그에 찍힌 `deploy.sh --rollback` 명령 ([3. 롤백](#3-롤백)) |
-| `Connection timed out` | 서버 IP가 바뀌었거나 인스턴스가 꺼져 있다 | [5번](#5-ip가-바뀌었을-때)대로 `EC2_HOST` 수정 → Run workflow |
+| `Connection timed out` | 인스턴스 중지, SSH 접근 불가 또는 실제 공인 IP 변경 | 인스턴스 실행 상태·보안 그룹 22번·탄력적 IP 연결 확인. 주소가 바뀐 경우에만 [5번](#5-ip가-바뀌었을-때)대로 `EC2_HOST` 수정 → Run workflow |
 | `Permission denied (publickey)` | `EC2_SSH_KEY`가 틀렸거나 `authorized_keys`에서 빠졌다 | [1-9](#1-9-자동-배포-연결-처음-한-번)의 1번 다시 |
 | `Host key verification failed` | 인스턴스를 새로 만들어 호스트 키가 바뀌었다 (IP만 바뀐 경우에는 생기지 않는다) | 새 서버가 맞는지 확인하고 `EC2_HOST_KEY` 갱신 |
 
@@ -417,26 +419,26 @@ docker compose ps        # 컨테이너는 그대로 떠 있어야 한다
 
 ## 5. IP가 바뀌었을 때
 
-학교 계정은 실습 세션이 끝날 때 인스턴스가 자동으로 중지될 수 있다. 시연 전에는 반드시 현재 IP를 확인한다.
+탄력적 IP 연결이 유지되면 인스턴스 중지 → 시작에도 주소는 바뀌지 않는다. 실제 주소가 바뀐 경우에만 아래 절차를 진행한다.
 
 1. 새 IP 확인: 콘솔 인스턴스 상세 → 퍼블릭 IPv4 주소. 또는 서버 안에서
    ```bash
    TOKEN=$(curl -sX PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
    curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4
    ```
-2. 새 IP로 SSH 접속, `docker compose ps`로 두 컨테이너가 떠 있는지 확인 (재시작 정책으로 자동 복구됨)
-3. 내 PC에서 `curl.exe -i http://<새 IP>:8080/actuator/health`
+2. 새 IP로 SSH 접속, `docker compose ps`와 `curl -i http://localhost:8080/actuator/health`로 앱 스택 상태 확인
+3. DuckDNS의 IP를 새 공인 IP로 갱신한 뒤, 내 PC에서 `curl.exe -i https://<도메인>/api/projects`로 확인
 4. **GitHub 시크릿 `EC2_HOST`를 새 IP로 수정**: 레포 Settings → Secrets and variables → Actions → `EC2_HOST` → 연필 아이콘(Update). 안 바꾸면 다음 자동 배포가 `Connection timed out`으로 실패한다. `EC2_HOST_KEY`는 그대로 둔다
 5. IP가 바뀐 동안 실패한 배포가 있었으면 Actions에서 Run workflow ([2-2](#2-2-다시-배포하기-run-workflow))
 6. **팀 채널에 새 주소 공유** (Swagger·프론트 연결·시연 자료의 주소도 함께 바꾼다)
 
-IP 변경을 줄이려면 작업이 끝나도 인스턴스를 중지하지 않고 켜 둔다 (비용은 [8번](#8-비용과-정리)).
+탄력적 IP는 중지 중에도 유지되므로 IP 유지만을 위해 인스턴스를 켜 둘 필요는 없다. 비용은 [8번](#8-비용과-정리)을 참고한다.
 
 ## 6. 막혔을 때
 
 | 증상 | 확인할 것 |
 |---|---|
-| 내 PC에서 접속 안 됨 | IP가 바뀌지 않았는지(5번), 보안 그룹 8080 규칙, `docker compose ps` |
+| 내 PC에서 접속 안 됨 | 인스턴스 실행 여부, 탄력적 IP 연결 및 DuckDNS 일치 여부, 보안 그룹 80/443 규칙, `docker compose ps` |
 | SSH 접속 안 됨 | IP 변경 여부, 보안 그룹 22번 규칙, `.pem` 권한 |
 | Actions의 Deploy가 빨간불 | 로그 메시지로 [2-3](#2-3-배포가-멈췄을-때) 표에서 찾기 |
 | 서버 빌드 중 `Killed` (처음 배포·비상 수동 배포) | 메모리 부족 → `free -h`로 스왑 확인, 인스턴스 유형 |
@@ -459,12 +461,12 @@ IP 변경을 줄이려면 작업이 끝나도 인스턴스를 중지하지 않�
 
 | 상태 | 요금 |
 |---|---|
-| 실행 중 | 인스턴스 + 디스크 |
-| 중지 | 디스크만 (대신 IP가 바뀜) |
-| 종료 | 없음 (디스크도 삭제) |
+| 실행 중 | 인스턴스 + 디스크 + 공인 IPv4(탄력적 IP) |
+| 중지 | 디스크 + 할당된 탄력적 IP (인스턴스 실행 요금은 없음, IP 유지) |
+| 종료 | 남은 디스크·스냅샷·할당된 탄력적 IP는 계속 요금이 발생할 수 있음 |
 
-- 크레딧이 넉넉하면 프로젝트 기간에는 켜 둔다
-- 프로젝트가 끝나면 인스턴스를 **종료**한다. 필요한 DB 데이터는 먼저 백업:
+- 실제 비용·크레딧 적용 여부는 AWS 콘솔과 [공인 IPv4 요금 안내](https://aws.amazon.com/vpc/pricing/)에서 확인한다
+- 프로젝트가 끝나면 인스턴스를 **종료**하고, 더 이상 필요하지 않은 탄력적 IP도 해제(Release)한다. 필요한 DB 데이터는 먼저 백업:
   ```bash
   docker compose exec -T mysql sh -c 'mysqldump --no-tablespaces -u commitmate -p"$MYSQL_PASSWORD" commitmate' > backup.sql
   ```
@@ -476,9 +478,37 @@ IP 변경을 줄이려면 작업이 끝나도 인스턴스를 중지하지 않�
 
 | 날짜 | 인스턴스 | 첫 빌드 소요 | 재부팅 복구 | 메모 |
 |---|---|---|---|---|
-| 2026-12-02 | (기록 필요) | (기록 필요) | 두 컨테이너 자동 복구 확인 | 탄력적 IP 할당 불가(학교 계정 권한) |
+| 2026-12-02 | (기록 필요) | (기록 필요) | 두 컨테이너 자동 복구 확인 | — |
 
-GHCR 전환 전후 비교 ([troubleshooting/slow-deploy-server-build.md](troubleshooting/slow-deploy-server-build.md)). 같은 종류의 변경(예: 백엔드 소스만 바뀜)끼리 비교한다.
+### 2026-12-16 GHCR 전환 전후 실측
+
+프론트만 변경한 #129·#133의 평균과 #134를 비교했다. **EC2 작업은 45.01초에서 33.15초로 짧아졌지만, 이미지 빌드를 포함한 전체 배포 시간은 49.33초에서 112.02초로 늘었다.** [원인과 비교 한계](troubleshooting/slow-deploy-server-build.md#전후-결과)
+
+| SSH 시작 (KST) | Deploy | PR · 변경 범위 | 배포 커밋 | 방식 | Actions 이미지 빌드 | EC2 작업 | 전체 배포 |
+|---|---|---|---|---|---:|---:|---:|
+| 17:28:59 | [#46](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49753657105) | #129 프론트 | `579110f` | 서버 빌드 | — | 46.55초 | 53.04초 |
+| 18:55:20 | [#47](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49769081090) | #131 백엔드·프론트 | `6eac109` | 서버 빌드 | — | 152.17초 | 158.33초 |
+| 19:04:54 | [#48](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49770838973) | #132 백엔드·프론트 | `7773ba4` | 서버 빌드 | — | 155.91초 | 157.42초 |
+| 19:19:01 | [#50](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49773469535) | #133 프론트 | `54e843c` | 서버 빌드 | — | 43.46초 | 45.61초 |
+| 19:30:12 | [#51](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49774916448) | #135 배포 방식 전환 | `351f96c` | GHCR 최초 | 195.07초 | 38.93초 | 242.57초 |
+| 19:36:51 | [#52](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49776512943) | #134 프론트 | `84a5436` | GHCR | 71.28초 | 33.15초 | 112.02초 |
+
+- **전체 배포**는 Deploy의 첫 작업 로그부터 HTTPS 헬스체크 통과까지다. CI와 첫 러너 배정 대기는 제외하고 작업 간 대기는 포함했다. **EC2 작업**은 SSH 실행 직전부터 같은 헬스체크 통과까지다. 서비스 중단 시간은 측정하지 않았다.
+- **Actions 이미지 빌드**는 app·nginx 병렬 작업 중 첫 로그부터 두 작업 모두 끝날 때까지다. 업로드와 캐시 저장, 정리를 포함한다. 서버 빌드 때는 EC2 작업 안에서 이미지를 만들었다.
+- [Deploy #49](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49771190539)는 CI 취소로 건너뛰었다. #133은 CI 재실행 후 성공한 #50만 집계했다.
+
+| PR | 최대 RAM (MiB) | 최대 사용률 | 최소 가용 RAM (MiB) | 최대 스왑 사용 (MiB) | 스왑 읽기 (MiB) | 스왑 쓰기 (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| #129 | 1,483.2 | 77.8% | 422.7 | 827.1 | 56.41 | 135.95 |
+| #131 | 1,510.4 | 79.2% | 395.5 | 1,145.5 | 231.95 | 535.39 |
+| #132 | 1,631.1 | 85.6% | 274.9 | 1,145.1 | 302.77 | 655.29 |
+| #133 | 1,541.6 | 80.9% | 364.4 | 769.2 | 30.91 | 56.89 |
+| #135 | 1,371.1 | 71.9% | 534.8 | 714.5 | 6.05 | 6.90 |
+| #134 | 1,257.2 | 66.0% | 648.7 | 700.8 | 3.47 | 0.00 |
+
+EC2 작업 구간에서 서버 전체를 1초마다 관측했다. RAM 사용량은 `/proc/meminfo`의 `MemTotal - MemAvailable`, 스왑 사용량은 `SwapTotal - SwapFree`다. 스왑 읽기·쓰기는 구간 내 첫 표본과 마지막 표본의 `/proc/vmstat` 카운터(`pswpin`, `pswpout`) 차이에 페이지 크기를 곱했다. #134에서는 스왑이 이미 약 701 MiB 사용 중이었고 추가 쓰기가 없었다.
+
+### 기존 서버 빌드 이력
 
 Deploy #40~45는 Actions의 `EC2에 배포` 단계에서 SSH 실행 직전(실행 스크립트 출력 종료)부터 `헬스체크 통과` 로그까지의 차이를 0.1초 단위로 반올림했다. CI, 대기 시간, 별도 이미지 빌드 작업은 제외했다. 커밋은 각 로그의 `배포 커밋`을 기준으로 적었다. 전환 후에도 같은 구간을 측정한다.
 
@@ -490,8 +520,6 @@ Deploy #40~45는 Actions의 `EC2에 배포` 단계에서 SSH 실행 직전(실�
 | 2026-12-16 01:24 | 서버 빌드 (전환 전) | `c4cee8e` | 없음 | 142.1초 | [Deploy #43](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49588611082) · PR #127 · 백엔드 |
 | 2026-12-16 12:16 | 서버 빌드 (전환 전) | `ec586f6` | 없음 | 157.2초 | [Deploy #44](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49708609838) · PR #125 · 백엔드·프론트 |
 | 2026-12-16 15:55 | 서버 빌드 (전환 전) | `5aede31` | 없음 | 62.9초 | [Deploy #45](https://github.com/pProjectPowerRangers/commitMate/actions/runs/49739052597) · PR #128 · 프론트 |
-| (기록 필요) | GHCR (전환 후 첫 배포) | | | | 캐시가 비어 있어 build job이 가장 오래 걸린다 |
-| (기록 필요) | GHCR | | | | |
 
 ## 부록 A. DB 비밀번호 바꾸기
 

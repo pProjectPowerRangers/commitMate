@@ -26,14 +26,14 @@
 | 스택 분리 | 앱과 다른 compose 프로젝트 `commitmate-monitoring` | 앱을 다시 배포해도 Prometheus·Grafana는 재시작되지 않아 배포 전후 그래프가 이어진다 |
 | 앱 연결 | Prometheus가 앱 네트워크 `commitmate_default`에 함께 붙는다 | app의 8080은 호스트 127.0.0.1에만 열려 있어서 컨테이너 네트워크로 접속한다 |
 | 공개 범위 | 모든 포트를 `127.0.0.1`에만 연다 | 지표·대시보드는 내부 정보다. 내 PC에서는 SSH 터널로 본다 |
-| 앱 지표 엔드포인트 | `/actuator/prometheus`는 **prod 프로필에서만** 연다 (`application-prod.yml`) | 로컬·CI에서는 열리지 않는다. 서버에서는 8080이 127.0.0.1에만 열려 있고 Nginx가 `/actuator`를 넘기지 않아 외부에서 안 보인다. 8080을 외부에 직접 여는 설정을 만들면 지표도 노출되므로 그때는 이 설정을 다시 본다 |
+| 앱 지표 엔드포인트 | `/actuator/prometheus`는 **prod 프로필에서만** 연다 (`application-prod.yml`) | 기본 로컬·CI 프로필에서는 열리지 않는다. 로컬에서 `prod` 프로필로 실행하면 수집할 수 있다. 서버에서는 8080이 127.0.0.1에만 열려 있고 Nginx가 `/actuator`를 넘기지 않아 외부에서 안 보인다. 8080을 외부에 직접 여는 설정을 만들면 지표도 노출되므로 그때는 이 설정을 다시 본다 |
 | 보관 기간 | 7일 또는 1GB 중 먼저 닿는 쪽 | 디스크 20GB |
 | 메모리 상한 | Prometheus 256MB, Grafana 384MB, node-exporter 64MB (합계 상한 704MB) | 2GB 서버에서 앱·MySQL 몫을 지킨다. 상한은 최대치이고, 평소 사용량은 EC2에서 [1장](#1-처음-띄우기-서버에서-한-번)대로 재서 판단한다 |
 | 대시보드 | `monitoring/grafana/dashboards/commitmate-core.json` 자동 등록 | 화면에서 고친 내용은 남지 않는다. 바꾸려면 JSON을 PR로 고친다 |
 
 ## 1. 처음 띄우기 (서버에서 한 번)
 
-이 변경이 main에 병합되어 자동 배포된 뒤에 한다 (앱이 `/actuator/prometheus`를 열어야 수집된다). **GHCR 배포 전환(서버에서 빌드하지 않음)을 먼저 적용한 뒤 띄운다.** 서버가 배포마다 빌드하면 빌드와 모니터링이 메모리를 다툰다.
+신규 서버에서는 GHCR 기반 앱 배포가 완료되고 `/actuator/prometheus`가 활성화된 뒤 모니터링을 띄운다. 서버가 배포마다 빌드하면 빌드와 모니터링이 메모리를 다툰다.
 
 ```bash
 cd ~/commitMate/monitoring
