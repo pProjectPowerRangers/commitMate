@@ -8,7 +8,7 @@
 `.env.example`을 복사해 `.env`를 만들고 비밀번호를 채운 뒤:
 docker compose up -d mysql
 
-(`mysql`을 빼고 `docker compose up -d`를 하면 백엔드 앱 컨테이너까지 같이 떠요. 로컬 개발 중에는 IntelliJ로 띄우니까 DB만 띄우면 돼요.)
+(서비스 이름을 빼면 MySQL·백엔드·Nginx·Certbot 전체를 실행해요. 로컬 개발 중에는 IntelliJ로 백엔드를 띄우니까 DB만 띄우면 돼요.)
 
 ### 2. 백엔드
 `backend/src/main/resources/application-local.yml.example`을 복사해
@@ -18,10 +18,9 @@ docker compose up -d mysql
 cd frontend
 npm install
 npm run dev
-# commitMate
 
 ## 배포 (EC2)
-전체 절차(처음 배포, 자동 배포, 롤백, IP가 바뀌었을 때)는 [docs/deploy.md](docs/deploy.md), 시연 전 확인은 [docs/demo-checklist.md](docs/demo-checklist.md)
+전체 절차(처음 배포, 자동 배포, 롤백)는 [docs/deploy.md](docs/deploy.md), HTTPS는 [docs/deploy-https.md](docs/deploy-https.md), 모니터링은 [docs/monitoring.md](docs/monitoring.md), 시연 전 확인은 [docs/demo-checklist.md](docs/demo-checklist.md)
 
 main에 병합되면 CI 통과 후 GitHub Actions가 서버에 자동으로 배포해요. 아래는 서버를 처음 만들 때만 해요.
 
@@ -30,6 +29,7 @@ main에 병합되면 CI 통과 후 GitHub Actions가 서버에 자동으로 배�
     docker compose up -d --build
 
 - 앱은 `prod` 프로필로 뜨고, DB 접속 정보는 `.env`의 값을 환경 변수로 받아요 (`backend/src/main/resources/application-prod.yml`)
-- 헬스체크: `curl http://<서버 주소>:8080/actuator/health` → `{"status":"UP"}`
-- 보안 그룹 인바운드는 22(SSH, 키 인증만)와 8080만 열고, 3307(MySQL)은 열지 마세요. 22는 자동 배포 러너의 IP가 매번 바뀌어서 전체에 열어요. 3307은 compose에서 127.0.0.1에만 열어 두어 실수로 열어도 외부에서 접속되지 않지만, 보안 그룹에서도 막아 두세요
+- EC2 내부 헬스체크: `curl http://localhost:8080/actuator/health` → `{"status":"UP"}`. 외부에서는 `https://<도메인>/api/projects`의 HTTP 200으로 Nginx 경유 API를 확인해요
+- 보안 그룹 인바운드는 22(SSH, 키 인증만), 80(HTTP), 443(HTTPS)을 열어요. 8080(백엔드), 3307(MySQL), 3000(Grafana), 9090(Prometheus)은 외부에 열지 않아요. 모니터링 화면은 SSH 터널로 접근해요
+- EC2는 탄력적 IP를 사용해요. 연결이 유지되면 인스턴스 중지 → 시작에도 DuckDNS와 `EC2_HOST`를 수정할 필요가 없어요
 

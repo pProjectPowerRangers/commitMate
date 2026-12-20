@@ -24,10 +24,10 @@ app:8080 → 서버 안(127.0.0.1)에만 열림. mysql:3307도 그대로 서버 
 ## 1. 도메인 (DuckDNS, 무료)
 
 1. https://www.duckdns.org 에 로그인하고 서브도메인을 만든다 (예: `commitmate` → `commitmate.duckdns.org`)
-2. `current ip`에 EC2 **공인 IP**를 넣고 update ip
-3. 내 PC에서 확인: `nslookup commitmate.duckdns.org` → EC2 공인 IP가 나와야 한다
+2. `current ip`에 EC2 **탄력적 IP**를 넣고 update ip
+3. 내 PC에서 확인: `nslookup commitmate.duckdns.org` → EC2 탄력적 IP가 나와야 한다
 
-> 탄력적 IP가 없어서 인스턴스를 **중지→시작하면 IP가 바뀐다.** 그때는 DuckDNS의 IP와 GitHub 시크릿 `EC2_HOST`를 함께 고친다.
+> 탄력적 IP가 연결되어 있으므로 인스턴스를 **중지→시작해도 공인 IP가 유지된다.** 실제 공인 IP가 변경된 경우에만 DuckDNS의 IP와 GitHub 시크릿 `EC2_HOST`를 함께 고친다.
 > 인증서는 도메인에 발급되므로 IP가 바뀌어도 다시 받을 필요는 없다.
 
 ## 2. 보안 그룹 (인바운드)
@@ -49,11 +49,11 @@ CERTBOT_EMAIL=
 
 값 뒤에 주석을 붙이지 말고 주석은 별도 줄에 쓴다 (스크립트는 compose와 같은 규칙으로 `공백 + #` 뒤를 버리지만, 헷갈리지 않게).
 
-`DOMAIN`이 없으면 `deploy.sh`가 배포를 멈춘다. **이 PR이 병합되기 전에 서버 `.env`에 먼저 넣어 둔다.**
+`DOMAIN`이 없으면 `deploy.sh`가 배포를 멈춘다. **신규 서버에서 첫 배포 전에 서버 `.env`에 먼저 넣어 둔다.**
 
 ## 4. 첫 배포와 인증서 발급
 
-PR 병합 → 자동 배포(D-7)로 `nginx`가 HTTP 전용 설정으로 뜬다. 이후 서버에서 한 번만:
+신규 서버에서는 인증서가 없는 상태로 `nginx`를 기동하면 HTTP 전용 설정으로 뜬다. 이후 서버에서 한 번만:
 
 ```bash
 cd ~/commitMate
@@ -100,7 +100,7 @@ Let's Encrypt는 만료 알림 메일을 보내지 않으므로, 시연·사용�
 
 | 증상 | 확인할 것 |
 |---|---|
-| `init-cert.sh`가 IP 불일치로 멈춤 | DuckDNS IP가 현재 EC2 공인 IP인지 (중지→시작 후 바뀜) |
+| `init-cert.sh`가 IP 불일치로 멈춤 | DuckDNS IP가 EC2의 현재 탄력적 IP와 일치하는지, 탄력적 IP가 인스턴스에 연결되어 있는지 |
 | certbot `Timeout during connect` | 보안 그룹 80 규칙, `docker compose ps`에서 nginx 상태 |
 | 배포 후 화면은 뜨는데 API 502 | `docker compose logs app` (app이 아직 시작 중이거나 실패) |
 | 로그인 후 새로고침하면 로그아웃됨 | http로 접속하지 않았는지. 재발급 쿠키는 Secure라 https에서만 저장된다 |

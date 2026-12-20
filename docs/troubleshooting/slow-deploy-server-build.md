@@ -22,7 +22,7 @@ main에 병합하고 서버에 반영될 때까지 오래 걸렸다. 배포 중�
 ## 선택 이유와 구현
 - build job: app·nginx 이미지를 `ghcr.io/pprojectpowerrangers/commitmate-{app,nginx}:<커밋 SHA>`로 push. GitHub Actions 캐시(`type=gha`)로 의존성 레이어를 재사용한다
 - deploy job: deploy job의 일회용 `GITHUB_TOKEN`으로 서버에서 `docker login` → `deploy.sh` → `docker logout`
-- `deploy.sh`: `IMAGE_TAG=<SHA>`로 `docker compose pull` → 이미지가 실제로 받아졌는지 확인 → `docker compose up -d --no-build`. `--no-build`라서 이미지가 없으면 조용히 서버 빌드로 돌아가지 않고 실패한다
+- `deploy.sh`: 대상 커밋의 app·nginx 이미지를 `docker pull`로 하나씩 먼저 확보 → 커밋 fast-forward → `IMAGE_TAG=<SHA>`로 `docker compose up -d --no-build`. `--no-build`라서 이미지가 없으면 조용히 서버 빌드로 돌아가지 않고 실패한다
 - 이미지는 지금 것과 직전 성공한 것만 남긴다 (디스크 20GB, 빠른 롤백용). `:deployed` 태그는 `IMAGE_TAG` 없이 compose 명령을 써도 지금 배포된 이미지로 뜨게 한다
 - 기존 검사(작업 트리 변경, 예전 커밋 배포 막기, 헬스체크)는 그대로 둔다
 - 이미지는 `docker pull`로 하나씩 받고 실패하면 멈춘다. fast-forward 전에 받아서, 못 받으면 서버 커밋도 그대로 둔다
