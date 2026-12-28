@@ -2,6 +2,7 @@ package com.commitmate.backend.ai;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -69,7 +70,8 @@ public class GeminiReasonNarrator implements ReasonNarrator {
             return Optional.empty();
         } catch (RuntimeException e) {
             // 시간 초과, 네트워크 오류, 응답 해석 실패
-            log.warn("AI 추천 이유(Gemini): 호출 실패 {}", e.getClass().getSimpleName());
+            // 겉 예외는 늘 RestClientException이라, 안쪽 원인 이름을 남긴다 (예: SocketTimeoutException = 시간 초과)
+            log.warn("AI 추천 이유(Gemini): 호출 실패 {}", NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
             return Optional.empty();
         }
     }

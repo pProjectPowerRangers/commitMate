@@ -125,11 +125,12 @@ class GeminiReasonNarratorTest {
     }
 
     @Test
-    @DisplayName("시간 초과여도 예외를 던지지 않고 빈 값")
-    void timeout() {
+    @DisplayName("시간 초과여도 예외를 던지지 않고 빈 값, 로그에 시간 초과라고 남는다")
+    void timeout(CapturedOutput output) {
         server.expect(requestTo(URL)).andRespond(withException(new SocketTimeoutException("Read timed out")));
 
         assertThat(narrator.narrate(EVIDENCE)).isEmpty();
+        assertThat(output).contains("호출 실패 SocketTimeoutException");
     }
 
     private static org.springframework.test.web.client.ResponseCreator json(String body) {
