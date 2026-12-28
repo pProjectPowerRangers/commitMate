@@ -36,7 +36,7 @@ final class ReasonPrompt {
             팀이 이미 갖춘 기술: Redis(우대)
             합류해도 팀에 부족한 기술: Kafka(우대)
             </근거>
-            답: 팀에 없던 필수 기술 Kotlin을 채워 줘요. Redis는 팀이 이미 갖추고 있고, Kafka는 합류해도 아직 부족해요.
+            답: 팀에 부족했던 필수 기술 Kotlin을 채워 줘요. Redis는 팀이 이미 갖추고 있고, Kafka는 합류해도 아직 부족해요.
             """;
 
     static String user(ReasonEvidence e) {
