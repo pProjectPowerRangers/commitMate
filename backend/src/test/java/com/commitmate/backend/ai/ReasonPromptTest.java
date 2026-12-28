@@ -3,66 +3,60 @@ package com.commitmate.backend.ai;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** AI에 보내는 근거가 계산 결과와 똑같이 분류되는지 확인한다. 줄 하나까지 전부 비교한다. */
 class ReasonPromptTest {
 
-    @Test
-    @DisplayName("근거 문서에 역할·기여도·커버리지·기술별 효과·규칙 이유가 들어간다")
-    void userPromptHasEvidence() {
-        ReasonEvidence e = new ReasonEvidence("프론트엔드", 100, 60, 100, 47,
-                List.of(new ReasonEvidence.SkillLine("React", true, 3, 3, 0, "FILLS"),
-                        new ReasonEvidence.SkillLine("Java", true, 3, 1, 3, "NO_GAIN")),
-                List.of("팀에 부족한 필수 기술을 채워요: React"));
-
-        String user = ReasonPrompt.user(e);
-
-        assertThat(user)
-                .contains("지원 역할: 프론트엔드")
-                .contains("팀 기여도(남은 빈칸 중 이 사람이 채우는 비율): 100")
-                .contains("지금 60 → 합류하면 100")
-                .contains("- React (필수) 요구 레벨 3, 지원자 레벨 3, 지금 팀 최고 레벨 0 → 팀의 빈칸을 채움")
-                .contains("- Java (필수) 요구 레벨 3, 지원자 레벨 1, 지금 팀 최고 레벨 3 → 팀 레벨을 올리지 못함")
-                .contains("- 팀에 부족한 필수 기술을 채워요: React");
+    /** 시험 입력 10개 중 n번 (1부터) */
+    private static String prompt(int number) {
+        return ReasonPrompt.user(AiReasonQualityRunTest.CASES.get(number - 1).evidence());
     }
 
     @Test
-    @DisplayName("팀이 이미 100이면 기여도는 '없음', 규칙 이유가 없으면 '(없음)'")
-    void nullContribution() {
-        ReasonEvidence e = new ReasonEvidence("백엔드", null, 100, 100, 80, List.of(), List.of());
-
-        assertThat(ReasonPrompt.user(e))
-                .contains("없음 (팀이 이미 요구 기술을 모두 충족)")
-                .contains("- (없음)");
+    @DisplayName("시연 A: 부족한 기술이 없으면 '부족' 줄 자체가 없다")
+    void demoA() {
+        assertThat(prompt(1)).isEqualTo("""
+                <근거>
+                지원 역할: 프론트엔드
+                새로 채우는 기술: React(필수), Docker(우대)
+                팀이 이미 갖춘 기술: Java(필수), Spring Boot(필수)
+                </근거>
+                """);
     }
 
     @Test
-    @DisplayName("요구 레벨에 못 미치면 '채움'이라고 하지 않고, 지원자 레벨 0이면 '없는 기술'이라고 적는다")
-    void effectTextFollowsLevels() {
-        ReasonEvidence e = new ReasonEvidence("프론트엔드", 38, 60, 75, 40,
-                List.of(new ReasonEvidence.SkillLine("React", true, 2, 1, 0, "FILLS"),
-                        new ReasonEvidence.SkillLine("Java", true, 2, 0, 3, "ALREADY_COVERED"),
-                        new ReasonEvidence.SkillLine("Docker", false, 2, 0, 0, "NO_GAIN")),
-                List.of());
-
-        assertThat(ReasonPrompt.user(e))
-                .contains("- React (필수) 요구 레벨 2, 지원자 레벨 1, 지금 팀 최고 레벨 0 → 팀 레벨을 올리지만 요구 레벨엔 못 미침\n")
-                .contains("지금 팀 최고 레벨 3 → 팀이 이미 충족 (지원자에게 없는 기술)\n")
-                .contains("지금 팀 최고 레벨 0 → 팀 레벨을 올리지 못함, 팀에 아직 부족 (지원자에게 없는 기술)\n")
-                .doesNotContain("팀의 빈칸을 채움");
+    @DisplayName("시연 B: 팀에 있는 기술, 요구 수준에 못 미치는 보탬, 부족한 기술, 시간이 각각 다른 줄")
+    void demoB() {
+        assertThat(prompt(2)).isEqualTo("""
+                <근거>
+                지원 역할: 백엔드
+                보탬이 되지만 요구 수준에는 못 미치는 기술: Docker(우대)
+                팀이 이미 갖췄고 지원자도 다루는 기술: Java(필수), Spring Boot(필수)
+                합류해도 팀에 부족한 기술: React(필수)
+                맞는 점: 가능 시간과 시간대가 프로젝트와 맞아요
+                </근거>
+                """);
     }
 
     @Test
-    @DisplayName("합류 후에도 부족한 기술: 팀·지원자 중 높은 레벨이 요구 레벨보다 낮은 것만, 하나도 없으면 '없음'")
-    void stillLackingSkills() {
-        // 시연 A: 지원자의 Java·Spring Boot 레벨은 낮지만 팀이 이미 충족 → 부족한 기술 없음
-        ReasonEvidence demoA = AiReasonQualityRunTest.CASES.get(0).evidence();
-        // 시연 C: React는 1레벨이라 요구 2레벨에 못 미치고, Docker는 아무도 없음
-        ReasonEvidence demoC = AiReasonQualityRunTest.CASES.get(2).evidence();
+    @DisplayName("요구 기술이 하나도 없는 지원자: 채우는 기술이 없다고 적고, 가졌다고 오해할 줄은 없다")
+    void noSkills() {
+        assertThat(prompt(5)).isEqualTo("""
+                <근거>
+                지원 역할: 백엔드
+                팀이 이미 갖춘 기술: Java(필수), Spring Boot(필수)
+                합류해도 팀에 부족한 기술: React(필수), Docker(우대)
+                새로 채우는 기술은 없음
+                </근거>
+                """);
+    }
 
-        assertThat(ReasonPrompt.user(demoA)).contains("합류 후에도 부족한 기술: 없음\n");
-        assertThat(ReasonPrompt.user(demoC)).contains("합류 후에도 부족한 기술: React, Docker\n");
+    @Test
+    @DisplayName("레벨·점수 숫자는 보내지 않는다 (기술 이름에 든 숫자만 예외)")
+    void noNumbers() {
+        for (AiReasonQualityRunTest.Case c : AiReasonQualityRunTest.CASES) {
+            assertThat(ReasonPrompt.user(c.evidence()).replace("Vue3", "")).as(c.title()).doesNotContainPattern("[0-9]");
+        }
     }
 }
