@@ -29,9 +29,11 @@ import {
   type SkillCategory,
   type TimeSlot,
 } from '../api/projects'
+import type { ProjectDraft } from '../api/aiDraft'
 import { PageLoader } from '../components/PageLoader'
 import { FIELD_OPTIONS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
 import { SKILLS, skillName } from '../constants/skills'
+import { AiDraftPanel } from '../features/ai-draft/AiDraftPanel'
 import { toDateString } from '../lib/date'
 import NotFoundPage from './NotFoundPage'
 
@@ -358,6 +360,7 @@ function ProjectForm({
                        submitText,
                        initial,
                        lockLeaderRole = false,
+                       aiDraft = false,
                        pending,
                        onSubmit,
                      }: {
@@ -365,6 +368,7 @@ function ProjectForm({
   submitText: string
   initial: FormState
   lockLeaderRole?: boolean
+  aiDraft?: boolean // 등록 화면에서만 켠다. 수정 화면은 이미 정한 역할·기술을 덮어쓰면 안 된다
   pending: boolean
   onSubmit: (form: FormState) => void
 }) {
@@ -375,6 +379,26 @@ function ProjectForm({
   const errors = submitted ? validate(form) : {}
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((prev) => ({ ...prev, [key]: value }))
+
+  // AI 초안을 채우기 직전의 값. 되돌리기를 누르면 이 칸들만 되살린다 (제목·날짜 등은 그대로)
+  const [beforeDraft, setBeforeDraft] = useState<Pick<FormState, 'fields' | 'roles' | 'leaderRole' | 'skills'> | null>(null)
+
+  const applyDraft = (draft: ProjectDraft) => {
+    setBeforeDraft({ fields: form.fields, roles: form.roles, leaderRole: form.leaderRole, skills: form.skills })
+    setForm((prev) => ({
+      ...prev,
+      fields: draft.fields.length > 0 ? draft.fields : prev.fields,
+      roles: draft.roles,
+      // 내가 맡을 역할은 AI가 정하지 않는다. 이미 고른 역할이 초안에도 있으면 그대로 두고, 없으면 비운다
+      leaderRole: draft.roles.some((row) => row.role === prev.leaderRole) ? prev.leaderRole : null,
+      skills: draft.skills.map(({ skillId, required, requiredLevel }) => ({ skillId, required, requiredLevel })),
+    }))
+  }
+
+  const undoDraft = () => {
+    if (beforeDraft) setForm((prev) => ({ ...prev, ...beforeDraft }))
+    setBeforeDraft(null)
+  }
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -410,6 +434,7 @@ function ProjectForm({
             error={errors.description}
             withAsterisk
           />
+          {aiDraft && <AiDraftPanel description={form.description} onApply={applyDraft} onUndo={undoDraft} />}
           <Input.Wrapper label="분야" description={`최대 ${MAX_FIELDS}개`} error={errors.fields} withAsterisk>
             <Chip.Group multiple value={form.fields} onChange={(value) => set('fields', value as ProjectField[])}>
               <Group gap="xs" mt={6}>
@@ -546,6 +571,7 @@ function ProjectCreatePage() {
       title="프로젝트 등록"
       submitText="등록하기"
       initial={INITIAL_FORM}
+      aiDraft
       pending={mutation.isPending}
       onSubmit={(form) => mutation.mutate(toRequest(form))}
     />
