@@ -8,8 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
 
@@ -58,16 +56,7 @@ public class AiConfig {
             log.warn("GEMINI_API_KEY가 비어 있습니다. AI 추천 이유 없이 규칙 이유만 보여 줍니다");
             return new NoopReasonNarrator();
         }
-        SimpleClientHttpRequestFactory timeout = new SimpleClientHttpRequestFactory();
-        timeout.setConnectTimeout(Duration.ofSeconds(3));              // Google 서버에 연결될 때까지
-        timeout.setReadTimeout(Duration.ofSeconds(timeoutSeconds));    // 답을 기다리는 시간. 다시 시도하지 않는다
-        RestClient restClient = RestClient.builder()
-                .baseUrl(GeminiReasonNarrator.BASE_URL)
-                .requestFactory(timeout)
-                // 키는 주소(?key=)가 아니라 헤더로 보낸다: 주소는 로그나 오류 메시지에 남기 쉽다
-                .defaultHeader("x-goog-api-key", apiKey)
-                .build();
-        return new GeminiReasonNarrator(restClient, model);
+        return new GeminiReasonNarrator(GeminiClient.restClient(apiKey, timeoutSeconds), model);
     }
 
     private static ReasonNarrator bedrock(String model, long timeoutSeconds) {
