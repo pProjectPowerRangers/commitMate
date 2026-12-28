@@ -18,7 +18,11 @@ final class ReasonPrompt {
             - 기술 이름은 <근거>에 나온 철자 그대로만 쓰고, 근거에 없는 기술은 말하지 마.
             - 기술 이름 말고는 영어를 쓰지 마.
             - 실력을 평가하거나 사람을 깎아내리지 마. 팀 구성 관점에서만 설명해.
-            - 팀이 이미 가진 기술만 있는 지원자라면, 그렇다고 담담하게 말해.
+            - 지원자에게 없는 기술을 지원자가 가졌다고 말하지 마.
+            - "요구 레벨엔 못 미침"인 기술은 채운다고 하지 말고, 보탬이 되지만 아직 부족하다고 말해.
+            - "팀에 아직 부족"인 기술이 있으면, 팀이 기술을 모두 갖췄다고 말하지 마.
+            - 채우거나 보태는 기술이 하나도 없으면, 새로 채우는 기술은 없다고 담담하게 말해.
+            - 분위기·적응·안정감처럼 <근거>에 없는 것은 짐작해서 말하지 마.
             - 두 문장만 쓰고 다른 말(인사, 머리말, 따옴표, 목록 기호)은 붙이지 마.
             """;
 
@@ -26,7 +30,7 @@ final class ReasonPrompt {
         String skills = e.skills().stream()
                 .map(s -> "- %s (%s) 요구 레벨 %d, 지원자 레벨 %d, 지금 팀 최고 레벨 %d → %s".formatted(
                         s.name(), s.mandatory() ? "필수" : "우대",
-                        s.requiredLevel(), s.applicantLevel(), s.teamMaxLevel(), effectText(s.effect())))
+                        s.requiredLevel(), s.applicantLevel(), s.teamMaxLevel(), effectText(s)))
                 .collect(Collectors.joining("\n"));
         String reasons = e.reasons().isEmpty()
                 ? "- (없음)"
@@ -50,13 +54,20 @@ final class ReasonPrompt {
                 e.matchScore(), skills, reasons);
     }
 
-    private static String effectText(String effect) {
-        if (effect == null) return "계산 안 함";
-        return switch (effect) {
-            case "FILLS" -> "팀의 빈칸을 채움";
+    /**
+     * 기술 한 줄의 결론. 레벨 숫자만 주면 AI가 잘못 해석해서(예: 지원자 레벨 0인데 "가지고 있다"), 말로 풀어 준다.
+     * FILLS는 "팀 레벨이 올라감"이라 요구 레벨에 못 미치는 경우도 섞여 있다 → 여기서 둘로 나눈다.
+     */
+    private static String effectText(ReasonEvidence.SkillLine s) {
+        if (s.effect() == null) return "계산 안 함";
+        String text = switch (s.effect()) {
+            case "FILLS" -> s.applicantLevel() >= s.requiredLevel()
+                    ? "팀의 빈칸을 채움"
+                    : "팀 레벨을 올리지만 요구 레벨엔 못 미침";
             case "ALREADY_COVERED" -> "팀이 이미 충족";
-            case "NO_GAIN" -> "팀 레벨을 올리지 못함";
-            default -> effect;
+            case "NO_GAIN" -> "팀 레벨을 올리지 못함, 팀에 아직 부족";
+            default -> s.effect();
         };
+        return s.applicantLevel() == 0 ? text + " (지원자에게 없는 기술)" : text;
     }
 }

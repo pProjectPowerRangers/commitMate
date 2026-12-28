@@ -37,4 +37,20 @@ class ReasonPromptTest {
                 .contains("없음 (팀이 이미 요구 기술을 모두 충족)")
                 .contains("- (없음)");
     }
+
+    @Test
+    @DisplayName("요구 레벨에 못 미치면 '채움'이라고 하지 않고, 지원자 레벨 0이면 '없는 기술'이라고 적는다")
+    void effectTextFollowsLevels() {
+        ReasonEvidence e = new ReasonEvidence("프론트엔드", 38, 60, 75, 40,
+                List.of(new ReasonEvidence.SkillLine("React", true, 2, 1, 0, "FILLS"),
+                        new ReasonEvidence.SkillLine("Java", true, 2, 0, 3, "ALREADY_COVERED"),
+                        new ReasonEvidence.SkillLine("Docker", false, 2, 0, 0, "NO_GAIN")),
+                List.of());
+
+        assertThat(ReasonPrompt.user(e))
+                .contains("- React (필수) 요구 레벨 2, 지원자 레벨 1, 지금 팀 최고 레벨 0 → 팀 레벨을 올리지만 요구 레벨엔 못 미침\n")
+                .contains("지금 팀 최고 레벨 3 → 팀이 이미 충족 (지원자에게 없는 기술)\n")
+                .contains("지금 팀 최고 레벨 0 → 팀 레벨을 올리지 못함, 팀에 아직 부족 (지원자에게 없는 기술)\n")
+                .doesNotContain("팀의 빈칸을 채움");
+    }
 }
