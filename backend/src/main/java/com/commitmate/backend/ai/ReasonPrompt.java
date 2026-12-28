@@ -20,9 +20,10 @@ final class ReasonPrompt {
             - 실력을 평가하거나 사람을 깎아내리지 마. 팀 구성 관점에서만 설명해.
             - 지원자에게 없는 기술을 지원자가 가졌다고 말하지 마.
             - "요구 레벨엔 못 미침"인 기술은 채운다고 하지 말고, 보탬이 되지만 아직 부족하다고 말해.
-            - "팀에 아직 부족"인 기술이 있으면, 팀이 기술을 모두 갖췄다고 말하지 마.
+            - 부족하다고 말해도 되는 기술은 "합류 후에도 부족한 기술"에 적힌 것뿐이야. "없음"이면 부족한 기술 이야기를 아예 하지 마.
+            - "합류 후에도 부족한 기술"이 있으면, 팀이 기술을 모두 갖췄다고 말하지 마.
             - 채우거나 보태는 기술이 하나도 없으면, 새로 채우는 기술은 없다고 담담하게 말해.
-            - 분위기·적응·안정감처럼 <근거>에 없는 것은 짐작해서 말하지 마.
+            - 협업·분위기·적응·안정감처럼 <근거>에 없는 것은 짐작해서 말하지 마.
             - 두 문장만 쓰고 다른 말(인사, 머리말, 따옴표, 목록 기호)은 붙이지 마.
             """;
 
@@ -35,6 +36,11 @@ final class ReasonPrompt {
         String reasons = e.reasons().isEmpty()
                 ? "- (없음)"
                 : e.reasons().stream().map(r -> "- " + r).collect(Collectors.joining("\n"));
+        // 합류 후 상태를 AI가 레벨 숫자로 추측하지 않게 우리가 계산해서 적어 준다 (팀이 이미 충족한 기술을 "부족"이라고 한 적이 있음)
+        String stillLacking = e.skills().stream()
+                .filter(ReasonPrompt::stillLacking)
+                .map(ReasonEvidence.SkillLine::name)
+                .collect(Collectors.joining(", "));
         String contribution = e.contribution() == null
                 ? "없음 (팀이 이미 요구 기술을 모두 충족)"
                 : String.valueOf(e.contribution());
@@ -47,11 +53,17 @@ final class ReasonPrompt {
                 매칭 점수: %d
                 요구 기술:
                 %s
+                합류 후에도 부족한 기술: %s
                 규칙 기반 추천 이유:
                 %s
                 </근거>
                 """.formatted(e.roleName(), contribution, e.coverageBefore(), e.coverageAfter(),
-                e.matchScore(), skills, reasons);
+                e.matchScore(), skills, stillLacking.isEmpty() ? "없음" : stillLacking, reasons);
+    }
+
+    /** 이 사람이 들어와도 팀 최고 레벨이 요구 레벨보다 낮은가 */
+    private static boolean stillLacking(ReasonEvidence.SkillLine s) {
+        return Math.max(s.teamMaxLevel(), s.applicantLevel()) < s.requiredLevel();
     }
 
     /**

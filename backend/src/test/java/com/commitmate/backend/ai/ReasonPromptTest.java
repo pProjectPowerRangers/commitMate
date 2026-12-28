@@ -53,4 +53,16 @@ class ReasonPromptTest {
                 .contains("지금 팀 최고 레벨 0 → 팀 레벨을 올리지 못함, 팀에 아직 부족 (지원자에게 없는 기술)\n")
                 .doesNotContain("팀의 빈칸을 채움");
     }
+
+    @Test
+    @DisplayName("합류 후에도 부족한 기술: 팀·지원자 중 높은 레벨이 요구 레벨보다 낮은 것만, 하나도 없으면 '없음'")
+    void stillLackingSkills() {
+        // 시연 A: 지원자의 Java·Spring Boot 레벨은 낮지만 팀이 이미 충족 → 부족한 기술 없음
+        ReasonEvidence demoA = AiReasonQualityRunTest.CASES.get(0).evidence();
+        // 시연 C: React는 1레벨이라 요구 2레벨에 못 미치고, Docker는 아무도 없음
+        ReasonEvidence demoC = AiReasonQualityRunTest.CASES.get(2).evidence();
+
+        assertThat(ReasonPrompt.user(demoA)).contains("합류 후에도 부족한 기술: 없음\n");
+        assertThat(ReasonPrompt.user(demoC)).contains("합류 후에도 부족한 기술: React, Docker\n");
+    }
 }
