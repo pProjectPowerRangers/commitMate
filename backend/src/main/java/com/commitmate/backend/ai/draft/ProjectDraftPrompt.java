@@ -6,6 +6,7 @@ import com.commitmate.backend.project.ProjectSkill;
 import com.commitmate.backend.skill.SkillCategory;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,22 +41,28 @@ final class ProjectDraftPrompt {
 
     /** 고를 수 있는 값을 enum으로 못 박아서, 없는 기술이나 역할을 지어내기 어렵게 한다 */
     static Map<String, Object> schema(List<String> skillNames) {
-        Map<String, Object> role = object(Map.of(
+        Map<String, Object> role = object(List.of("role", "capacity"), Map.of(
                 "role", Map.of("type", "string", "enum", names(SkillCategory.values())),
                 "capacity", Map.of("type", "integer", "minimum", 1, "maximum", 5)));
-        Map<String, Object> skill = object(Map.of(
+        Map<String, Object> skill = object(List.of("name", "required", "requiredLevel"), Map.of(
                 "name", Map.of("type", "string", "enum", skillNames),
                 "required", Map.of("type", "boolean"),
                 "requiredLevel", Map.of("type", "integer",
                         "minimum", ProjectSkill.MIN_LEVEL, "maximum", ProjectSkill.MAX_LEVEL)));
-        return object(Map.of(
+        return object(List.of("fields", "roles", "skills"), Map.of(
                 "fields", array(Map.of("type", "string", "enum", names(ProjectField.values())), Project.MAX_FIELDS),
                 "roles", array(role, SkillCategory.values().length),
                 "skills", array(skill, MAX_SKILLS)));
     }
 
-    private static Map<String, Object> object(Map<String, Object> properties) {
-        return Map.of("type", "object", "properties", properties, "required", properties.keySet().stream().sorted().toList());
+    /**
+     * @param order 칸 순서. Map.of는 실행할 때마다 순서가 달라질 수 있어 LinkedHashMap에 이 순서로 담는다.
+     *              역할을 먼저 정하고 그 역할이 쓰는 기술을 고르게 하려는 것
+     */
+    private static Map<String, Object> object(List<String> order, Map<String, Object> properties) {
+        Map<String, Object> ordered = new LinkedHashMap<>();
+        order.forEach(name -> ordered.put(name, properties.get(name)));
+        return Map.of("type", "object", "properties", ordered, "required", order);
     }
 
     private static Map<String, Object> array(Map<String, Object> items, int maxItems) {

@@ -59,6 +59,14 @@ class GeminiProjectDrafterTest {
         server.verify();
     }
 
+    @Test
+    @DisplayName("AI에게 주는 칸 순서는 항상 분야 → 역할 → 기술")
+    void schemaOrder() {
+        Map<?, ?> properties = (Map<?, ?>) ProjectDraftPrompt.schema(SKILLS).get("properties");
+
+        assertThat(properties.keySet().stream().map(Object::toString)).containsExactly("fields", "roles", "skills");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"JSON이 아님", "null", "{\"roles\":\"글자\"}"})
     @DisplayName("답이 JSON이 아니거나 모양이 다르면 예외 없이 빈 값")
