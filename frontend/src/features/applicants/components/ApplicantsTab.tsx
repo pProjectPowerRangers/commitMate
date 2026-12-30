@@ -10,6 +10,7 @@ import { useApplicants } from '../queries'
 import type { ApplicantSort, ApplicantStatusFilter } from '../types'
 import { ApplicantCard } from './ApplicantCard'
 import { ApplicantDetailDrawer } from './ApplicantDetailDrawer'
+import { TeamAssistantPanel } from './TeamAssistantPanel'
 
 export function ApplicantsTab({ projectId }: { projectId: number }) {   // React 컴포넌트는 HTML을 돌려주는 함수.
   const [sort, setSort] = useState<ApplicantSort>('contribution')      // setSort(...)를 부르면 다시 그리고, sort = ...로 직접 대입하면 다시 그리지 않음. + 처음엔 기여도순
@@ -26,6 +27,9 @@ export function ApplicantsTab({ projectId }: { projectId: number }) {   // React
           <Text size="xs">지금은 예시 데이터예요 (USE_MOCK=true). 실제 지원자를 보려면 api.ts에서 false로 바꿔요.</Text>
         </Alert>
       )}
+
+      {/* 팀장 AI 도우미. 꺼져 있으면 아무것도 그리지 않는다. 답에 나온 지원자를 누르면 아래 상세 서랍이 열린다 */}
+      {!USE_MOCK && <TeamAssistantPanel projectId={projectId} onOpenApplicant={setOpenId} />}
 
       <Group justify="space-between">
         <SegmentedControl
