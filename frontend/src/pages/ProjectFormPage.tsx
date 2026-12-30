@@ -380,11 +380,15 @@ function ProjectForm({
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((prev) => ({ ...prev, [key]: value }))
 
-  // AI 초안을 채우기 직전의 값. 되돌리기를 누르면 이 칸들만 되살린다 (제목·날짜 등은 그대로)
-  const [beforeDraft, setBeforeDraft] = useState<Pick<FormState, 'fields' | 'roles' | 'leaderRole' | 'skills'> | null>(null)
+  // AI 초안을 채우기 직전의 값. 되돌리기를 누르면 이 칸들만 되살린다 (제목·소개·활동 시간은 그대로)
+  const [beforeDraft, setBeforeDraft] = useState<Omit<
+    FormState,
+    'title' | 'description' | 'weeklyHours' | 'timeSlots'
+  > | null>(null)
 
   const applyDraft = (draft: ProjectDraft) => {
-    setBeforeDraft({ fields: form.fields, roles: form.roles, leaderRole: form.leaderRole, skills: form.skills })
+    const { fields, roles, leaderRole, skills, deadline, startDate, endDate } = form
+    setBeforeDraft({ fields, roles, leaderRole, skills, deadline, startDate, endDate })
     setForm((prev) => ({
       ...prev,
       fields: draft.fields.length > 0 ? draft.fields : prev.fields,
@@ -392,6 +396,10 @@ function ProjectForm({
       // 내가 맡을 역할은 AI가 정하지 않는다. 이미 고른 역할이 초안에도 있으면 그대로 두고, 없으면 비운다
       leaderRole: draft.roles.some((row) => row.role === prev.leaderRole) ? prev.leaderRole : null,
       skills: draft.skills.map(({ skillId, required, requiredLevel }) => ({ skillId, required, requiredLevel })),
+      // 글에 없는 날짜는 null → 이미 고른 날짜를 지우지 않는다
+      deadline: draft.deadline ?? prev.deadline,
+      startDate: draft.startDate ?? prev.startDate,
+      endDate: draft.endDate ?? prev.endDate,
     }))
   }
 

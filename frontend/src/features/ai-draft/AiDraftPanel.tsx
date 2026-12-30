@@ -5,7 +5,7 @@ import { createDraft, fetchDraftEnabled, type ProjectDraft } from '../../api/aiD
 const DESCRIPTION_MIN = 10 // 서버(ProjectDraftRequest)와 같은 제한
 
 /**
- * 소개 글로 분야·모집 역할·요구 기술 칸을 채우는 버튼.
+ * 소개 글(직접 쓴 글이나 붙여넣은 모집 글)로 분야·모집 역할·요구 기술 칸을 채우는 버튼. 날짜는 글에 적힌 것만 채운다.
  * AI는 제안만 한다: 채운 값은 폼에서 고칠 수 있고, 등록을 눌러야 저장된다. 마음에 안 들면 되돌리기로 이전 값을 살린다.
  */
 export function AiDraftPanel({
@@ -48,14 +48,14 @@ export function AiDraftPanel({
         </Button>
         <Text size="xs" c="dimmed" style={{ flex: 1 }}>
           {tooShort
-            ? `소개를 ${DESCRIPTION_MIN}자 이상 적으면 분야·역할·요구 기술을 제안해 드려요.`
-            : '소개 글이 Google Gemini로 전송돼요. 이름·연락처 같은 개인정보는 빼 주세요.'}
+            ? `소개를 ${DESCRIPTION_MIN}자 이상 적거나, 다른 곳에 올린 모집 글을 붙여 넣으면 나머지 칸을 채워 드려요.`
+            : '소개 글이 Google Gemini로 전송돼요. 전화번호·이메일·링크는 지우고 보내요. 이름이나 메신저 아이디는 직접 빼 주세요.'}
         </Text>
       </Group>
       {mutation.isSuccess && (
         <Alert color="indigo" variant="light" mt="sm" p="sm">
           <Group justify="space-between" wrap="nowrap">
-            <Text size="sm">AI가 분야·모집 역할·요구 기술을 채웠어요. 우리 팀에 맞는지 확인하고 고쳐 주세요.</Text>
+            <Text size="sm">AI가 분야·모집 역할·요구 기술을 채웠어요. 날짜는 글에 적힌 것만 채워요. 우리 팀에 맞는지 확인하고 고쳐 주세요.</Text>
             <Button
               variant="subtle"
               color="indigo"

@@ -1,4 +1,4 @@
-// 공고 초안 API (백엔드: ProjectDraftController). 소개 글을 보내면 분야·역할·요구 기술을 제안받는다
+// 공고 초안 API (백엔드: ProjectDraftController). 소개 글을 보내면 분야·역할·요구 기술을 제안받고 글에 적힌 날짜를 찾아 준다
 import { api } from './client'
 import type { ProjectField, SkillCategory } from './projects'
 
@@ -6,6 +6,10 @@ export type ProjectDraft = {
   fields: ProjectField[]
   roles: { role: SkillCategory; capacity: number }[]
   skills: { skillId: number; name: string; required: boolean; requiredLevel: number }[]
+  // yyyy-MM-dd. 글에 적혀 있지 않으면 null
+  deadline: string | null
+  startDate: string | null
+  endDate: string | null
 }
 
 /** 기능이 켜져 있는지. false면 버튼을 숨긴다 */
