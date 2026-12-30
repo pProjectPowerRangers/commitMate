@@ -41,6 +41,11 @@ public record ReasonEvidence(
     public record SkillLine(String name, boolean mandatory, int requiredLevel,
                             int applicantLevel, int teamMaxLevel, String effect) {}
 
+    /** 요구 기술 중 지원자가 하나라도 다루는 것이 있는가 (레벨 0 = 다룰 줄 모름) */
+    public boolean applicantHasAnySkill() {
+        return skills.stream().anyMatch(s -> s.applicantLevel() > 0);
+    }
+
     /** 근거에 나온 기술 이름 전부. AI 문장 검사({@link ReasonGuard})에서 "허용된 영어 단어"로 쓴다 */
     public List<String> skillNames() {
         return skills.stream().map(SkillLine::name).toList();
