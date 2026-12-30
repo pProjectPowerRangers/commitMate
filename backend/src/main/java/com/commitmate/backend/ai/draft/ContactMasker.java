@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
  * <p>한계: 이름이나 "카톡 아이디 abc" 같은 글은 형식이 없어 못 거른다 → 화면에서 빼 달라고 안내한다.
  * AI에 보낼 글만 바꾸고, 팀장이 쓴 소개 글은 그대로 둔다.
  */
-final class ContactMasker {
+public final class ContactMasker {
 
     private ContactMasker() {}
 
@@ -18,7 +18,7 @@ final class ContactMasker {
     private static final Pattern PHONE = Pattern.compile(
             "(?<!\\d)(?:(?:\\+?82[-.\\s]?0?|0)1[016789][-.\\s]?\\d{3,4}[-.\\s]?\\d{4}|0\\d{1,2}[-.)\\s]\\s?\\d{3,4}[-.\\s]\\d{4})(?!\\d)");
 
-    static String mask(String text) {
+    public static String mask(String text) {
         String masked = URL.matcher(text).replaceAll("[링크]");
         masked = EMAIL.matcher(masked).replaceAll("[이메일]");
         return PHONE.matcher(masked).replaceAll("[전화번호]");

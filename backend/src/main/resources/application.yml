@@ -52,6 +52,13 @@ commitmate:
       model: gemini-3.5-flash-lite
       api-key: ${GEMINI_API_KEY:}
       timeout-seconds: 15  # 추천 이유보다 답이 길어서 더 기다린다
+    # 팀장 AI 도우미: 팀장의 질문을 읽고 밸런스·지원자 조회 기능을 골라 불러 답한다. 꺼져 있으면 질문 칸이 안 보인다
+    # 켜기: 환경 변수 COMMITMATE_AI_ASSISTANT_ENABLED=true, GEMINI_API_KEY=(발급받은 키)
+    assistant:
+      enabled: false
+      model: gemini-3.5-flash-lite
+      api-key: ${GEMINI_API_KEY:}
+      timeout-seconds: 10  # AI 호출 한 번의 제한. 질문 하나에 여러 번 부른다
   scoring:
     skill-weight: # 기술 중요도 w
       mandatory: 3         # 필수

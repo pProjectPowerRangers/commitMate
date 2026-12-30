@@ -10,7 +10,8 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum AiErrorCode implements ErrorCode {
 
-    DRAFT_FAILED("AI_001", HttpStatus.SERVICE_UNAVAILABLE, "AI가 초안을 만들지 못했어요. 잠시 후 다시 시도하거나 직접 입력해 주세요.");
+    DRAFT_FAILED("AI_001", HttpStatus.SERVICE_UNAVAILABLE, "AI가 초안을 만들지 못했어요. 잠시 후 다시 시도하거나 직접 입력해 주세요."),
+    ASSISTANT_FAILED("AI_002", HttpStatus.SERVICE_UNAVAILABLE, "AI가 답을 만들지 못했어요. 잠시 후 다시 물어보거나 아래 지원자 목록을 확인해 주세요.");
 
     private final String code;
     private final HttpStatus status;
