@@ -9,7 +9,8 @@ import java.util.List;
  * {@link ProjectDraftService}가 검사해서 {@link ProjectDraftResponse}로 바꾼다.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record RawDraft(List<String> fields, List<Role> roles, List<Skill> skills) {
+public record RawDraft(List<String> fields, List<Role> roles, List<Skill> skills,
+                       String deadline, String startDate, String endDate) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Role(String role, Integer capacity) {}

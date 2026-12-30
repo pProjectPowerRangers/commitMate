@@ -9,6 +9,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,9 +25,13 @@ class ProjectDraftServiceTest {
 
     private static final String DESCRIPTION = "동아리 일정과 출석을 관리하는 웹을 만들고 싶어요";
 
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 30);
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
     private final ProjectDrafter drafter = mock(ProjectDrafter.class);
     private final SkillService skillService = mock(SkillService.class);
-    private final ProjectDraftService service = new ProjectDraftService(drafter, skillService);
+    private final ProjectDraftService service = new ProjectDraftService(drafter, skillService,
+            Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL));
 
     @BeforeEach
     void setUp() {
@@ -35,7 +42,7 @@ class ProjectDraftServiceTest {
     }
 
     private void aiAnswers(RawDraft raw) {
-        given(drafter.draft(DESCRIPTION, List.of("Java", "Spring Boot", "React"))).willReturn(Optional.ofNullable(raw));
+        given(drafter.draft(DESCRIPTION, TODAY, List.of("Java", "Spring Boot", "React"))).willReturn(Optional.ofNullable(raw));
     }
 
     @Test
@@ -43,12 +50,12 @@ class ProjectDraftServiceTest {
     void normal() {
         aiAnswers(new RawDraft(List.of("WEB"),
                 List.of(new RawDraft.Role("BACKEND", 2), new RawDraft.Role("FRONTEND", 1)),
-                List.of(new RawDraft.Skill("Spring Boot", true, 3), new RawDraft.Skill("React", false, 1))));
+                List.of(new RawDraft.Skill("Spring Boot", true, 3), new RawDraft.Skill("React", false, 1)), null, null, null));
 
         assertThat(service.draft(DESCRIPTION)).isEqualTo(new ProjectDraftResponse(
                 List.of(ProjectField.WEB),
                 List.of(new ProjectDraftResponse.Role(SkillCategory.BACKEND, 2), new ProjectDraftResponse.Role(SkillCategory.FRONTEND, 1)),
-                List.of(new ProjectDraftResponse.Skill(2L, "Spring Boot", true, 3), new ProjectDraftResponse.Skill(18L, "React", false, 1))));
+                List.of(new ProjectDraftResponse.Skill(2L, "Spring Boot", true, 3), new ProjectDraftResponse.Skill(18L, "React", false, 1)), null, null, null));
     }
 
     @Test
@@ -58,12 +65,26 @@ class ProjectDraftServiceTest {
                 List.of(new RawDraft.Role("BACKEND", 99), new RawDraft.Role("BACKEND", 1),
                         new RawDraft.Role("CEO", 1), new RawDraft.Role("FRONTEND", null)),
                 List.of(new RawDraft.Skill(" java ", true, 9), new RawDraft.Skill("Java", false, 1),
-                        new RawDraft.Skill("COBOL", true, 2), new RawDraft.Skill("React", null, null))));
+                        new RawDraft.Skill("COBOL", true, 2), new RawDraft.Skill("React", null, null)), null, null, null));
 
         assertThat(service.draft(DESCRIPTION)).isEqualTo(new ProjectDraftResponse(
                 List.of(ProjectField.WEB),
                 List.of(new ProjectDraftResponse.Role(SkillCategory.BACKEND, 10), new ProjectDraftResponse.Role(SkillCategory.FRONTEND, 1)),
-                List.of(new ProjectDraftResponse.Skill(1L, "Java", true, 2), new ProjectDraftResponse.Skill(18L, "React", false, 2))));
+                List.of(new ProjectDraftResponse.Skill(1L, "Java", true, 2), new ProjectDraftResponse.Skill(18L, "React", false, 2)), null, null, null));
+    }
+
+    @Test
+    @DisplayName("붙여넣은 글: 연락처를 지우고 보내고, 글에 적힌 날짜는 채운다")
+    void pastedPost() {
+        given(drafter.draft("마감 1월 8일, 활동 1/11~2/26. 문의 [전화번호] [이메일]", TODAY, List.of("Java", "Spring Boot", "React")))
+                .willReturn(Optional.of(new RawDraft(List.of("WEB"), List.of(new RawDraft.Role("BACKEND", 1)),
+                        List.of(new RawDraft.Skill("Java", true, 2)), "2027-01-08", "2027-01-11", "2027-02-26")));
+
+        ProjectDraftResponse draft = service.draft("마감 1월 8일, 활동 1/11~2/26. 문의 010-1234-5678 team@example.com");
+
+        assertThat(draft.deadline()).isEqualTo("2027-01-08");
+        assertThat(draft.startDate()).isEqualTo("2027-01-11");
+        assertThat(draft.endDate()).isEqualTo("2027-02-26");
     }
 
     @Test
@@ -73,10 +94,10 @@ class ProjectDraftServiceTest {
         assertFailed();
 
         aiAnswers(new RawDraft(List.of("WEB"), List.of(new RawDraft.Role("BACKEND", 1)),
-                List.of(new RawDraft.Skill("COBOL", true, 2))));
+                List.of(new RawDraft.Skill("COBOL", true, 2)), null, null, null));
         assertFailed();
 
-        aiAnswers(new RawDraft(null, null, null));
+        aiAnswers(new RawDraft(null, null, null, null, null, null));
         assertFailed();
     }
 

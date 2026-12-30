@@ -29,7 +29,7 @@ public class ProjectDraftController {
     }
 
     @Operation(summary = "공고 초안 만들기",
-            description = "소개 글을 읽고 분야·모집 역할·요구 기술을 제안한다. 저장하지 않으며, 팀장이 고친 뒤 등록해야 공고가 된다.")
+            description = "소개 글을 읽고 분야·모집 역할·요구 기술을 제안하고, 글에 적힌 마감일·활동 기간을 찾는다. 저장하지 않으며, 팀장이 고친 뒤 등록해야 공고가 된다.")
     @ApiResponse(responseCode = "200", description = "초안")
     @ApiResponse(responseCode = "400", description = "소개가 10자 미만이거나 2000자 초과")
     @ApiResponse(responseCode = "503", description = "꺼져 있거나 AI가 답하지 못함 (AI_001)")

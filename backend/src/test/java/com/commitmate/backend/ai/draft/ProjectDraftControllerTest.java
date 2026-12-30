@@ -16,6 +16,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -64,13 +65,14 @@ class ProjectDraftControllerTest {
     void ok() throws Exception {
         given(projectDraftService.draft(DESCRIPTION)).willReturn(new ProjectDraftResponse(List.of(ProjectField.WEB),
                 List.of(new ProjectDraftResponse.Role(SkillCategory.BACKEND, 2)),
-                List.of(new ProjectDraftResponse.Skill(1L, "Java", true, 2))));
+                List.of(new ProjectDraftResponse.Skill(1L, "Java", true, 2)), LocalDate.of(2027, 1, 8), null, null));
 
         mvc.perform(draft(DESCRIPTION).header("Authorization", token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fields[0]").value("WEB"))
                 .andExpect(jsonPath("$.roles[0].role").value("BACKEND"))
-                .andExpect(jsonPath("$.skills[0].skillId").value(1));
+                .andExpect(jsonPath("$.skills[0].skillId").value(1))
+                .andExpect(jsonPath("$.deadline").value("2027-01-08"));
     }
 
     @Test

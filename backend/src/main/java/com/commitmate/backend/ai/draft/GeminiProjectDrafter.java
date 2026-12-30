@@ -6,6 +6,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,14 +29,14 @@ public class GeminiProjectDrafter implements ProjectDrafter {
     }
 
     @Override
-    public Optional<RawDraft> draft(String description, List<String> skillNames) {
+    public Optional<RawDraft> draft(String description, LocalDate today, List<String> skillNames) {
         Map<String, Object> config = Map.of(
                 "maxOutputTokens", 4096,
                 "thinkingConfig", Map.of("thinkingLevel", "low"),
                 "responseFormat", Map.of("text", Map.of(
                         "mimeType", "APPLICATION_JSON",
                         "schema", ProjectDraftPrompt.schema(skillNames))));
-        return client.generate(ProjectDraftPrompt.SYSTEM, ProjectDraftPrompt.user(description), config)
+        return client.generate(ProjectDraftPrompt.SYSTEM, ProjectDraftPrompt.user(description, today), config)
                 .flatMap(GeminiProjectDrafter::parse);
     }
 

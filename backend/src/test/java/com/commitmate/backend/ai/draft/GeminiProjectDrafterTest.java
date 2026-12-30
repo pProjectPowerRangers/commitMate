@@ -12,6 +12,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class GeminiProjectDrafterTest {
 
     private static final String URL = GeminiClient.BASE_URL + "/v1beta/models/gemini-test:generateContent";
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 30);
     private static final List<String> SKILLS = List.of("Java", "React");
 
     private MockRestServiceServer server;
@@ -48,23 +50,24 @@ class GeminiProjectDrafterTest {
     void success() {
         server.expect(requestTo(URL))
                 .andExpect(jsonPath("$.contents[0].parts[0].text", containsString("출석 관리 웹")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text", containsString("2026-12-30")))
                 .andExpect(jsonPath("$.generationConfig.responseFormat.text.mimeType").value("APPLICATION_JSON"))
                 .andExpect(jsonPath("$.generationConfig.responseFormat.text.schema.properties.skills.items.properties.name.enum[1]").value("React"))
                 .andRespond(withSuccess(reply("""
                         {"fields":["WEB"],"roles":[{"role":"BACKEND","capacity":2}],
-                         "skills":[{"name":"Java","required":true,"requiredLevel":2}],"extra":"무시"}"""), MediaType.APPLICATION_JSON));
+                         "skills":[{"name":"Java","required":true,"requiredLevel":2}],"deadline":"2027-01-08","startDate":"","extra":"무시"}"""), MediaType.APPLICATION_JSON));
 
-        assertThat(drafter.draft("출석 관리 웹", SKILLS)).contains(new RawDraft(List.of("WEB"),
-                List.of(new RawDraft.Role("BACKEND", 2)), List.of(new RawDraft.Skill("Java", true, 2))));
+        assertThat(drafter.draft("출석 관리 웹", TODAY, SKILLS)).contains(new RawDraft(List.of("WEB"),
+                List.of(new RawDraft.Role("BACKEND", 2)), List.of(new RawDraft.Skill("Java", true, 2)), "2027-01-08", "", null));
         server.verify();
     }
 
     @Test
-    @DisplayName("AI에게 주는 칸 순서는 항상 분야 → 역할 → 기술")
+    @DisplayName("AI에게 주는 칸 순서는 항상 분야 → 역할 → 기술 → 날짜")
     void schemaOrder() {
         Map<?, ?> properties = (Map<?, ?>) ProjectDraftPrompt.schema(SKILLS).get("properties");
 
-        assertThat(properties.keySet().stream().map(Object::toString)).containsExactly("fields", "roles", "skills");
+        assertThat(properties.keySet().stream().map(Object::toString)).containsExactly("fields", "roles", "skills", "deadline", "startDate", "endDate");
     }
 
     @ParameterizedTest
@@ -73,7 +76,7 @@ class GeminiProjectDrafterTest {
     void brokenJson(String text) {
         server.expect(requestTo(URL)).andRespond(withSuccess(reply(text), MediaType.APPLICATION_JSON));
 
-        assertThat(drafter.draft("출석 관리 웹", SKILLS)).isEmpty();
+        assertThat(drafter.draft("출석 관리 웹", TODAY, SKILLS)).isEmpty();
     }
 
     @Test
@@ -81,6 +84,6 @@ class GeminiProjectDrafterTest {
     void rateLimited() {
         server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
-        assertThat(drafter.draft("출석 관리 웹", SKILLS)).isEmpty();
+        assertThat(drafter.draft("출석 관리 웹", TODAY, SKILLS)).isEmpty();
     }
 }
