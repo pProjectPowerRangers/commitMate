@@ -154,11 +154,14 @@ class TeamTools {
         CombinationFinder.Result result = finder.best(board,
                 board.candidates().stream().filter(filter::matches).toList(), include, size, BEST_COMBINATIONS);
         combinations = result.best();
-        steps.add(size + "명 조합 " + result.total() + "가지 비교" + filter.label());
+        // 동점이 있다는 사실은 AI가 빠뜨려도 화면에 남게 여기에도 적는다
+        steps.add(size + "명 조합 " + result.total() + "가지 비교" + filter.label()
+                + (result.tied() > 1 ? ", 1등 동점 " + result.tied() + "가지" : ""));
 
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("coverageNow", board.balance().coverage() == null ? null : board.balance().coverage().score());
         answer.put("comparedCombinations", result.total());
+        answer.put("tiedForBest", result.tied());
         answer.put("best", combinations.stream().map(c -> Map.of(
                 "coverageAfterJoin", c.coverageAfter(),
                 "members", c.members().stream().map(m -> Map.of(

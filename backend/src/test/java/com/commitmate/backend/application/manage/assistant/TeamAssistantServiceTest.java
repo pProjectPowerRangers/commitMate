@@ -71,7 +71,7 @@ class TeamAssistantServiceTest {
         AssistantAnswer answer = service.ask(1L, 12L, "2명을 뽑는다면 누구와 누구?");
 
         assertThat(answer.answer()).isEqualTo("김바다 님과 이산들 님을 함께 뽑으면 커버리지가 100이 돼요.");
-        assertThat(answer.steps()).containsExactly("2명 조합 6가지 비교");
+        assertThat(answer.steps()).containsExactly("2명 조합 6가지 비교, 1등 동점 2가지");
         assertThat(answer.applicants()).containsExactly(
                 new AssistantAnswer.Applicant(301, "김바다", "백엔드", 71, 67, 75),
                 new AssistantAnswer.Applicant(303, "이산들", "DevOps", 44, 33, 50));

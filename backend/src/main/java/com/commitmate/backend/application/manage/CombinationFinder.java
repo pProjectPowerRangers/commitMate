@@ -33,8 +33,11 @@ public class CombinationFinder {
     /** @param coverageAfter 이 사람들이 모두 합류했을 때 팀 커버리지 */
     public record Combination(List<TeamBoard.Candidate> members, int coverageAfter) {}
 
-    /** @param total 역할 정원에 맞는 조합 수 */
-    public record Result(int total, List<Combination> best) {}
+    /**
+     * @param total 역할 정원에 맞는 조합 수
+     * @param tied  1등과 커버리지가 같은 조합 수 (1등 포함). 2 이상이면 매칭 점수 합으로 순서를 정한 것이다
+     */
+    public record Result(int total, int tied, List<Combination> best) {}
 
     /**
      * @param pool    고를 수 있는 지원자 (조건에 맞는 사람만 걸러서 넣는다)
@@ -54,7 +57,10 @@ public class CombinationFinder {
                 .limit(limit)
                 .map(r -> new Combination(r.members(), r.coverage().display()))
                 .toList();
-        return new Result(found.size(), best);
+        // 화면에 보이는 점수(반올림한 값) 기준으로 센다
+        int tied = best.isEmpty() ? 0
+                : (int) found.stream().filter(r -> r.coverage().display() == best.getFirst().coverageAfter()).count();
+        return new Result(found.size(), tied, best);
     }
 
     private record Ranked(List<TeamBoard.Candidate> members, Score coverage, int matchSum) {}

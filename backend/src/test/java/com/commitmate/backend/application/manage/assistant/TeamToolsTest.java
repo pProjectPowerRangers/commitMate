@@ -47,7 +47,18 @@ class TeamToolsTest {
         assertThat(result).containsEntry("coverageNow", 25).containsEntry("comparedCombinations", 6);
         assertThat(tools.combinations().getFirst().coverageAfter()).isEqualTo(100);
         assertThat(tools.combinations().getFirst().members()).extracting(c -> c.nickname()).containsExactly("김바다", "이산들");
-        assertThat(tools.steps()).containsExactly("2명 조합 6가지 비교");
+        assertThat(result).containsEntry("tiedForBest", 2);
+        assertThat(tools.steps()).containsExactly("2명 조합 6가지 비교, 1등 동점 2가지");
+    }
+
+    @Test
+    @DisplayName("박노을(A4)을 꼭 넣으면 세 조합이 모두 75로 동점이라고 알려 준다 (12/30 실제 점검에서 AI가 한 명을 빠뜨림)")
+    void compareTied() {
+        Map<String, Object> result = run("compare_combinations", Map.of("size", 2, "include", List.of("A4")));
+
+        assertThat(result).containsEntry("comparedCombinations", 3).containsEntry("tiedForBest", 3);
+        assertThat(tools.combinations()).extracting(c -> c.coverageAfter()).containsExactly(75, 75, 75);
+        assertThat(tools.steps()).containsExactly("2명 조합 3가지 비교, 1등 동점 3가지");
     }
 
     @Test

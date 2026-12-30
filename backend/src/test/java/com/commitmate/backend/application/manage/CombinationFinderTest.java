@@ -57,6 +57,19 @@ class CombinationFinderTest {
     }
 
     @Test
+    @DisplayName("1등과 커버리지가 같은 조합 수를 센다. 돌려주는 개수(limit)에 잘린 조합도 센다")
+    void tied() {
+        TeamBoard same = board(person(1, BACKEND, 4, 50, JAVA), person(2, BACKEND, 4, 40, JAVA),
+                person(3, BACKEND, 4, 30, JAVA), person(4, BACKEND, 4, 20, JAVA));
+        assertThat(finder.best(same, same.candidates(), List.of(), 2, 3).tied()).isEqualTo(6);
+        assertThat(finder.best(same, same.candidates(), List.of(), 2, 3).best()).hasSize(3);
+
+        TeamBoard one = board(person(1, BACKEND, 3, 50, JAVA), person(2, BACKEND, 3, 40, SPRING), person(3, BACKEND, 3, 30, JAVA));
+        assertThat(finder.best(one, one.candidates(), List.of(), 2, 3).tied()).isEqualTo(2);     // 1+2, 2+3
+        assertThat(finder.best(one, List.of(), List.of(), 2, 3).tied()).isZero();                // 조합이 없음
+    }
+
+    @Test
     @DisplayName("역할의 남은 자리보다 많이 뽑는 조합과 자리가 없는 지원자는 뺀다")
     void capacity() {
         var back1 = person(1, BACKEND, 1, 50, JAVA);
