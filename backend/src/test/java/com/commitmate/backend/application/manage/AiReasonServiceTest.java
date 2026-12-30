@@ -1,5 +1,6 @@
 package com.commitmate.backend.application.manage;
 
+import com.commitmate.backend.ai.GeminiReasonNarrator;
 import com.commitmate.backend.ai.ReasonEvidence;
 import com.commitmate.backend.ai.ReasonNarrator;
 import com.commitmate.backend.application.ApplicationStatus;
@@ -9,6 +10,10 @@ import com.commitmate.backend.application.manage.dto.ApplicantListResponse;
 import com.commitmate.backend.matching.SkillEffect;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -18,6 +23,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class AiReasonServiceTest {
 
@@ -74,6 +80,23 @@ class AiReasonServiceTest {
         given(queryService.detail(1L, 12L, 301L)).willReturn(detail(new ApplicantDetailResponse.Coverage(60, 100), 100));
 
         assertThat(new AiReasonService(queryService, narrator).aiReason(1L, 12L, 301L).text()).isNull();
+    }
+
+    @Test
+    @DisplayName("개인정보: 닉네임·지원 동기는 밖(Gemini)으로 나가는 요청에 들어가지 않는다")
+    void requestHasNoPersonalInfo() {
+        given(queryService.detail(1L, 12L, 301L)).willReturn(detail(new ApplicantDetailResponse.Coverage(60, 100), 100));
+        RestClient.Builder builder = RestClient.builder().baseUrl(GeminiReasonNarrator.BASE_URL);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        List<String> sent = new ArrayList<>();
+        server.expect(request -> sent.add(((MockClientHttpRequest) request).getBodyAsString()))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        new AiReasonService(queryService, new GeminiReasonNarrator(builder.build(), "gemini-test")).aiReason(1L, 12L, 301L);
+
+        assertThat(sent).singleElement().asString()
+                .contains("프론트엔드", "React")            // 근거는 들어 있고
+                .doesNotContain("지원자B", "동기");           // detail()의 닉네임·지원 동기는 없다
     }
 
     private static ApplicantDetailResponse detail(ApplicantDetailResponse.Coverage coverage, Integer contribution) {
