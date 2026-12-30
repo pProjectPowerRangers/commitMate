@@ -33,6 +33,10 @@ public class GeminiReasonNarrator implements ReasonNarrator {
 
     @Override
     public Optional<String> narrate(ReasonEvidence evidence) {
+        // 다룰 줄 아는 요구 기술이 하나도 없으면 쓸 말이 없어서, AI가 팀이 갖춘 기술을 지원자 것처럼 말한 적이 있다(12/30 점검 5번).
+        // 그래서 부르지 않는다. 화면에는 규칙으로 만든 이유만 나온다
+        if (!evidence.applicantHasAnySkill()) return Optional.empty();
+
         Optional<String> text = client.generate(ReasonPrompt.SYSTEM, ReasonPrompt.user(evidence), GENERATION_CONFIG);
         if (text.isEmpty()) return Optional.empty();   // 이유는 GeminiClient가 이미 로그로 남겼다
 

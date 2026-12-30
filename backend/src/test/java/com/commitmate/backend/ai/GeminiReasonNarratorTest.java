@@ -11,6 +11,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -53,6 +54,35 @@ class GeminiReasonNarratorTest {
                 .defaultHeader("x-goog-api-key", FAKE_KEY);
         server = MockRestServiceServer.bindTo(builder).build();
         narrator = new GeminiReasonNarrator(builder.build(), "gemini-test");
+    }
+
+    @Test
+    @DisplayName("지원자가 다루는 요구 기술이 하나도 없으면 Gemini를 부르지 않고 빈 값")
+    void noSkillNoCall() {
+        ReasonEvidence noSkill = new ReasonEvidence("백엔드", 0, 60, 60, 12,
+                List.of(new ReasonEvidence.SkillLine("Java", true, 3, 0, 3, "ALREADY_COVERED"),
+                        new ReasonEvidence.SkillLine("React", true, 3, 0, 0, "NO_GAIN")),
+                List.of("관심 분야가 프로젝트와 겹쳐요"));
+        server.expect(ExpectedCount.never(), requestTo(URL));
+
+        assertThat(narrator.narrate(noSkill)).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("팀이 이미 갖춘 기술이라도 지원자가 하나라도 다루면 Gemini를 부른다")
+    void oneSkillStillCalls() {
+        String text = "Java는 팀이 이미 갖추고 있고 지원자도 다뤄요. React는 합류해도 아직 부족해요.";
+        ReasonEvidence oneSkill = new ReasonEvidence("백엔드", 0, 60, 60, 40,
+                List.of(new ReasonEvidence.SkillLine("Java", true, 3, 3, 3, "ALREADY_COVERED"),
+                        new ReasonEvidence.SkillLine("React", true, 3, 0, 0, "NO_GAIN")),
+                List.of());
+        server.expect(requestTo(URL)).andRespond(withSuccess(
+                "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"" + text + "\"}]},\"finishReason\":\"STOP\"}]}",
+                MediaType.APPLICATION_JSON));
+
+        assertThat(narrator.narrate(oneSkill)).contains(text);
+        server.verify();
     }
 
     @Test
