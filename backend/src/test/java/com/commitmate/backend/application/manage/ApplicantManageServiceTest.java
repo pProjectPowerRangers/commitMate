@@ -56,7 +56,8 @@ import static org.assertj.core.api.Assertions.*;
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")   // 쿼리 수 세기용
 @Import({JpaAuditingConfig.class, TimeConfig.class, MatchingConfig.class, MatchingService.class,
         ProjectService.class, SkillService.class, TeamService.class,
-        ProjectSnapshotLoader.class, ApplicantQueryService.class, BalanceService.class})
+        ProjectSnapshotLoader.class, ApplicantQueryService.class, BalanceService.class,
+        TeamBoardService.class, CombinationFinder.class})
 @DisplayName("지원자 목록·상세·팀 밸런스 (C-4)")
 class ApplicantManageServiceTest {
 
@@ -66,6 +67,8 @@ class ApplicantManageServiceTest {
     @Autowired TeamService teamService;
     @Autowired ApplicantQueryService queryService;
     @Autowired BalanceService balanceService;
+    @Autowired TeamBoardService teamBoardService;
+    @Autowired CombinationFinder combinationFinder;
     @Autowired Clock clock;
 
     Skill java, spring, react, docker, kotlin;
@@ -377,6 +380,51 @@ class ApplicantManageServiceTest {
 
             assertThat(suggestions).extracting(BalanceResponse.Suggestion::type, BalanceResponse.Suggestion::targetId)
                     .containsExactly(tuple("ALL_COVERED", null));
+        }
+    }
+
+    // ───────────── 팀장 AI 도우미가 쓰는 자료 ─────────────
+
+    @Nested @DisplayName("팀장 AI 도우미가 쓰는 자료 (TeamBoard)")
+    class Board {
+
+        @Test @DisplayName("지원자 탭·상세와 순서·숫자가 같다")
+        void sameAsApplicantTab() {
+            TeamBoard board = teamBoardService.load(leader, projectId);
+            ApplicantListResponse list = queryService.list(leader, projectId, null, null);
+
+            assertThat(board.balance().coverage().score()).isEqualTo(60);
+            assertThat(board.memberNames()).containsExactly("팀장현서");
+            assertThat(board.candidates()).hasSize(2);
+            for (int i = 0; i < 2; i++) {
+                TeamBoard.Candidate c = board.candidates().get(i);
+                ApplicantListResponse.Card card = list.applicants().get(i);
+                assertThat(c.applicationId()).isEqualTo(card.applicationId());
+                assertThat(c.matchScore()).isEqualTo(card.matchScore());
+                assertThat(c.contribution()).isEqualTo(card.contribution());
+                assertThat(c.requiredMissing()).isEqualTo(card.summary().requiredMissing());
+                assertThat(c.coverageAfter()).isEqualTo(queryService.detail(leader, projectId, c.applicationId()).coverage().after());
+            }
+            assertThat(board.candidates().getFirst().fills()).containsExactly("React", "Docker");
+            assertThat(board.candidates().getFirst().timeSlots()).containsExactly(TimeSlot.WEEKEND);
+        }
+
+        @Test @DisplayName("A+B 조합을 비교할 수 있고, 승인된 사람은 지원자에서 빠진다")
+        void combinationAndApproved() {
+            TeamBoard board = teamBoardService.load(leader, projectId);
+            CombinationFinder.Result result = combinationFinder.best(board, board.candidates(), List.of(), 2, 3);
+            assertThat(result.total()).isEqualTo(1);
+            assertThat(result.best().getFirst().coverageAfter()).isEqualTo(100);
+
+            approve(appA, userA, SkillCategory.BACKEND);
+            assertThat(teamBoardService.load(leader, projectId).candidates())
+                    .extracting(TeamBoard.Candidate::applicationId).containsExactly(appB);
+        }
+
+        @Test @DisplayName("팀장이 아니면 403")
+        void notLeader() {
+            assertThatThrownBy(() -> teamBoardService.load(userA, projectId)).isInstanceOfSatisfying(ApplyException.class,
+                    e -> assertThat(e.getErrorCode()).isEqualTo(ApplyErrorCode.NOT_LEADER));
         }
     }
 
