@@ -32,6 +32,7 @@ import {
   type TimeSlot,
 } from '../api/projects'
 import { PageLoader } from '../components/PageLoader'
+import { LevelGuide } from '../components/profile/LevelGuide'
 import { FIELD_OPTIONS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
 import { SKILLS, skillName } from '../constants/skills'
 import { toDateString } from '../lib/date'
@@ -346,6 +347,7 @@ function SkillsInput({
         }}
       />
 
+      {skills.length > 0 && <LevelGuide />}
       {skills.map((skill, index) => (
         <Group key={skill.skillId} justify="space-between" wrap="nowrap">
           <Text fw={600} style={{ flex: 1 }}>

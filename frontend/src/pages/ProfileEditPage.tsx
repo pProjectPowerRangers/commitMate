@@ -11,7 +11,6 @@ import {
   Paper,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Stack,
   Text,
   Textarea,
@@ -25,8 +24,9 @@ import { useLocation, useNavigate } from 'react-router'
 import { type CollabGoal, fetchMyProfile, type MeetingStyle, type Profile, type ProfileUpdateRequest, searchSkills, updateMyProfile } from '../api/profile'
 import type { ProjectField, SkillCategory, TimeSlot } from '../api/projects'
 import { PageLoader } from '../components/PageLoader'
+import { LevelGuide } from '../components/profile/LevelGuide'
 import { COLLAB_GOAL_LABELS, FIELD_OPTIONS, MEETING_STYLE_LABELS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
-import { LEVEL_EXAMPLES, LEVEL_LABELS, LEVEL_OPTIONS } from '../constants/levels'
+import { LEVEL_OPTIONS } from '../constants/levels'
 
 // 서버(ProfileUpdateRequest)와 같은 제한
 const HOURS_MIN = 1
@@ -147,31 +147,6 @@ function Section({title, children}: { title: string; children: ReactNode }) {
       <Title order={4}>{title}</Title>
       {children}
     </Stack>
-  )
-}
-
-/** 레벨 1~4의 뜻. 기술을 고른 뒤 레벨 버튼을 누를 때 참고하도록 목록 바로 위에 한 번만 보여 준다 */
-function LevelGuide() {
-  return (
-    <Paper p="sm" radius="md" bg="gray.0">
-      <Text size="xs" fw={600} c="dimmed" mb={6}>
-        레벨 기준
-      </Text>
-      <SimpleGrid cols={2} spacing="md" verticalSpacing={4}>
-        {LEVEL_OPTIONS.map((option) => (
-          <Text key={option.value} size="xs">
-            <Text span fw={700}>
-              {option.label}
-            </Text>{' '}
-            {LEVEL_LABELS[Number(option.value)]}
-            {/* 기준 문장 아래에 예시를 한 줄 더 (회색 작은 글씨). 사용자 테스트 반영 */}
-            <Text span display="block" size="xs" c="dimmed">
-              {LEVEL_EXAMPLES[Number(option.value)]}
-            </Text>
-          </Text>
-        ))}
-      </SimpleGrid>
-    </Paper>
   )
 }
 
