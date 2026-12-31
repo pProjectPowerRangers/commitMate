@@ -43,6 +43,8 @@ export function ApplyModal({ opened, onClose, projectId, roles }: Props) {
       onClose()
       // 프로젝트 상세(B-3)를 다시 불러온다. 키는 ProjectDetailPage와 같게
       void queryClient.invalidateQueries({ queryKey: ['projects', projectId] })
+      // 내 지원 내역도 다시 불러온다. 상세의 버튼이 "지원함 · 검토 중"으로 바로 바뀌고 마이페이지에도 보인다
+      void queryClient.invalidateQueries({ queryKey: ['me', 'applications'] })
     },
   })
 

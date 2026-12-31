@@ -16,6 +16,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { fetchMyApplications, type ApplicationStatus } from '../api/me'
 import { fetchMyProfile } from '../api/profile'
 import { fetchProject, type ProjectDetail, type TeamMember } from '../api/projects'
 import { useSession } from '../auth/useSession'
@@ -88,20 +89,53 @@ function RoleStatus({ project }: { project: ProjectDetail }) {
   )
 }
 
+/** 이미 낸 지원서의 상태별 버튼 글자. 취소(CANCELED)는 다시 지원할 수 있어서 여기에 없다 → 지원하기 버튼이 그대로 보인다 */
+const APPLIED_LABELS: Partial<Record<ApplicationStatus, string>> = {
+  PENDING: '지원함 · 검토 중',
+  APPROVED: '지원함 · 승인됨',
+  REJECTED: '지원함 · 거절됨',
+}
+
+/** 이미 지원한 공고: 다시 지원하는 대신 지원 내역(마이페이지)으로 가는 길을 보여 준다 */
+function AppliedStatus({ label }: { label: string }) {
+  return (
+    <Stack gap={6}>
+      <Button fullWidth size="md" disabled>
+        {label}
+      </Button>
+      <Anchor component={Link} to="/mypage" size="sm" ta="center">
+        내 지원 내역 보기
+      </Anchor>
+    </Stack>
+  )
+}
+
 /**
  * 지원하기 버튼. 로그인 상태면 지원하기 모달(C-5 features/applications/ApplyModal)을 연다.
  * 로그인이 필요한 동작이라 누르기 전에 로그인 상태를 본다 (프론트 README "로그인 상태" 권장안)
+ * 이미 지원했거나 보유 기술이 없으면 누르기 전에 알려 준다. 서버도 같은 규칙으로 막는다 (409 APPLY_005·006, 400 APPLY_012)
  */
-function ApplyButton({ project }: { project: ProjectDetail }) {
+function ApplyButton({ project, hasSkills }: { project: ProjectDetail; hasSkills: boolean }) {
   const { status } = useSession()
   const navigate = useNavigate()
   const location = useLocation()
   // 지원하기 모달이 열렸는지
   const [applyOpened, setApplyOpened] = useState(false)
+  // 이 공고에 이미 지원했는지. 마이페이지의 지원 내역과 같은 API·같은 키라서 한쪽에서 바뀌면 같이 바뀐다
+  const applications = useQuery({
+    queryKey: ['me', 'applications'],
+    queryFn: ({ signal }) => fetchMyApplications(signal),
+    enabled: status === 'authenticated',
+    meta: { handlesError: true }, // 실패하면 평소처럼 지원하기 버튼을 보여 준다. 중복 지원은 서버가 막는다
+  })
+  const myApplication = applications.data?.find((item) => item.project.id === project.id)
+  const appliedLabel = myApplication && APPLIED_LABELS[myApplication.status]
 
   const open = project.status === 'RECRUITING' && daysUntil(project.deadline) >= 0
   const hasSeat = project.roles.some((role) => role.remaining > 0)
 
+  // 모집이 끝난 뒤에도 내 지원 결과는 보이게, 마감 안내보다 먼저 확인한다
+  if (status === 'authenticated' && appliedLabel) return <AppliedStatus label={appliedLabel} />
   if (!open || !hasSeat) {
     return (
       <Button fullWidth size="md" disabled>
@@ -109,7 +143,8 @@ function ApplyButton({ project }: { project: ProjectDetail }) {
       </Button>
     )
   }
-  if (status === 'checking') {
+  // 꺼진 쿼리도 pending이라 로그인 상태와 같이 본다
+  if (status === 'checking' || (status === 'authenticated' && applications.isPending)) {
     return (
       <Button fullWidth size="md" loading>
         지원하기
@@ -130,6 +165,19 @@ function ApplyButton({ project }: { project: ProjectDetail }) {
           지원하기
         </Button>
       </Tooltip>
+    )
+  }
+  // 기술이 없으면 지원 동기를 다 쓴 뒤에야 막히므로 먼저 프로필로 보낸다. from을 넘겨서 저장하면 이 공고로 돌아온다
+  if (!hasSkills) {
+    return (
+      <Stack gap={6}>
+        <Button fullWidth size="md" component={Link} to="/profile/edit" state={{ from: location }}>
+          기술 등록하고 지원하기
+        </Button>
+        <Text size="xs" c="dimmed" ta="center">
+          보유 기술을 1개 이상 등록해야 지원할 수 있어요.
+        </Text>
+      </Stack>
     )
   }
   // 로그인 상태면 지원하기 모달 (C-5)
@@ -246,7 +294,8 @@ export default function ProjectDetailPage() {
       </Button>
     )
   } else {
-    cardAction = <ApplyButton project={project} />
+    // 비로그인이면 me가 없다. 그때는 로그인 버튼이 먼저 보이므로 기술 검사를 하지 않는다
+    cardAction = <ApplyButton project={project} hasSkills={me === undefined || me.skills.length > 0} />
   }
 
   return (
