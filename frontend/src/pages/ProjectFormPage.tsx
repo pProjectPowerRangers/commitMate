@@ -5,6 +5,7 @@ import {
   Chip,
   Group,
   Input,
+  Modal,
   NumberInput,
   Paper,
   SegmentedControl,
@@ -17,6 +18,7 @@ import {
 } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate, useParams } from 'react-router'
 import {
   createProject,
@@ -80,6 +82,32 @@ const INITIAL_FORM: FormState = {
   leaderRole: null,
   roles: [{ role: null, capacity: 1 }],
   skills: [],
+}
+
+/** 화면에 보이는 순서. 에러가 여러 개일 때 가장 위의 칸을 찾는 데 쓴다 */
+const FIELD_ORDER: (keyof FormState)[] = [
+  'title',
+  'description',
+  'fields',
+  'deadline',
+  'startDate',
+  'endDate',
+  'weeklyHours',
+  'timeSlots',
+  'roles',
+  'leaderRole',
+  'skills',
+]
+
+/** 에러가 있는 첫 칸을 화면 가운데로 옮기고 커서를 넣는다. 칸은 data-field 이름으로 찾는다 */
+function focusFirstError(formElement: HTMLFormElement, errors: FormErrors) {
+  const first = FIELD_ORDER.find((key) => errors[key])
+  const target = formElement.querySelector<HTMLElement>(`[data-field="${first}"]`)
+  if (!target) return
+  // 분야·시간대처럼 여러 개를 묶은 칸은 상자에 이름이 붙어 있어서, 그 안의 첫 번째 입력에 커서를 넣는다
+  const input = target.matches('input, textarea') ? target : target.querySelector<HTMLElement>('input')
+  input?.focus({ preventScroll: true })
+  target.scrollIntoView({ block: 'center' })
 }
 
 /** 서버가 400으로 막는 규칙을 미리 검사한다. 날짜는 yyyy-MM-dd 문자열이라 문자열 비교로 앞뒤를 안다 */
@@ -198,6 +226,8 @@ function RolesInput({
     const stillThere = next.some((row) => row.role === leaderRole)
     onChange(next, stillThere ? leaderRole : null)
   }
+  // 에러가 난 줄에만 이름을 붙여서, 등록에 실패하면 그 줄로 커서가 간다
+  const errorField = (wrong: boolean) => (errors.roles && wrong ? 'roles' : undefined)
   const chosen = roles.map((row) => row.role).filter((role): role is SkillCategory => role !== null)
 
   return (
@@ -207,6 +237,7 @@ function RolesInput({
         return (
           <Group key={index} align="flex-end" wrap="nowrap">
             <Select
+              data-field={errorField(row.role === null)}
               label={index === 0 ? '역할' : undefined}
               placeholder="역할 선택"
               style={{ flex: 1 }}
@@ -221,6 +252,7 @@ function RolesInput({
               }
             />
             <NumberInput
+              data-field={errorField(row.capacity === '' || Number(row.capacity) < CAPACITY_MIN)}
               label={index === 0 ? '모집 인원 (팀장 포함)' : undefined}
               w={160}
               min={CAPACITY_MIN}
@@ -259,6 +291,7 @@ function RolesInput({
       </Group>
 
       <Select
+        data-field="leaderRole"
         label="내가 맡을 역할"
         description={lockLeaderRole ? '팀장 역할은 등록한 뒤에는 바꿀 수 없어요.' : '팀장도 이 역할의 1자리를 차지해요.'}
         disabled={lockLeaderRole}
@@ -300,6 +333,7 @@ function SkillsInput({
       {/* key: 기술을 추가·삭제할 때마다 새로 그려서 방금 고른 기술 이름이 검색창에 남지 않게 한다 */}
       <Select
         key={skills.length}
+        data-field="skills"
         label="기술 추가"
         placeholder="기술 이름으로 검색"
         searchable
@@ -373,14 +407,30 @@ function ProjectForm({
   // 처음엔 에러를 숨기고, 등록을 한 번 누른 뒤부터 입력할 때마다 다시 검사해서 보여준다
   const [submitted, setSubmitted] = useState(false)
   const errors = submitted ? validate(form) : {}
+  const errorCount = Object.keys(errors).length
+  // 취소를 누를 때 비교할 처음 값. 수정 화면은 공고를 다시 불러오면 initial이 바뀔 수 있어서 처음 것을 잡아 둔다
+  const [startForm] = useState(initial)
+  const [leaveOpened, setLeaveOpened] = useState(false)
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((prev) => ({ ...prev, [key]: value }))
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
-    setSubmitted(true)
-    if (Object.keys(validate(form)).length > 0) return
+    const formElement = event.currentTarget as HTMLFormElement
+    const found = validate(form)
+    // 에러 글자를 화면에 먼저 그린 뒤(flushSync) 그 칸으로 옮겨야 위치가 밀리지 않는다
+    flushSync(() => setSubmitted(true))
+    if (Object.keys(found).length > 0) {
+      focusFirstError(formElement, found)
+      return
+    }
     onSubmit(form)
+  }
+
+  // 쓰던 내용이 있으면 나가기 전에 한 번 물어본다
+  const handleCancel = () => {
+    if (JSON.stringify(form) === JSON.stringify(startForm)) void navigate(-1)
+    else setLeaveOpened(true)
   }
 
   return (
@@ -390,6 +440,7 @@ function ProjectForm({
 
         <Section title="기본 정보">
           <TextInput
+            data-field="title"
             label="제목"
             placeholder="예: 대학생 스터디 매칭 서비스"
             maxLength={TITLE_MAX}
@@ -399,6 +450,7 @@ function ProjectForm({
             withAsterisk
           />
           <Textarea
+            data-field="description"
             label="소개"
             description={`${form.description.length}/${DESCRIPTION_MAX}`}
             placeholder="무엇을 만드는지, 어떤 팀원을 찾는지 적어 주세요"
@@ -412,7 +464,7 @@ function ProjectForm({
           />
           <Input.Wrapper label="분야" description={`최대 ${MAX_FIELDS}개`} error={errors.fields} withAsterisk>
             <Chip.Group multiple value={form.fields} onChange={(value) => set('fields', value as ProjectField[])}>
-              <Group gap="xs" mt={6}>
+              <Group data-field="fields" gap="xs" mt={6}>
                 {FIELD_OPTIONS.map((option) => (
                   <Chip
                     key={option.value}
@@ -434,6 +486,7 @@ function ProjectForm({
             </Text>
             <TextInput
               type="date"
+              data-field="deadline"
               label="모집 마감일"
               maw={240}
               min={toDateString()}
@@ -451,6 +504,7 @@ function ProjectForm({
             <Group grow align="flex-start">
               <TextInput
                 type="date"
+                data-field="startDate"
                 label="시작일"
                 min={form.deadline || toDateString()}
                 value={form.startDate}
@@ -460,6 +514,7 @@ function ProjectForm({
               />
               <TextInput
                 type="date"
+                data-field="endDate"
                 label="종료일"
                 min={form.startDate || form.deadline || toDateString()}
                 value={form.endDate}
@@ -471,6 +526,7 @@ function ProjectForm({
           </Paper>
           <Group grow align="flex-start">
             <NumberInput
+              data-field="weeklyHours"
               label="주당 활동 시간"
               min={HOURS_MIN}
               max={HOURS_MAX}
@@ -483,6 +539,7 @@ function ProjectForm({
               withAsterisk
             />
             <Checkbox.Group
+              data-field="timeSlots"
               label="활동 시간대"
               value={form.timeSlots}
               onChange={(value) => set('timeSlots', value as TimeSlot[])}
@@ -513,7 +570,12 @@ function ProjectForm({
         </Section>
 
         <Group justify="flex-end">
-          <Button variant="default" onClick={() => void navigate(-1)} disabled={pending}>
+          {errorCount > 0 && (
+            <Text size="sm" c="red" role="alert">
+              고칠 칸이 {errorCount}개 있어요
+            </Text>
+          )}
+          <Button variant="default" onClick={handleCancel} disabled={pending}>
             취소
           </Button>
           <Button type="submit" loading={pending}>
@@ -521,6 +583,20 @@ function ProjectForm({
           </Button>
         </Group>
       </Stack>
+
+      <Modal opened={leaveOpened} onClose={() => setLeaveOpened(false)} title="작성을 그만둘까요?" centered>
+        <Stack gap="md">
+          <Text size="sm">지금 나가면 입력한 내용이 사라져요.</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setLeaveOpened(false)}>
+              계속 쓰기
+            </Button>
+            <Button color="red" onClick={() => void navigate(-1)}>
+              나가기
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </form>
   )
 }
