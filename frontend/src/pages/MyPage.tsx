@@ -16,7 +16,7 @@ import {
 import type { ProjectStatus } from '../api/projects'
 import { PageLoader } from '../components/PageLoader'
 import { MyProfileCard } from '../components/profile/MyProfileCard'
-import { ProjectCard } from '../components/project/ProjectCard'
+import { MyProjectCard } from '../components/project/MyProjectCard'
 import { ReviewRequestList } from '../components/review/ReviewRequestList'
 import { ROLE_LABELS, STATUS_COLORS, STATUS_LABELS } from '../constants/labels'
 import { PaymentHistory } from '../features/payment/PaymentHistory'
@@ -318,7 +318,7 @@ export default function MyPage() {
             {(items) => (
               <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
                 {items.map((project) => (
-                  <ProjectCard key={project.id} project={project} />
+                  <MyProjectCard key={project.id} project={project} />
                 ))}
               </SimpleGrid>
             )}
