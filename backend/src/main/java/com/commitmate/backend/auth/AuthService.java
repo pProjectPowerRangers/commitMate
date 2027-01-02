@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
@@ -73,8 +74,10 @@ public class AuthService {
     /**
      * 로그인: 이메일·비밀번호 확인 → Access Token + Refresh Token 발급
      * readOnly를 뺀 이유: 이제 Refresh Token을 DB에 저장(변경)하니까
+     * READ_COMMITTED인 이유: MySQL 기본(REPEATABLE READ)은 없는 행을 FOR UPDATE로 찾으면 빈 자리(갭)를 잠근다.
+     * 그러면 서로 다른 회원의 첫 로그인끼리 INSERT에서 막혀 데드락이 난다 (FirstLoginDeadlockTest).
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public LoginResult login(LoginRequest request) {
         String email = request.email().strip().toLowerCase();
 
