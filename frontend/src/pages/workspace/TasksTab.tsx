@@ -40,7 +40,7 @@ const TITLE_MAX = 50
  */
 const TASK_DRAG_TYPE = 'application/x-commitmate-task'
 
-/** 보드 열 순서와 이름. 카드의 ← → 버튼은 이 순서대로 옮긴다 */
+/** 보드 열 순서와 이름 */
 const COLUMNS: { status: TaskStatus; label: string; color: string }[] = [
   { status: 'TODO', label: '할 일', color: 'gray' },
   { status: 'IN_PROGRESS', label: '진행 중', color: 'blue' },
@@ -180,8 +180,8 @@ function TaskFormModal({
 }
 
 /**
- * 할 일 카드 하나: 제목(누르면 수정), 담당자, 마감일, 앞뒤 열로 옮기기, 삭제(한 번 물어봄).
- * 카드를 잡아서 끌 수 있다. 어떤 할 일인지(id)를 실어 보내고, 놓는 쪽(열)이 받아서 옮긴다
+ * 할 일 카드 하나: 제목(누르면 수정), 담당자, 마감일, 삭제(한 번 물어봄).
+ * 다른 열로 옮길 때는 카드를 잡아서 끈다. 어떤 할 일인지(id)를 실어 보내고, 놓는 쪽(열)이 받아서 옮긴다
  */
 function TaskCard({
                     task,
@@ -198,25 +198,17 @@ function TaskCard({
   const [editing, setEditing] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const refresh = () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) })
-  const index = COLUMNS.findIndex((column) => column.status === task.status)
-  const prev = COLUMNS[index - 1]
-  const next = COLUMNS[index + 1]
   const done = task.status === 'DONE'
   // 담당자가 팀을 나갔으면 members에 없다
   const assigneeName =
     task.assigneeId === null ? '담당 없음' : (members.find((m) => m.userId === task.assigneeId)?.name ?? '떠난 팀원')
 
-  const move = useMutation({
-    mutationFn: (status: TaskStatus) => changeTaskStatus(projectId, task.id, status),
-    onSettled: refresh,
-  })
   const remove = useMutation({
     mutationFn: () => deleteTask(projectId, task.id),
     onSuccess: () => notifications.show({ color: 'gray', message: `"${task.title}" 할 일을 지웠어요` }),
-    onSettled: refresh,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) }),
   })
-  const busy = move.isPending || remove.isPending
+  const busy = remove.isPending
 
   /** 카드를 잡기 시작할 때: 어떤 할 일인지(id)를 실어 보내고, 잡은 카드를 흐리게 한다 */
   function startDrag(event: DragEvent<HTMLDivElement>) {
@@ -232,7 +224,7 @@ function TaskCard({
       withBorder
       radius="sm"
       padding="sm"
-      // 요청이 도는 중에는 잡지 못하게 한다 (같은 카드에 요청이 겹치지 않게)
+      // 지우는 중에는 잡지 못하게 한다 (지워지는 카드를 옮기는 요청이 겹치지 않게)
       draggable={!busy}
       onDragStart={startDrag}
       onDragEnd={() => setDragging(false)}
@@ -298,24 +290,6 @@ function TaskCard({
           </Badge>
           {task.dueDate && <DueBadge dueDate={task.dueDate} done={done} today={today} />}
         </Group>
-        <Group gap={6} justify="flex-end">
-          {prev && (
-            <Button size="compact-xs" variant="default" disabled={busy} onClick={() => move.mutate(prev.status)}>
-              ← {prev.label}
-            </Button>
-          )}
-          {next && (
-            <Button
-              size="compact-xs"
-              variant="light"
-              color={next.color}
-              disabled={busy}
-              onClick={() => move.mutate(next.status)}
-            >
-              {next.label} →
-            </Button>
-          )}
-        </Group>
       </Stack>
 
       {editing && (
@@ -327,7 +301,7 @@ function TaskCard({
 
 /**
  * 협업 공간 "할 일" 탭 (F9): 할 일 / 진행 중 / 완료 3열 보드. 팀원 누구나 만들고, 고치고, 옮기고, 지운다.
- * 카드를 다른 열에 끌어다 놓으면 그 상태로 바뀐다 (← → 버튼과 같은 API)
+ * 카드를 다른 열에 끌어다 놓으면 그 상태로 바뀐다
  */
 export function TasksTab({ workspace }: { workspace: Workspace }) {
   const queryClient = useQueryClient()
@@ -396,7 +370,7 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
     <Stack gap="md">
       <Group justify="space-between">
         <Text size="sm" c="dimmed">
-          팀원 누구나 할 일을 만들고 옮길 수 있어요. 제목을 누르면 고칠 수 있고, 마감일이 있으면 달력에도 보여요.
+          팀원 누구나 할 일을 만들고 드래그해서 옮길 수 있어요. 제목을 누르면 고칠 수 있고, 마감일이 있으면 달력에도 보여요.
         </Text>
         <Button onClick={() => setAdding(true)}>+ 할 일</Button>
       </Group>
