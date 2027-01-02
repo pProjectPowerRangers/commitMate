@@ -11,6 +11,7 @@ public record WorkspaceResponse(
         boolean leader,
         List<MemberResponse> members,      // 팀장 먼저, 나머지는 합류 순
         List<LinkResponse> links,          // 추가한 순
+        List<LinkCategoryResponse> linkCategories, // 만든 순
         List<MeetingResponse> meetings,    // 지난 모임 포함 (달력). 남은 모임은 nextDate가 있는 것
         AttendanceResponse attendance,
         ProgressResponse progress,         // 저장한 적 없으면 기본 6단계, currentIndex 0

@@ -117,7 +117,7 @@ class WorkspaceDataInitializerTest {
         WorkspaceResponse workspace = main();
 
         assertThat(workspace.progress().stages().get(workspace.progress().currentIndex())).isEqualTo("개발");
-        assertThat(workspace.links()).hasSize(7);
+        assertThat(workspace.links()).hasSize(7).allMatch(link -> link.categoryId() != null);
         Map<TaskStatus, Long> byStatus = workspace.tasks().stream()
                 .collect(Collectors.groupingBy(TaskResponse::status, Collectors.counting()));
         assertThat(byStatus).containsEntry(TaskStatus.DONE, 6L)

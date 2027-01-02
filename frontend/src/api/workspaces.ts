@@ -3,7 +3,11 @@
 // - GET    /api/workspaces                                → 내 협업 공간 목록 (팀원 2명 이상인 팀)
 // - GET    /api/workspaces/{projectId}                    → 한눈에 보기 (팀원·링크·모임 시간·이번 주 출석·진행 단계·할 일)
 // - POST   /api/workspaces/{projectId}/links              → 링크 추가 201
+// - PUT    /api/workspaces/{projectId}/links/{linkId}     → 링크 수정 (제목·주소·카테고리 통째로)
 // - DELETE /api/workspaces/{projectId}/links/{linkId}     → 링크 삭제 204 (팀원 누구나)
+// - POST   /api/workspaces/{projectId}/link-categories      → 링크 카테고리 만들기 201
+// - PUT    /api/workspaces/{projectId}/link-categories/{id} → 카테고리 이름 바꾸기
+// - DELETE /api/workspaces/{projectId}/link-categories/{id} → 카테고리 삭제 204 (안의 링크는 미분류로)
 // - POST   /api/workspaces/{projectId}/attendance         → 오늘 체크인 (이미 했으면 그 기록)
 // - GET    /api/workspaces/{projectId}/availability       → 팀원 전원의 가능 시간
 // - PUT    /api/workspaces/{projectId}/availability/me    → 내 가능 시간 저장 204
@@ -21,7 +25,12 @@ export type WorkspaceProject = { id: number; title: string; status: ProjectStatu
 
 export type WorkspaceMember = { userId: number; name: string; role: SkillCategory; leader: boolean }
 
-export type WorkspaceLink = { id: number; title: string; url: string; createdBy: number }
+/** categoryId = null이면 미분류 */
+export type WorkspaceLink = { id: number; title: string; url: string; categoryId: number | null; createdBy: number }
+
+export type LinkInput = { title: string; url: string; categoryId: number | null }
+
+export type LinkCategory = { id: number; name: string }
 
 /** 팀 모임 하나. dayOfWeek 월=0 ~ 일=6, [startHour, endHour) */
 export type Meeting = {
@@ -74,6 +83,8 @@ export type Workspace = {
   leader: boolean
   members: WorkspaceMember[]
   links: WorkspaceLink[]
+  /** 팀이 만든 링크 카테고리 (만든 순) */
+  linkCategories: LinkCategory[]
   /** 남은 모임이 가까운 순으로 먼저, 지난 기록은 뒤에 */
   meetings: Meeting[]
   attendance: WeekAttendance
@@ -113,9 +124,28 @@ export async function fetchWorkspace(projectId: number, signal?: AbortSignal) {
   return data
 }
 
-export async function addLink(projectId: number, request: { title: string; url: string }) {
+export async function addLink(projectId: number, request: LinkInput) {
   const { data } = await api.post<WorkspaceLink>(`/workspaces/${projectId}/links`, request)
   return data
+}
+
+export async function editLink(projectId: number, linkId: number, request: LinkInput) {
+  const { data } = await api.put<WorkspaceLink>(`/workspaces/${projectId}/links/${linkId}`, request)
+  return data
+}
+
+export async function addLinkCategory(projectId: number, name: string) {
+  const { data } = await api.post<LinkCategory>(`/workspaces/${projectId}/link-categories`, { name })
+  return data
+}
+
+export async function renameLinkCategory(projectId: number, categoryId: number, name: string) {
+  const { data } = await api.put<LinkCategory>(`/workspaces/${projectId}/link-categories/${categoryId}`, { name })
+  return data
+}
+
+export async function deleteLinkCategory(projectId: number, categoryId: number) {
+  await api.delete(`/workspaces/${projectId}/link-categories/${categoryId}`)
 }
 
 export async function deleteLink(projectId: number, linkId: number) {

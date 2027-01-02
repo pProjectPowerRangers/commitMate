@@ -198,8 +198,7 @@ export default function WorkspacePage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="links" pt="lg">
-          {/* 모임 시간은 한눈에 보기로 옮겨서 링크 카드 아래(footer)는 비운다 */}
-          <LinksCard projectId={project.id} links={data.links} footer={null} />
+          <LinksCard projectId={project.id} links={data.links} categories={data.linkCategories} />
         </Tabs.Panel>
       </Tabs>
     </Stack>

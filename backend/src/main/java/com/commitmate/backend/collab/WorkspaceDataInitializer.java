@@ -140,6 +140,7 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
     private final ApplicationService applicationService;
     private final CollabTemperatureService temperatureService;
     private final TeamLinkRepository linkRepository;
+    private final LinkCategoryRepository linkCategoryRepository;
     private final AttendanceRepository attendanceRepository;
     private final MemberAvailabilityRepository availabilityRepository;
     private final TeamMeetingRepository meetingRepository;
@@ -233,13 +234,17 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
         progressRepository.save(new ProjectProgress(pid, ProjectProgress.DEFAULT_STAGES, 3, doa, now.minusDays(2))); // 개발
 
         // 링크: 팀원마다 하나 이상
-        linkRepository.save(new TeamLink(pid, "GitHub 저장소", "https://github.com/pProjectPowerRangers/commitMate", minjae));
-        linkRepository.save(new TeamLink(pid, "Figma 디자인", "https://www.figma.com/design/campus-space", yuna));
-        linkRepository.save(new TeamLink(pid, "기획서 및 PRD", "https://claude.ai/artifact/JXr5TXAKgVTh5CPcgrDqxo#ed8fe0ab-046f", doa));
-        linkRepository.save(new TeamLink(pid, "Notion 회의록", "https://www.notion.so/campus-space-team", doa));
-        linkRepository.save(new TeamLink(pid, "API 명세 (Swagger)", "https://api.campus-space.dev/swagger-ui", minjae));
-        linkRepository.save(new TeamLink(pid, "Discord 채널", "https://discord.com/channels/1574609143464198295/1575831327591370852", taeyun));
-        linkRepository.save(new TeamLink(pid, "배포 주소", "https://commitmate.duckdns.org", nayeon));
+        Long dev = linkCategoryRepository.save(new LinkCategory(pid, "개발")).getId();
+        Long design = linkCategoryRepository.save(new LinkCategory(pid, "디자인")).getId();
+        Long docs = linkCategoryRepository.save(new LinkCategory(pid, "기획·문서")).getId();
+        Long talk = linkCategoryRepository.save(new LinkCategory(pid, "소통")).getId();
+        linkRepository.save(new TeamLink(pid, "GitHub 저장소", "https://github.com/pProjectPowerRangers/commitMate", dev, minjae));
+        linkRepository.save(new TeamLink(pid, "Figma 디자인", "https://www.figma.com/design/campus-space", design, yuna));
+        linkRepository.save(new TeamLink(pid, "기획서 및 PRD", "https://claude.ai/artifact/JXr5TXAKgVTh5CPcgrDqxo#ed8fe0ab-046f", docs, doa));
+        linkRepository.save(new TeamLink(pid, "Notion 회의록", "https://www.notion.so/campus-space-team", docs, doa));
+        linkRepository.save(new TeamLink(pid, "API 명세 (Swagger)", "https://api.campus-space.dev/swagger-ui", dev, minjae));
+        linkRepository.save(new TeamLink(pid, "Discord 채널", "https://discord.com/channels/1574609143464198295/1575831327591370852", talk, taeyun));
+        linkRepository.save(new TeamLink(pid, "배포 주소", "https://commitmate.duckdns.org", dev, nayeon));
 
         // 할 일: 완료 6 · 진행 중 5 · 할 일 7 (마감일은 오늘 기준)
         task(pid, "요구사항 정의서 작성", doa, today.minusDays(12), doa, TaskStatus.DONE);
@@ -298,8 +303,8 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
         Long sohee = u.get("user07").getId();
         availability(pid, leader, now, slots(5, 13, 17), slots(6, 14, 17));
         availability(pid, sohee, now, slots(5, 14, 18), slots(2, 20, 22));
-        linkRepository.save(new TeamLink(pid, "기획 문서", "https://www.notion.so/furniture-share", leader));
-        linkRepository.save(new TeamLink(pid, "GitHub 저장소", "https://github.com/furniture-share/app", sohee));
+        linkRepository.save(new TeamLink(pid, "기획 문서", "https://www.notion.so/furniture-share", null, leader));
+        linkRepository.save(new TeamLink(pid, "GitHub 저장소", "https://github.com/furniture-share/app", null, sohee));
         task(pid, "서비스 흐름도 정리", leader, today.plusDays(3), leader, TaskStatus.IN_PROGRESS);
         task(pid, "나눔 글 API 설계", sohee, today.plusDays(6), sohee, TaskStatus.TODO);
         task(pid, "첫 회의 시간 정하기", null, today.plusDays(1), leader, TaskStatus.TODO);

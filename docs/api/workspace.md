@@ -6,9 +6,13 @@
 | 메서드 | 주소 | 설명 | 성공 |
 | --- | --- | --- | --- |
 | GET | `/api/workspaces` | 내 협업 공간 목록. 팀원이 2명 이상인 팀만, 최근 합류 먼저 | 200 |
-| GET | `/api/workspaces/{projectId}` | 한눈에 보기: 팀원·링크·모임 시간·이번 주 출석·진행 단계·할 일 | 200 |
-| POST | `/api/workspaces/{projectId}/links` | 링크 추가 `{title, url}` (팀원 누구나) | 201 |
+| GET | `/api/workspaces/{projectId}` | 한눈에 보기: 팀원·링크·링크 카테고리·모임 시간·이번 주 출석·진행 단계·할 일 | 200 |
+| POST | `/api/workspaces/{projectId}/links` | 링크 추가 `{title, url, categoryId}` (팀원 누구나) | 201 |
+| PUT | `/api/workspaces/{projectId}/links/{linkId}` | 링크 수정 `{title, url, categoryId}` (팀원 누구나) | 200 |
 | DELETE | `/api/workspaces/{projectId}/links/{linkId}` | 링크 삭제 (팀원 누구나) | 204 |
+| POST | `/api/workspaces/{projectId}/link-categories` | 링크 카테고리 만들기 `{name}` (팀원 누구나) | 201 |
+| PUT | `/api/workspaces/{projectId}/link-categories/{categoryId}` | 카테고리 이름 바꾸기 `{name}` (팀원 누구나) | 200 |
+| DELETE | `/api/workspaces/{projectId}/link-categories/{categoryId}` | 카테고리 삭제 (팀원 누구나) | 204 |
 | POST | `/api/workspaces/{projectId}/attendance` | 오늘 체크인. 이미 했으면 그 기록을 그대로 | 200 |
 | GET | `/api/workspaces/{projectId}/availability` | 팀원 전원의 가능 시간 (안 적었으면 `slots: null`) | 200 |
 | PUT | `/api/workspaces/{projectId}/availability/me` | 내 가능 시간 저장 `{slots}` | 204 |
@@ -19,6 +23,15 @@
 | PUT | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 수정 `{title, assigneeId, dueDate, version}` (팀원 누구나, 상태는 그대로) | 200 |
 | PATCH | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 상태 바꾸기 `{status}` (팀원 누구나) | 200 |
 | DELETE | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 삭제 (팀원 누구나) | 204 |
+
+## 링크 카테고리
+
+카테고리 이름은 팀이 직접 정한다. 한눈에 보기 응답의 `linkCategories`는 만든 순서의 `[{ "id": 5, "name": "개발" }]`이고, 링크는 `categoryId`로 가리킨다.
+
+- `categoryId: null`은 "미분류"다. 카테고리가 생기기 전에 추가한 링크도 미분류로 보인다.
+- 카테고리를 삭제해도 안의 링크는 지우지 않고 미분류로 옮긴다. 링크를 잃는 것보다 다시 나누는 편이 낫다.
+- 이름은 20자까지, 팀 안에서 중복 불가(대소문자 무시). "미분류"도 쓸 수 없다 → `409 COLLAB_019`.
+- 접고 펼친 상태는 사람마다 다르므로 서버에 저장하지 않고 브라우저에만 기억한다.
 
 ## 가능 시간 slots
 
@@ -117,4 +130,7 @@ PUT /api/workspaces/12/tasks/3
 | COLLAB_015 | 404 | 모임 없음 (다른 팀 모임 포함) |
 | COLLAB_016 | 409 | 이미 정한 모임과 시간이 겹침 |
 | COLLAB_017 | 409 | 남은 모임은 팀마다 10개까지 |
-| COMMON_001 | 400 | 제목·주소가 비었거나 너무 김 (링크 제목 50자, 주소 500자, 할 일 제목 50자), `stages`·`currentIndex`·`status`가 없거나 틀림, 날짜 형식이 틀림 |
+| COLLAB_018 | 404 | 링크 카테고리 없음 (다른 팀 것 포함) |
+| COLLAB_019 | 409 | 이미 있는 링크 카테고리 이름 |
+| COLLAB_020 | 409 | 링크 카테고리는 팀마다 10개까지 |
+| COMMON_001 | 400 | 제목·주소가 비었거나 너무 김 (링크 제목 50자, 주소 500자, 링크 카테고리 이름 20자, 할 일 제목 50자), `stages`·`currentIndex`·`status`가 없거나 틀림, 날짜 형식이 틀림 |

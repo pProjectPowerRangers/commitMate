@@ -43,6 +43,7 @@ public class WorkspaceService {
     private final TeamService teamService;
     private final UserService userService;
     private final TeamLinkRepository linkRepository;
+    private final LinkCategoryRepository linkCategoryRepository;
     private final AttendanceRepository attendanceRepository;
     private final MemberAvailabilityRepository availabilityRepository;
     private final TeamMeetingRepository meetingRepository;
@@ -104,6 +105,8 @@ public class WorkspaceService {
 
         List<LinkResponse> links = linkRepository.findAllByProjectIdOrderByIdAsc(projectId).stream()
                 .map(LinkResponse::from).toList();
+        List<LinkCategoryResponse> linkCategories = linkCategoryRepository.findAllByProjectIdOrderByIdAsc(projectId).stream()
+                .map(LinkCategoryResponse::from).toList();
         List<MemberAvailability> filled = onlyMembers(availabilityRepository.findAllByProjectId(projectId), members);
         List<MeetingResponse> meetings = toMeetingResponses(meetingRepository.findAllByProjectId(projectId), filled,
                 myTeam.project(), LocalDateTime.now(clock));
@@ -111,23 +114,32 @@ public class WorkspaceService {
                 .map(TaskResponse::from).toList();
 
         return new WorkspaceResponse(myTeam.project(), userId, myTeam.leader(),
-                toMemberResponses(members, names), links, meetings, getWeekAttendance(projectId), getProgress(projectId),
+                toMemberResponses(members, names), links, linkCategories, meetings, getWeekAttendance(projectId), getProgress(projectId),
                 tasks);
     }
 
     // ---------- 링크 ----------
 
     @Transactional
-    public LinkResponse addLink(Long projectId, Long userId, LinkCreateRequest request) {
+    public LinkResponse addLink(Long projectId, Long userId, LinkRequest request) {
         requireMember(projectId, userId);
-        String url = request.url().strip();
-        if (!isHttpUrl(url)) {
-            throw new CollabException(CollabErrorCode.INVALID_LINK);
-        }
+        String url = requireUrl(request);
+        requireCategory(projectId, request.categoryId());
         if (linkRepository.countByProjectId(projectId) >= MAX_LINKS) {
             throw new CollabException(CollabErrorCode.TOO_MANY_LINKS);
         }
-        TeamLink link = linkRepository.save(new TeamLink(projectId, request.title().strip(), url, userId));
+        TeamLink link = linkRepository.save(new TeamLink(projectId, request.title().strip(), url, request.categoryId(), userId));
+        return LinkResponse.from(link);
+    }
+
+    /** 팀원 누구나 제목·주소·카테고리를 통째로 바꾼다 */
+    @Transactional
+    public LinkResponse editLink(Long projectId, Long linkId, Long userId, LinkRequest request) {
+        requireMember(projectId, userId);
+        TeamLink link = findLink(projectId, linkId);
+        String url = requireUrl(request);
+        requireCategory(projectId, request.categoryId());
+        link.edit(request.title().strip(), url, request.categoryId());
         return LinkResponse.from(link);
     }
 
@@ -135,9 +147,27 @@ public class WorkspaceService {
     @Transactional
     public void deleteLink(Long projectId, Long linkId, Long userId) {
         requireMember(projectId, userId);
-        TeamLink link = linkRepository.findByIdAndProjectId(linkId, projectId)
+        linkRepository.delete(findLink(projectId, linkId));
+    }
+
+    private TeamLink findLink(Long projectId, Long linkId) {
+        return linkRepository.findByIdAndProjectId(linkId, projectId)
                 .orElseThrow(() -> new CollabException(CollabErrorCode.LINK_NOT_FOUND));
-        linkRepository.delete(link);
+    }
+
+    private static String requireUrl(LinkRequest request) {
+        String url = request.url().strip();
+        if (!isHttpUrl(url)) {
+            throw new CollabException(CollabErrorCode.INVALID_LINK);
+        }
+        return url;
+    }
+
+    /** 카테고리는 없어도 되지만(미분류), 있으면 이 팀의 것이어야 한다 */
+    private void requireCategory(Long projectId, Long categoryId) {
+        if (categoryId != null && !linkCategoryRepository.existsByIdAndProjectId(categoryId, projectId)) {
+            throw new CollabException(CollabErrorCode.LINK_CATEGORY_NOT_FOUND);
+        }
     }
 
     static boolean isHttpUrl(String url) {

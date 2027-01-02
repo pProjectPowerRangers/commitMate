@@ -37,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @Import({JpaAuditingConfig.class, TeamService.class, UserService.class, SkillService.class, WorkspaceService.class,
+        LinkCategoryService.class,
         WorkspaceServiceTest.ClockConfig.class})
 @DisplayName("협업 공간 서비스")
 class WorkspaceServiceTest {
@@ -56,6 +57,7 @@ class WorkspaceServiceTest {
     @Autowired TeamRepository teamRepository;
     @Autowired TeamService teamService;
     @Autowired WorkspaceService workspaceService;
+    @Autowired LinkCategoryService linkCategoryService;
     @Autowired Clock clock;
 
     Long leader, member, outsider;
@@ -77,7 +79,7 @@ class WorkspaceServiceTest {
     @Test @DisplayName("팀원이 아니면 모든 기능이 403 COLLAB_001")
     void outsiderForbidden() {
         assertNotMember(() -> workspaceService.getWorkspace(p, outsider));
-        assertNotMember(() -> workspaceService.addLink(p, outsider, new LinkCreateRequest("GitHub", "https://github.com")));
+        assertNotMember(() -> workspaceService.addLink(p, outsider, new LinkRequest("GitHub", "https://github.com", null)));
         assertNotMember(() -> workspaceService.checkIn(p, outsider));
         assertNotMember(() -> workspaceService.getAvailability(p, outsider));
         assertNotMember(() -> workspaceService.updateMyAvailability(p, outsider, new AvailabilityUpdateRequest("0".repeat(105))));
@@ -85,7 +87,7 @@ class WorkspaceServiceTest {
 
     @Test @DisplayName("목록: 팀원이 2명 이상인 팀만, 이름·링크 수·오늘 체크인 수·가능 시간 안 적은 수")
     void listOnlyFormedTeams() {
-        workspaceService.addLink(p, member, new LinkCreateRequest("GitHub 저장소", "https://github.com/team/repo"));
+        workspaceService.addLink(p, member, new LinkRequest("GitHub 저장소", "https://github.com/team/repo", null));
         workspaceService.checkIn(p, leader);
         workspaceService.updateMyAvailability(p, leader, new AvailabilityUpdateRequest("1".repeat(105)));
 
@@ -101,10 +103,47 @@ class WorkspaceServiceTest {
         assertThat(card.meetings()).isEmpty();
     }
 
+    @Test @DisplayName("링크 카테고리: 팀원이 만들고, 링크를 옮기고, 삭제하면 안의 링크는 미분류로 남는다")
+    void linkCategories() {
+        Long dev = linkCategoryService.add(p, member, new LinkCategoryRequest(" 개발 ")).id();
+        Long docs = linkCategoryService.add(p, leader, new LinkCategoryRequest("문서")).id();
+        Long link = workspaceService.addLink(p, leader, new LinkRequest("저장소", "https://github.com/team/repo", dev)).id();
+        workspaceService.editLink(p, link, member, new LinkRequest("회의록", "https://notion.so/a", docs));
+        linkCategoryService.rename(p, dev, leader, new LinkCategoryRequest("코드"));
+        flushAndClear();
+
+        WorkspaceResponse workspace = workspaceService.getWorkspace(p, member);
+        assertThat(workspace.linkCategories()).extracting(LinkCategoryResponse::name).containsExactly("코드", "문서");
+        assertThat(workspace.links()).containsExactly(new LinkResponse(link, "회의록", "https://notion.so/a", docs, leader));
+
+        linkCategoryService.delete(p, docs, member);
+        flushAndClear();
+        workspace = workspaceService.getWorkspace(p, leader);
+        assertThat(workspace.linkCategories()).extracting(LinkCategoryResponse::name).containsExactly("코드");
+        assertThat(workspace.links()).singleElement().extracting(LinkResponse::categoryId).isNull();
+    }
+
+    @Test @DisplayName("링크 카테고리: 같은 이름·미분류는 409, 10개까지, 다른 팀 것은 404, 팀원이 아니면 403")
+    void linkCategoryRules() {
+        Long api = linkCategoryService.add(p, leader, new LinkCategoryRequest("API")).id();
+        for (String name : List.of("API", "api ", "미분류")) {
+            assertCode(CollabErrorCode.DUPLICATE_LINK_CATEGORY, () -> linkCategoryService.add(p, leader, new LinkCategoryRequest(name)));
+        }
+        linkCategoryService.rename(p, api, leader, new LinkCategoryRequest("api"));   // 자기 이름은 대소문자만 바꿔도 된다
+        assertCode(CollabErrorCode.LINK_CATEGORY_NOT_FOUND, () -> linkCategoryService.delete(other, api, outsider));
+        assertCode(CollabErrorCode.LINK_CATEGORY_NOT_FOUND,
+                () -> workspaceService.addLink(other, outsider, new LinkRequest("x", "https://a.com", api)));
+        assertNotMember(() -> linkCategoryService.add(p, outsider, new LinkCategoryRequest("침입")));
+        assertNotMember(() -> workspaceService.editLink(p, 1L, outsider, new LinkRequest("x", "https://a.com", null)));
+
+        for (int i = 2; i <= 10; i++) linkCategoryService.add(p, leader, new LinkCategoryRequest("카테고리 " + i));
+        assertCode(CollabErrorCode.TOO_MANY_LINK_CATEGORIES, () -> linkCategoryService.add(p, leader, new LinkCategoryRequest("열한째")));
+    }
+
     @Test @DisplayName("링크: 추가한 순서로 보이고, 다른 팀원도 삭제할 수 있다. http(s)가 아니면 400")
     void links() {
-        LinkResponse github = workspaceService.addLink(p, leader, new LinkCreateRequest(" 우리 저장소 ", " https://github.com/team/repo "));
-        workspaceService.addLink(p, member, new LinkCreateRequest("Discord", "https://discord.gg/abc"));
+        LinkResponse github = workspaceService.addLink(p, leader, new LinkRequest(" 우리 저장소 ", " https://github.com/team/repo ", null));
+        workspaceService.addLink(p, member, new LinkRequest("Discord", "https://discord.gg/abc", null));
 
         assertThat(github.title()).isEqualTo("우리 저장소");
         assertThat(github.url()).isEqualTo("https://github.com/team/repo");
@@ -114,7 +153,7 @@ class WorkspaceServiceTest {
         workspaceService.deleteLink(p, github.id(), member);
         assertThat(workspaceService.getWorkspace(p, leader).links()).extracting(LinkResponse::title).containsExactly("Discord");
 
-        assertThatThrownBy(() -> workspaceService.addLink(p, leader, new LinkCreateRequest("x", "javascript:alert(1)")))
+        assertThatThrownBy(() -> workspaceService.addLink(p, leader, new LinkRequest("x", "javascript:alert(1)", null)))
                 .isInstanceOf(CollabException.class).extracting("errorCode").isEqualTo(CollabErrorCode.INVALID_LINK);
         assertThatThrownBy(() -> workspaceService.deleteLink(other, github.id(), outsider))
                 .isInstanceOf(CollabException.class).extracting("errorCode").isEqualTo(CollabErrorCode.LINK_NOT_FOUND);
@@ -166,6 +205,15 @@ class WorkspaceServiceTest {
         char[] chars = "0".repeat(105).toCharArray();
         for (int hour = from; hour < to; hour++) chars[dayOfWeek * 15 + (hour - 9)] = '1';
         return new String(chars);
+    }
+
+    void flushAndClear() {
+        em.flush();
+        em.clear();
+    }
+
+    static void assertCode(CollabErrorCode code, org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOf(CollabException.class).extracting("errorCode").isEqualTo(code);
     }
 
     Long saveUser(String email, String name) {

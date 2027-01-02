@@ -29,7 +29,10 @@ public enum CollabErrorCode implements ErrorCode {
     INVALID_MEETING_DATE("COLLAB_014", HttpStatus.BAD_REQUEST, "고를 수 없는 모임 날짜예요. 이미 지났거나 프로젝트 기간을 벗어났어요."),
     MEETING_NOT_FOUND("COLLAB_015", HttpStatus.NOT_FOUND, "모임을 찾을 수 없습니다."),
     MEETING_OVERLAP("COLLAB_016", HttpStatus.CONFLICT, "이미 정한 모임과 시간이 겹쳐요."),
-    TOO_MANY_MEETINGS("COLLAB_017", HttpStatus.CONFLICT, "모임은 팀마다 10개까지 정할 수 있습니다.");
+    TOO_MANY_MEETINGS("COLLAB_017", HttpStatus.CONFLICT, "모임은 팀마다 10개까지 정할 수 있습니다."),
+    LINK_CATEGORY_NOT_FOUND("COLLAB_018", HttpStatus.NOT_FOUND, "링크 카테고리를 찾을 수 없습니다."),
+    DUPLICATE_LINK_CATEGORY("COLLAB_019", HttpStatus.CONFLICT, "이미 있는 카테고리 이름이에요."),
+    TOO_MANY_LINK_CATEGORIES("COLLAB_020", HttpStatus.CONFLICT, "링크 카테고리는 팀마다 10개까지 만들 수 있습니다.");
 
     private final String code;
     private final HttpStatus status;

@@ -26,6 +26,7 @@ public class WorkspaceController {
 
     private final WorkspaceService workspaceService;
     private final TeamMeetingService meetingService;
+    private final LinkCategoryService linkCategoryService;
 
     @Operation(summary = "내 협업 공간 목록", description = "내가 속한 팀 중 팀원이 2명 이상인 프로젝트. 최근 합류 먼저.")
     @GetMapping
@@ -40,12 +41,20 @@ public class WorkspaceController {
         return workspaceService.getWorkspace(projectId, userId);
     }
 
-    @Operation(summary = "링크 추가", description = "팀원 누구나. 주소는 http(s)://로 시작, 팀마다 30개까지.")
+    @Operation(summary = "링크 추가", description = "팀원 누구나. 주소는 http(s)://로 시작, 팀마다 30개까지. categoryId가 없으면 미분류.")
     @PostMapping("/{projectId}/links")
     public ResponseEntity<LinkResponse> addLink(@PathVariable Long projectId,
-                                                @Valid @RequestBody LinkCreateRequest request,
+                                                @Valid @RequestBody LinkRequest request,
                                                 @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
         return ResponseEntity.status(HttpStatus.CREATED).body(workspaceService.addLink(projectId, userId, request));
+    }
+
+    @Operation(summary = "링크 수정", description = "팀원 누구나. 제목·주소·카테고리를 통째로 바꾼다. 미분류로 옮기려면 categoryId = null.")
+    @PutMapping("/{projectId}/links/{linkId}")
+    public LinkResponse editLink(@PathVariable Long projectId, @PathVariable Long linkId,
+                                 @Valid @RequestBody LinkRequest request,
+                                 @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return workspaceService.editLink(projectId, linkId, userId, request);
     }
 
     @Operation(summary = "링크 삭제", description = "팀원 누구나.")
@@ -53,6 +62,30 @@ public class WorkspaceController {
     public ResponseEntity<Void> deleteLink(@PathVariable Long projectId, @PathVariable Long linkId,
                                            @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
         workspaceService.deleteLink(projectId, linkId, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "링크 카테고리 만들기", description = "팀원 누구나. 이름 20자, 팀 안에서 중복 불가, 팀마다 10개까지.")
+    @PostMapping("/{projectId}/link-categories")
+    public ResponseEntity<LinkCategoryResponse> addLinkCategory(@PathVariable Long projectId,
+                                                                @Valid @RequestBody LinkCategoryRequest request,
+                                                                @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(linkCategoryService.add(projectId, userId, request));
+    }
+
+    @Operation(summary = "링크 카테고리 이름 바꾸기", description = "팀원 누구나.")
+    @PutMapping("/{projectId}/link-categories/{categoryId}")
+    public LinkCategoryResponse renameLinkCategory(@PathVariable Long projectId, @PathVariable Long categoryId,
+                                                   @Valid @RequestBody LinkCategoryRequest request,
+                                                   @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        return linkCategoryService.rename(projectId, categoryId, userId, request);
+    }
+
+    @Operation(summary = "링크 카테고리 삭제", description = "팀원 누구나. 안에 있던 링크는 미분류로 옮긴다.")
+    @DeleteMapping("/{projectId}/link-categories/{categoryId}")
+    public ResponseEntity<Void> deleteLinkCategory(@PathVariable Long projectId, @PathVariable Long categoryId,
+                                                   @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        linkCategoryService.delete(projectId, categoryId, userId);
         return ResponseEntity.noContent().build();
     }
 

@@ -1,133 +1,29 @@
-import { ActionIcon, Anchor, Box, Button, Card, Group, Modal, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import {
+  ActionIcon,
+  Anchor,
+  Badge,
+  Box,
+  Button,
+  Card,
+  Collapse,
+  Group,
+  Menu,
+  Stack,
+  Text,
+  Title,
+  Tooltip,
+  UnstyledButton,
+} from '@mantine/core'
+import { useLocalStorage } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { addLink, deleteLink, type WorkspaceLink } from '../../api/workspaces'
+import { useState } from 'react'
+import { deleteLink, type LinkCategory, type WorkspaceLink } from '../../api/workspaces'
+import { displayUrl, linkBadge } from '../../lib/link'
+import { CategoryNameModal, DeleteCategoryModal } from './LinkCategoryModals'
+import { LinkModal } from './LinkModal'
 
-/** 주소로 아이콘 글자·색을 고른다. 모르는 주소면 제목 앞 두 글자 */
-function linkBadge(link: { title: string; url: string }) {
-  const host = hostOf(link.url)
-  if (host.includes('github')) return { label: 'GH', color: '#1f2328' }
-  if (host.includes('discord')) return { label: 'DC', color: '#5865f2' }
-  if (host.includes('figma')) return { label: 'Fi', color: '#f24e1e' }
-  if (host.includes('notion')) return { label: 'N', color: '#4b5563' }
-  if (host.includes('slack')) return { label: 'SL', color: '#4a154b' }
-  if (host.includes('google')) return { label: 'G', color: '#1a73e8' }
-  return { label: link.title.trim().slice(0, 2).toUpperCase() || '🔗', color: '#228be6' }
-}
-
-function hostOf(url: string) {
-  try {
-    return new URL(url).hostname.toLowerCase()
-  } catch {
-    return ''
-  }
-}
-
-/** 화면 표시용: https:// 와 끝의 / 를 뗀다 */
-function displayUrl(url: string) {
-  return url.replace(/^https?:\/\//i, '').replace(/\/$/, '')
-}
-
-/** http(s)가 없으면 https://를 붙인다 */
-function normalizeUrl(value: string) {
-  const url = value.trim()
-  return /^https?:\/\//i.test(url) ? url : `https://${url}`
-}
-
-/** 주소를 붙여 넣었는데 제목이 비어 있으면 채워 줄 제목 */
-function suggestTitle(url: string) {
-  const host = hostOf(normalizeUrl(url))
-  if (host.includes('github')) return 'GitHub 저장소'
-  if (host.includes('discord')) return 'Discord 채널'
-  if (host.includes('figma')) return 'Figma 화면 설계'
-  if (host.includes('notion')) return '회의록 (Notion)'
-  return ''
-}
-
-const TITLE_EXAMPLES = ['GitHub 저장소', 'Discord 채널', 'Figma 화면 설계', '회의록 (Notion)']
-
-function AddLinkModal({ projectId, opened, onClose }: { projectId: number; opened: boolean; onClose: () => void }) {
-  const queryClient = useQueryClient()
-  const [title, setTitle] = useState('')
-  const [url, setUrl] = useState('')
-  const [touched, setTouched] = useState(false)
-
-  const add = useMutation({
-    mutationFn: () => addLink(projectId, { title: title.trim(), url: normalizeUrl(url) }),
-    onSuccess: (link) => {
-      notifications.show({ color: 'teal', message: `"${link.title}" 링크를 추가했어요` })
-      close()
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['workspaces'] }),
-  })
-
-  function close() {
-    setTitle('')
-    setUrl('')
-    setTouched(false)
-    onClose()
-  }
-
-  const titleError = touched && !title.trim() ? '제목을 적어 주세요' : null
-  const urlError = touched && !url.trim() ? '주소를 붙여 넣어 주세요' : null
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    setTouched(true)
-    if (!title.trim() || !url.trim()) return
-    add.mutate()
-  }
-
-  return (
-    <Modal opened={opened} onClose={close} title="링크 추가" centered>
-      <form onSubmit={submit}>
-        <Stack gap="md">
-          <TextInput
-            label="주소"
-            placeholder="https://github.com/우리팀/저장소"
-            value={url}
-            error={urlError}
-            maxLength={500}
-            data-autofocus
-            onChange={(event) => setUrl(event.currentTarget.value)}
-            onBlur={() => {
-              if (!title.trim()) setTitle(suggestTitle(url))
-            }}
-          />
-          <Stack gap={6}>
-            <TextInput
-              label="제목"
-              placeholder="예: 우리 저장소, CommitMate 저장소"
-              value={title}
-              error={titleError}
-              maxLength={50}
-              onChange={(event) => setTitle(event.currentTarget.value)}
-            />
-            <Group gap={6}>
-              {TITLE_EXAMPLES.map((example) => (
-                <Button key={example} size="compact-xs" variant="light" color="gray" onClick={() => setTitle(example)}>
-                  {example}
-                </Button>
-              ))}
-            </Group>
-          </Stack>
-          <Group justify="flex-end">
-            <Button variant="default" onClick={close} disabled={add.isPending}>
-              닫기
-            </Button>
-            <Button type="submit" loading={add.isPending}>
-              추가
-            </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
-  )
-}
-
-function LinkRow({ projectId, link }: { projectId: number; link: WorkspaceLink }) {
+function LinkRow({ projectId, link, onEdit }: { projectId: number; link: WorkspaceLink; onEdit: () => void }) {
   const queryClient = useQueryClient()
   const badge = linkBadge(link)
   const remove = useMutation({
@@ -160,6 +56,11 @@ function LinkRow({ projectId, link }: { projectId: number; link: WorkspaceLink }
           <Button component="a" href={link.url} target="_blank" rel="noopener noreferrer" variant="default" size="xs">
             열기 ↗
           </Button>
+          <Tooltip label="링크 수정" withArrow>
+            <ActionIcon variant="subtle" color="gray" aria-label={`${link.title} 링크 수정`} onClick={onEdit}>
+              ✎
+            </ActionIcon>
+          </Tooltip>
           <Tooltip label="링크 지우기" withArrow>
             <ActionIcon
               variant="subtle"
@@ -177,8 +78,108 @@ function LinkRow({ projectId, link }: { projectId: number; link: WorkspaceLink }
   )
 }
 
-export function LinksCard({ projectId, links, footer }: { projectId: number; links: WorkspaceLink[]; footer: ReactNode }) {
-  const [opened, { open, close }] = useDisclosure(false)
+/** 카테고리 하나: 제목을 누르면 안의 링크가 접히고 펼쳐진다. category가 null이면 미분류 (이름을 바꾸거나 지울 수 없다) */
+function CategorySection({
+  projectId,
+  category,
+  links,
+  opened,
+  onToggle,
+  onRename,
+  onDelete,
+  onEditLink,
+}: {
+  projectId: number
+  category: LinkCategory | null
+  links: WorkspaceLink[]
+  opened: boolean
+  onToggle: () => void
+  onRename: () => void
+  onDelete: () => void
+  onEditLink: (link: WorkspaceLink) => void
+}) {
+  const name = category?.name ?? '미분류'
+  return (
+    <div>
+      <Group justify="space-between" wrap="nowrap">
+        <UnstyledButton onClick={onToggle} aria-expanded={opened} py={6} style={{ flex: 1, minWidth: 0 }}>
+          <Group gap="xs" wrap="nowrap">
+            <Text c="dimmed" w={14} style={{ flexShrink: 0 }}>
+              {opened ? '▾' : '▸'}
+            </Text>
+            <Text fw={700} c={category ? undefined : 'dimmed'} truncate>
+              {name}
+            </Text>
+            <Badge variant="light" color="gray" tt="none" style={{ flexShrink: 0 }}>
+              {links.length}
+            </Badge>
+          </Group>
+        </UnstyledButton>
+        {category && (
+          <Menu position="bottom-end" withArrow>
+            <Menu.Target>
+              <ActionIcon variant="subtle" color="gray" aria-label={`${name} 카테고리 메뉴`}>
+                ⋯
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item onClick={onRename}>이름 바꾸기</Menu.Item>
+              <Menu.Item color="red" onClick={onDelete}>
+                삭제
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        )}
+      </Group>
+      <Collapse expanded={opened}>
+        <Stack gap="sm" pt={6}>
+          {links.map((link) => (
+            <LinkRow key={link.id} projectId={projectId} link={link} onEdit={() => onEditLink(link)} />
+          ))}
+          {links.length === 0 && (
+            <Text size="sm" c="dimmed" pl={24}>
+              아직 링크가 없어요
+            </Text>
+          )}
+        </Stack>
+      </Collapse>
+    </div>
+  )
+}
+
+/** 지금 열린 창 */
+type Dialog =
+  | { type: 'link'; link: WorkspaceLink | null }
+  | { type: 'name'; category: LinkCategory | null }
+  | { type: 'delete'; category: LinkCategory }
+
+/** 접은 카테고리 목록에서 미분류를 가리키는 번호 (서버 번호는 1부터) */
+const UNCATEGORIZED = 0
+
+export function LinksCard({
+  projectId,
+  links,
+  categories,
+}: {
+  projectId: number
+  links: WorkspaceLink[]
+  categories: LinkCategory[]
+}) {
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  // 접은 카테고리 번호. 이 브라우저에만 기억한다 (팀원 화면에는 영향 없음)
+  const [collapsed, setCollapsed] = useLocalStorage<number[]>({
+    key: `commitmate.links.collapsed.${projectId}`,
+    defaultValue: [],
+    getInitialValueInEffect: false,
+  })
+  const toggle = (id: number) =>
+    setCollapsed((prev) => (prev.includes(id) ? prev.filter((other) => other !== id) : [...prev, id]))
+  const close = () => setDialog(null)
+
+  // 방금 다른 팀원이 지운 카테고리의 링크도 빠지지 않게, 모르는 번호는 미분류로 본다
+  const known = new Set(categories.map((c) => c.id))
+  const linksOf = (id: number) => links.filter((l) => l.categoryId === id)
+  const uncategorized = links.filter((l) => l.categoryId === null || !known.has(l.categoryId))
 
   return (
     <Card withBorder radius="md" padding="lg" h="100%">
@@ -187,37 +188,81 @@ export function LinksCard({ projectId, links, footer }: { projectId: number; lin
           <div>
             <Title order={4}>링크 모음</Title>
             <Text size="sm" c="dimmed">
-              팀원 누구나 추가·삭제할 수 있어요
+              팀원 누구나 추가·수정·삭제할 수 있어요
             </Text>
           </div>
-          <Button variant="default" size="xs" onClick={open}>
-            + 링크 추가
-          </Button>
+          <Group gap="xs">
+            <Button variant="default" size="xs" onClick={() => setDialog({ type: 'name', category: null })}>
+              + 카테고리
+            </Button>
+            <Button variant="default" size="xs" onClick={() => setDialog({ type: 'link', link: null })}>
+              + 링크 추가
+            </Button>
+          </Group>
         </Group>
 
-        {links.length === 0 ? (
+        {links.length === 0 && categories.length === 0 && (
           <Card withBorder radius="md" padding="lg" style={{ borderStyle: 'dashed' }}>
             <Stack gap={4} align="center">
               <Text fw={600}>아직 링크가 없어요</Text>
               <Text size="sm" c="dimmed">
                 GitHub 저장소, Discord, Figma처럼 팀이 자주 여는 주소를 모아 두세요.
               </Text>
-              <Anchor component="button" size="sm" onClick={open}>
+              <Anchor component="button" size="sm" onClick={() => setDialog({ type: 'link', link: null })}>
                 첫 링크 추가하기
               </Anchor>
             </Stack>
           </Card>
-        ) : (
-          <Stack gap="sm">
-            {links.map((link) => (
-              <LinkRow key={link.id} projectId={projectId} link={link} />
-            ))}
-          </Stack>
         )}
 
-        <Box mt="auto">{footer}</Box>
+        {categories.map((category) => (
+          <CategorySection
+            key={category.id}
+            projectId={projectId}
+            category={category}
+            links={linksOf(category.id)}
+            opened={!collapsed.includes(category.id)}
+            onToggle={() => toggle(category.id)}
+            onRename={() => setDialog({ type: 'name', category })}
+            onDelete={() => setDialog({ type: 'delete', category })}
+            onEditLink={(link) => setDialog({ type: 'link', link })}
+          />
+        ))}
+        {uncategorized.length > 0 && (
+          <CategorySection
+            projectId={projectId}
+            category={null}
+            links={uncategorized}
+            opened={!collapsed.includes(UNCATEGORIZED)}
+            onToggle={() => toggle(UNCATEGORIZED)}
+            onRename={close}
+            onDelete={close}
+            onEditLink={(link) => setDialog({ type: 'link', link })}
+          />
+        )}
       </Stack>
-      <AddLinkModal projectId={projectId} opened={opened} onClose={close} />
+
+      {dialog?.type === 'link' && (
+        <LinkModal
+          projectId={projectId}
+          categories={categories}
+          link={dialog.link}
+          // 접어 둔 카테고리에 넣었으면 펼쳐서 방금 저장한 링크가 보이게
+          onSaved={(link) => setCollapsed((prev) => prev.filter((id) => id !== (link.categoryId ?? UNCATEGORIZED)))}
+          onClose={close}
+        />
+      )}
+      {dialog?.type === 'name' && (
+        <CategoryNameModal projectId={projectId} category={dialog.category} onClose={close} />
+      )}
+      {dialog?.type === 'delete' && (
+        <DeleteCategoryModal
+          projectId={projectId}
+          category={dialog.category}
+          linkCount={linksOf(dialog.category.id).length}
+          onClose={close}
+        />
+      )}
     </Card>
   )
 }
