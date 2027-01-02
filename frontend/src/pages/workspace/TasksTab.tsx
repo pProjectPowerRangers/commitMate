@@ -16,7 +16,7 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { useState, type DragEvent, type FormEvent } from 'react'
 import { ApiError } from '../../api/errors'
 import {
@@ -188,11 +188,14 @@ function TaskCard({
                     projectId,
                     members,
                     today,
+                    moving,
                   }: {
   task: Task
   projectId: number
   members: WorkspaceMember[]
   today: string
+  /** 이 카드를 옮기는 요청이 아직 안 끝났으면 true */
+  moving: boolean
 }) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
@@ -208,7 +211,7 @@ function TaskCard({
     onSuccess: () => notifications.show({ color: 'gray', message: `"${task.title}" 할 일을 지웠어요` }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) }),
   })
-  const busy = remove.isPending
+  const busy = moving || remove.isPending
 
   /** 카드를 잡기 시작할 때: 어떤 할 일인지(id)를 실어 보내고, 잡은 카드를 흐리게 한다 */
   function startDrag(event: DragEvent<HTMLDivElement>) {
@@ -224,7 +227,7 @@ function TaskCard({
       withBorder
       radius="sm"
       padding="sm"
-      // 지우는 중에는 잡지 못하게 한다 (지워지는 카드를 옮기는 요청이 겹치지 않게)
+      // 옮기거나 지우는 중에는 잡지 못하게 한다 (같은 카드의 요청이 겹치면 최종 상태가 틀릴 수 있다)
       draggable={!busy}
       onDragStart={startDrag}
       onDragEnd={() => setDragging(false)}
@@ -245,6 +248,7 @@ function TaskCard({
               td={done ? 'line-through' : undefined}
               style={{ wordBreak: 'break-all' }}
               aria-label={`${task.title} 고치기`}
+              disabled={busy}
               onClick={() => setEditing(true)}
             >
               {task.title}
@@ -342,6 +346,11 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
     },
   })
 
+  // 이동 요청이 아직 안 끝난 할 일 id들. 보드 전체가 아니라 이 카드들만 잠근다
+  const movingIds = useMutationState({
+    filters: { mutationKey: dropKey, status: 'pending' },
+    select: (mutation) => (mutation.state.variables as { taskId: number }).taskId,
+  })
   /** 열 위로 끌고 왔을 때: 할 일 카드면 "놓을 수 있음"으로 바꾸고 그 열을 강조한다 */
   function dragOver(event: DragEvent<HTMLDivElement>, status: TaskStatus) {
     if (!event.dataTransfer.types.includes(TASK_DRAG_TYPE)) return
@@ -410,6 +419,7 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
                       projectId={project.id}
                       members={members}
                       today={attendance.today}
+                      moving={movingIds.includes(task.id)}
                     />
                   ))
                 )}
