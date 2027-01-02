@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Group,
+  Menu,
   Modal,
   Popover,
   Select,
@@ -42,9 +43,9 @@ const TASK_DRAG_TYPE = 'application/x-commitmate-task'
 
 /** 보드 열 순서와 이름 */
 const COLUMNS: { status: TaskStatus; label: string; color: string }[] = [
-  { status: 'TODO', label: '할 일', color: 'gray' },
-  { status: 'IN_PROGRESS', label: '진행 중', color: 'blue' },
-  { status: 'DONE', label: '완료', color: 'teal' },
+  {status: 'TODO', label: '할 일', color: 'gray'},
+  {status: 'IN_PROGRESS', label: '진행 중', color: 'blue'},
+  {status: 'DONE', label: '완료', color: 'teal'},
 ]
 
 /** "2026-12-20" → "12/20" */
@@ -62,7 +63,7 @@ function byDueDate(a: Task, b: Task) {
 }
 
 /** 마감일 배지: 완료가 아닌데 지났으면 빨강, 오늘이면 주황 */
-function DueBadge({ dueDate, done, today }: { dueDate: string; done: boolean; today: string }) {
+function DueBadge({dueDate, done, today}: { dueDate: string; done: boolean; today: string }) {
   if (!done && dueDate < today) {
     return (
       <Badge size="sm" color="red" variant="light" tt="none">
@@ -114,7 +115,7 @@ function TaskFormModal({
         assigneeId: assignee === null ? null : Number(assignee),
         dueDate: dueDate || null, // 날짜 칸이 비어 있으면 ''라서 null로 바꿔 보낸다
       }
-      return task ? editTask(projectId, task.id, { ...input, version: baseVersion ?? 0 }) : addTask(projectId, input)
+      return task ? editTask(projectId, task.id, {...input, version: baseVersion ?? 0}) : addTask(projectId, input)
     },
     onSuccess: (saved) => {
       notifications.show({
@@ -127,7 +128,7 @@ function TaskFormModal({
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'COLLAB_013') onClose()
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) }),
+    onSettled: () => queryClient.invalidateQueries({queryKey: workspaceKeys.detail(projectId)}),
   })
 
   function submit(event: FormEvent) {
@@ -153,7 +154,7 @@ function TaskFormModal({
           <Select
             label="담당자"
             placeholder="담당 없음"
-            data={members.map((m) => ({ value: String(m.userId), label: memberLabel(m) }))}
+            data={members.map((m) => ({value: String(m.userId), label: memberLabel(m)}))}
             value={assignee}
             clearable
             onChange={setAssignee}
@@ -189,6 +190,7 @@ function TaskCard({
                     members,
                     today,
                     moving,
+                    onMove,
                   }: {
   task: Task
   projectId: number
@@ -196,6 +198,8 @@ function TaskCard({
   today: string
   /** 이 카드를 옮기는 요청이 아직 안 끝났으면 true */
   moving: boolean
+  /** 드롭다운에서 다른 상태를 골랐을 때 */
+  onMove: (status: TaskStatus) => void
 }) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
@@ -208,10 +212,11 @@ function TaskCard({
 
   const remove = useMutation({
     mutationFn: () => deleteTask(projectId, task.id),
-    onSuccess: () => notifications.show({ color: 'gray', message: `"${task.title}" 할 일을 지웠어요` }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) }),
+    onSuccess: () => notifications.show({color: 'gray', message: `"${task.title}" 할 일을 지웠어요`}),
+    onSettled: () => queryClient.invalidateQueries({queryKey: workspaceKeys.detail(projectId)}),
   })
   const busy = moving || remove.isPending
+  const current = COLUMNS.find((column) => column.status === task.status)
 
   /** 카드를 잡기 시작할 때: 어떤 할 일인지(id)를 실어 보내고, 잡은 카드를 흐리게 한다 */
   function startDrag(event: DragEvent<HTMLDivElement>) {
@@ -231,7 +236,7 @@ function TaskCard({
       draggable={!busy}
       onDragStart={startDrag}
       onDragEnd={() => setDragging(false)}
-      style={{ cursor: busy ? undefined : 'grab', opacity: dragging ? 0.4 : 1 }}
+      style={{cursor: busy ? undefined : 'grab', opacity: dragging ? 0.4 : 1}}
     >
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -246,7 +251,7 @@ function TaskCard({
               ta="left"
               c={done ? 'dimmed' : 'var(--mantine-color-text)'}
               td={done ? 'line-through' : undefined}
-              style={{ wordBreak: 'break-all' }}
+              style={{wordBreak: 'break-all'}}
               aria-label={`${task.title} 고치기`}
               disabled={busy}
               onClick={() => setEditing(true)}
@@ -273,7 +278,7 @@ function TaskCard({
               <Stack gap="xs">
                 <Text size="sm">
                   이 할 일을 지울까요?
-                  <br />
+                  <br/>
                   지우면 되돌릴 수 없어요.
                 </Text>
                 <Group gap="xs" justify="flex-end">
@@ -292,12 +297,39 @@ function TaskCard({
           <Badge size="sm" variant="outline" color="gray" tt="none">
             {assigneeName}
           </Badge>
-          {task.dueDate && <DueBadge dueDate={task.dueDate} done={done} today={today} />}
+          {task.dueDate && <DueBadge dueDate={task.dueDate} done={done} today={today}/>}
         </Group>
+        {/* 드래그가 어렵거나 키보드만 쓰는 사람도 옮길 수 있게 한다 (#148 리뷰) */}
+        <Menu position="bottom-start" shadow="md">
+          <Menu.Target>
+            <Button
+              size="compact-xs"
+              variant="light"
+              color={current?.color}
+              disabled={busy}
+              style={{alignSelf: 'flex-start'}}
+              aria-label={`${task.title} 상태 바꾸기, 지금 ${current?.label}`}
+            >
+              {current?.label} ▾
+            </Button>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Label>어디로 옮길까요?</Menu.Label>
+            <Menu.Divider />
+            {COLUMNS.filter((column) => column.status !== task.status).map((column) => (
+              <Menu.Item key={column.status} onClick={() => onMove(column.status)}>
+                {/* 열 제목의 숫자 배지와 같은 색을 써서 어느 열인지 바로 보이게 한다 */}
+                <Badge color={column.color} variant="light" tt="none" style={{ cursor: 'pointer' }}>
+                  {column.label}
+                </Badge>
+              </Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
       </Stack>
 
       {editing && (
-        <TaskFormModal projectId={projectId} members={members} task={task} onClose={() => setEditing(false)} />
+        <TaskFormModal projectId={projectId} members={members} task={task} onClose={() => setEditing(false)}/>
       )}
     </Card>
   )
@@ -307,12 +339,12 @@ function TaskCard({
  * 협업 공간 "할 일" 탭 (F9): 할 일 / 진행 중 / 완료 3열 보드. 팀원 누구나 만들고, 고치고, 옮기고, 지운다.
  * 카드를 다른 열에 끌어다 놓으면 그 상태로 바뀐다
  */
-export function TasksTab({ workspace }: { workspace: Workspace }) {
+export function TasksTab({workspace}: { workspace: Workspace }) {
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
   // 지금 카드를 끌고 와서 올려 둔 열. 그 열만 테두리를 강조한다
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null)
-  const { project, members, tasks, attendance } = workspace
+  const {project, members, tasks, attendance} = workspace
   const boardKey = workspaceKeys.detail(project.id)
   // 드래그 요청에 붙이는 이름표. 지금 몇 개가 도는지 셀 때 쓴다 (onSettled)
   const dropKey = [...boardKey, 'task-drop']
@@ -320,43 +352,45 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
   /** 화면(캐시)에서 이 할 일의 상태만 바꾼다. 다른 카드는 건드리지 않는다 */
   function updateCardStatus(taskId: number, status: TaskStatus) {
     queryClient.setQueryData<Workspace>(boardKey, (old) =>
-      old ? { ...old, tasks: old.tasks.map((t) => (t.id === taskId ? { ...t, status } : t)) } : old,
+      old ? {...old, tasks: old.tasks.map((t) => (t.id === taskId ? {...t, status} : t))} : old,
     )
   }
+
   /**
    * 드래그로 옮기기 (낙관적 업데이트): 서버 응답을 기다리지 않고 화면부터 옮기고, 실패하면 되돌린다.
    * 응답을 기다리면 그동안 카드가 원래 열에 남아 있다가 나중에 옮겨져서 튀어 보인다
    */
   const drop = useMutation({
     mutationKey: dropKey,
-    mutationFn: ({ taskId, status }: { taskId: number; status: TaskStatus }) =>
+    mutationFn: ({taskId, status}: { taskId: number; status: TaskStatus }) =>
       changeTaskStatus(project.id, taskId, status),
-    onMutate: async ({ taskId, status }) => {
+    onMutate: async ({taskId, status}) => {
       // 30초마다 도는 자동 새로고침이 날아가는 중이면 멈춘다. 옮기기 전 값이 늦게 도착해 방금 옮긴 카드를 되돌리지 않게
-      await queryClient.cancelQueries({ queryKey: boardKey })
+      await queryClient.cancelQueries({queryKey: boardKey})
       const board = queryClient.getQueryData<Workspace>(boardKey)
       const previousStatus = board?.tasks.find((t) => t.id === taskId)?.status
       updateCardStatus(taskId, status)
-      return { previousStatus }
+      return {previousStatus}
     },
     // 실패한 카드만 원래 열로 되돌린다. 보드 전체를 되돌리면 그사이 옮긴 다른 카드까지 돌아간다.
     // 에러 문구는 공통 에러 토스트가 서버 문구로 보여 준다
-    onError: (_error, { taskId }, result) => {
+    onError: (_error, {taskId}, result) => {
       if (result?.previousStatus) updateCardStatus(taskId, result.previousStatus)
     },
     // 서버 값으로 다시 맞춘다. 여러 장을 빠르게 옮겼으면 마지막 요청이 끝날 때 한 번만 (중간에 불러오면 아직 저장 안 된 카드가 잠깐 되돌아감)
     onSettled: async () => {
-      if (queryClient.isMutating({ mutationKey: dropKey }) === 1) {
-        await queryClient.invalidateQueries({ queryKey: boardKey })
+      if (queryClient.isMutating({mutationKey: dropKey}) === 1) {
+        await queryClient.invalidateQueries({queryKey: boardKey})
       }
     },
   })
 
   // 이동 요청이 아직 안 끝난 할 일 id들. 보드 전체가 아니라 이 카드들만 잠근다
   const movingIds = useMutationState({
-    filters: { mutationKey: dropKey, status: 'pending' },
+    filters: {mutationKey: dropKey, status: 'pending'},
     select: (mutation) => (mutation.state.variables as { taskId: number }).taskId,
   })
+
   /** 열 위로 끌고 왔을 때: 할 일 카드면 "놓을 수 있음"으로 바꾸고 그 열을 강조한다 */
   function dragOver(event: DragEvent<HTMLDivElement>, status: TaskStatus) {
     if (!event.dataTransfer.types.includes(TASK_DRAG_TYPE)) return
@@ -385,7 +419,7 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
       })
       return
     }
-    drop.mutate({ taskId, status })
+    drop.mutate({taskId, status})
   }
 
   /** 열에 놓았을 때: 실어 온 id의 할 일을 이 열의 상태로 바꾼다. 같은 열이면 요청하지 않는다 */
@@ -399,7 +433,7 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
     <Stack gap="md">
       <Group justify="space-between">
         <Text size="sm" c="dimmed">
-          팀원 누구나 할 일을 만들고 드래그해서 옮길 수 있어요. 제목을 누르면 고칠 수 있고, 마감일이 있으면 달력에도 보여요.
+          팀원 누구나 할 일을 만들고 드래그하거나 상태 버튼을 눌러 옮길 수 있어요. 제목을 누르면 고칠 수 있고, 마감일이 있으면 달력에도 보여요.
         </Text>
         <Button onClick={() => setAdding(true)}>+ 할 일</Button>
       </Group>
@@ -415,7 +449,7 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
               radius="md"
               padding="md"
               bg={over ? 'blue.0' : 'gray.0'}
-              style={{ borderColor: over ? 'var(--mantine-color-blue-5)' : undefined }}
+              style={{borderColor: over ? 'var(--mantine-color-blue-5)' : undefined}}
               onDragOver={(event) => dragOver(event, column.status)}
               onDragLeave={dragLeave}
               onDrop={(event) => dropOn(event, column.status)}
@@ -440,6 +474,7 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
                       members={members}
                       today={attendance.today}
                       moving={movingIds.includes(task.id)}
+                      onMove={(status) => moveTask(task.id, status)}
                     />
                   ))
                 )}
@@ -449,7 +484,7 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
         })}
       </SimpleGrid>
 
-      {adding && <TaskFormModal projectId={project.id} members={members} onClose={() => setAdding(false)} />}
+      {adding && <TaskFormModal projectId={project.id} members={members} onClose={() => setAdding(false)}/>}
     </Stack>
   )
 }
