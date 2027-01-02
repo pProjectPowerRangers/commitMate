@@ -325,10 +325,47 @@ function TaskCard({
   )
 }
 
-/** 협업 공간 "할 일" 탭 (F9): 할 일 / 진행 중 / 완료 3열 보드. 팀원 누구나 만들고, 고치고, 옮기고, 지운다 */
+/**
+ * 협업 공간 "할 일" 탭 (F9): 할 일 / 진행 중 / 완료 3열 보드. 팀원 누구나 만들고, 고치고, 옮기고, 지운다.
+ * 카드를 다른 열에 끌어다 놓으면 그 상태로 바뀐다 (← → 버튼과 같은 API)
+ */
 export function TasksTab({ workspace }: { workspace: Workspace }) {
+  const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
+  // 지금 카드를 끌고 와서 올려 둔 열. 그 열만 테두리를 강조한다
+  const [overColumn, setOverColumn] = useState<TaskStatus | null>(null)
   const { project, members, tasks, attendance } = workspace
+
+  // 드래그로 옮기기. 실패하면 공통 에러 토스트가 서버 문구를 보여 준다 (← → 버튼과 같음)
+  const drop = useMutation({
+    mutationFn: ({ taskId, status }: { taskId: number; status: TaskStatus }) =>
+      changeTaskStatus(project.id, taskId, status),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(project.id) }),
+  })
+
+  /** 열 위로 끌고 왔을 때: 할 일 카드면 "놓을 수 있음"으로 바꾸고 그 열을 강조한다 */
+  function dragOver(event: DragEvent<HTMLDivElement>, status: TaskStatus) {
+    if (!event.dataTransfer.types.includes(TASK_DRAG_TYPE)) return
+    event.preventDefault() // 이게 있어야 브라우저가 여기에 놓는 걸 허락한다 (기본은 "놓을 수 없음")
+    event.dataTransfer.dropEffect = 'move'
+    setOverColumn(status)
+  }
+
+  /** 열 밖으로 나갔을 때만 강조를 끈다. 열 안의 카드 위로 들어갈 때도 dragleave가 생겨서 깜빡이지 않게 거른다 */
+  function dragLeave(event: DragEvent<HTMLDivElement>) {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setOverColumn(null)
+  }
+
+  /** 열에 놓았을 때: 실어 온 id의 할 일을 이 열의 상태로 바꾼다. 같은 열이면 요청하지 않는다 */
+  function dropOn(event: DragEvent<HTMLDivElement>, status: TaskStatus) {
+    event.preventDefault()
+    setOverColumn(null)
+    const taskId = Number(event.dataTransfer.getData(TASK_DRAG_TYPE))
+    const task = tasks.find((t) => t.id === taskId)
+    if (!task || task.status === status) return
+    drop.mutate({ taskId, status })
+  }
 
   return (
     <Stack gap="md">
@@ -342,8 +379,19 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
       <SimpleGrid cols={3} spacing="md">
         {COLUMNS.map((column) => {
           const items = tasks.filter((task) => task.status === column.status).sort(byDueDate)
+          const over = overColumn === column.status
           return (
-            <Card key={column.status} withBorder radius="md" padding="md" bg="gray.0">
+            <Card
+              key={column.status}
+              withBorder
+              radius="md"
+              padding="md"
+              bg={over ? 'blue.0' : 'gray.0'}
+              style={{ borderColor: over ? 'var(--mantine-color-blue-5)' : undefined }}
+              onDragOver={(event) => dragOver(event, column.status)}
+              onDragLeave={dragLeave}
+              onDrop={(event) => dropOn(event, column.status)}
+            >
               <Stack gap="sm">
                 <Group gap={6}>
                   <Title order={5}>{column.label}</Title>
