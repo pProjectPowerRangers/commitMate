@@ -29,8 +29,10 @@ import {
   type SkillCategory,
   type TimeSlot,
 } from '../api/projects'
+import { LevelGuide } from '../components/LevelGuide'
 import { PageLoader } from '../components/PageLoader'
 import { FIELD_OPTIONS, ROLE_LABELS, TIME_SLOT_LABELS } from '../constants/labels'
+import { LEVEL_OPTIONS } from '../constants/levels'
 import { SKILLS, skillName } from '../constants/skills'
 import { toDateString } from '../lib/date'
 import NotFoundPage from './NotFoundPage'
@@ -44,7 +46,6 @@ const HOURS_MAX = 40
 const CAPACITY_MIN = 1
 const CAPACITY_MAX = 10
 const DEFAULT_LEVEL = 2
-const LEVEL_OPTIONS = ['1', '2', '3', '4'].map((value) => ({ value, label: `Lv.${value}` }))
 
 const ROLE_KEYS = Object.keys(ROLE_LABELS) as SkillCategory[]
 const TIME_SLOT_KEYS = Object.keys(TIME_SLOT_LABELS) as TimeSlot[]
@@ -311,6 +312,8 @@ function SkillsInput({
           if (value) onChange([...skills, { skillId: Number(value), required: true, requiredLevel: DEFAULT_LEVEL }])
         }}
       />
+
+      {skills.length > 0 && <LevelGuide />}
 
       {skills.map((skill, index) => (
         <Group key={skill.skillId} justify="space-between" wrap="nowrap">

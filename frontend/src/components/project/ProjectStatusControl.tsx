@@ -1,5 +1,5 @@
 // 프로젝트 관리 화면 머리말의 상태 표시 + 다음 단계 버튼 (B-6 상태 변경 API, B-8 완료 → 팀원 평가).
-// 모집 중 → "모집 마감", 모집 마감 → "프로젝트 시작", 진행 중 → "프로젝트 완료", 완료 → "팀원 평가하기".
+// 모집 중 → "모집 마감하기", 모집 마감 → "프로젝트 시작하기", 진행 중 → "프로젝트 완료하기", 완료 → "팀원 평가하기".
 // 상태는 되돌릴 수 없어서 바꾸기 전에 확인 창을 한 번 띄운다.
 import { Badge, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
@@ -70,13 +70,14 @@ export function ProjectStatusControl({ projectId }: { projectId: number }) {
   if (!project) return null
 
   return (
-    <Group gap="sm">
+    <Group gap="sm" wrap="nowrap" style={{ flexShrink: 0 }}>
       <Badge color={STATUS_COLORS[project.status]} variant="light" size="lg">
         {STATUS_LABELS[project.status]}
       </Badge>
       {next && (
-        <Button size="xs" variant="light" onClick={open}>
-          {next.label}
+        // 옆의 상태 배지와 헷갈리지 않게 테두리 버튼 + "~하기"로 쓴다
+        <Button size="sm" variant="outline" onClick={open}>
+          {next.label}하기
         </Button>
       )}
       {project.status === 'COMPLETED' && (

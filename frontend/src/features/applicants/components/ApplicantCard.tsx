@@ -33,10 +33,10 @@ function Metric({ label, value, hint }: { label: string; value: string; hint: st
 export function ApplicantCard({ projectId, item, onOpen }: Props) {
   const status = STATUS_BADGE[item.status]
   const { summary } = item
-  // 추천 이유 한 줄: 이 사람이 팀에 없던 필수 기술을 채우면(fills) 그 기술 이름을 모아 문장으로 만든다.
+  // 추천 이유 한 줄: 이 사람이 팀에 부족한 필수 기술을 채우면(fills) 그 기술 이름을 모아 문장으로 만든다.
   // 상세 서랍을 열어야만 이유가 보여서, 카드에서도 바로 보이게 했다 (사용자 테스트 반영)
   const filled = summary.requiredHave.filter((skill) => skill.fills).map((skill) => skill.name)
-  const reason = filled.length > 0 ? `팀에 없는 ${filled.join(', ')} 기술을 채워요` : null
+  const reason = filled.length > 0 ? `팀에 부족한 ${filled.join(', ')} 기술을 채워요` : null
 
   return (
     <Card withBorder radius="md" padding="md" style={{ cursor: 'pointer' }} onClick={() => onOpen(item.applicationId)}> {/*카드 아무 데나 누르면 → 부모가 준 onOpen에 지원서 번호를 넘김*/}
@@ -66,7 +66,7 @@ export function ApplicantCard({ projectId, item, onOpen }: Props) {
 
           {/* 기술 요약: 필수 보유(팀을 채우면 굵게) · 시간대 · 필수 미보유 */}
           <Group gap={6}>
-            {summary.requiredHave.map((skill) => (    // 팀에 없던 걸 채워 주면 진한 파랑, 이미 팀에 있으면 연한 파랑
+            {summary.requiredHave.map((skill) => (    // 팀에 부족한 걸 채워 주면 진한 파랑, 팀이 이미 충족했으면 연한 파랑
               <Badge key={skill.name} size="sm" tt="none" color="blue" variant={skill.fills ? 'filled' : 'light'}>
                 {skill.name}
               </Badge>

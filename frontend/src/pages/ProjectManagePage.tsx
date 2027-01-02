@@ -1,6 +1,8 @@
 import { Badge, Group, Stack, Tabs, Text, Title } from '@mantine/core'
+import { useQuery } from '@tanstack/react-query'
 import { useParams, useSearchParams } from 'react-router'
 import { IS_BALANCE_MOCK } from '../api/balance'
+import { fetchProject } from '../api/projects'
 import { ProjectStatusControl } from '../components/project/ProjectStatusControl'
 import { ApplicantsTab } from '../features/applicants/components/ApplicantsTab'
 import { BoostCard } from '../features/payment/BoostCard'
@@ -21,7 +23,15 @@ export default function ProjectManagePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = toTab(searchParams.get('tab'))
 
-  if (!Number.isInteger(projectId) || projectId <= 0) return <NotFoundPage />
+  const validId = Number.isInteger(projectId) && projectId > 0
+  // 제목에 쓸 공고 이름. 상세·상태 버튼과 같은 키라서 요청은 한 번만 나간다
+  const { data: project } = useQuery({
+    queryKey: ['projects', projectId],
+    queryFn: ({ signal }) => fetchProject(projectId, signal),
+    enabled: validId,
+  })
+
+  if (!validId) return <NotFoundPage />
 
   // 탭만 바꾸고 나머지 주소 값(개발용 balanceMock 등)은 유지한다
   const changeTab = (value: string | null) =>
@@ -36,8 +46,16 @@ export default function ProjectManagePage() {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center">
-        <Title order={2}>프로젝트 관리 (#{projectId})</Title>
+      <Group justify="space-between" align="center" wrap="nowrap">
+        <div style={{ minWidth: 0 }}>
+          <Text size="sm" c="dimmed">
+            프로젝트 관리
+          </Text>
+          {/* 불러오는 동안에도 줄 높이를 지켜서 화면이 밀리지 않게 한다 */}
+          <Title order={2} lineClamp={2}>
+            {project?.title ?? '\u00A0'}
+          </Title>
+        </div>
         {/* 상태 변경(마감·시작·완료)과 완료 뒤 팀원 평가 입구 (B-6·B-8) */}
         <ProjectStatusControl projectId={projectId} />
       </Group>

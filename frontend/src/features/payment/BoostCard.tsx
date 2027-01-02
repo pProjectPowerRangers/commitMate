@@ -85,10 +85,12 @@ export function BoostCard({ projectId }: { projectId: number }) {
         <Stack gap={2}>
           <Text fw={600}>공고 상단 노출</Text>
           <Text size="sm" c="dimmed">
-            {disabledReason ?? '결제하면 프로젝트 목록 맨 위에 "광고"로 보여요.'}
+            {disabledReason ?? '결제하면 프로젝트 목록 맨 위에 "상단 노출" 배지와 함께 보여요.'}
           </Text>
         </Stack>
+        {/* 관리 화면의 주된 일은 지원자 검토라서 결제 버튼은 연하게 둔다 */}
         <Button
+          variant="light"
           disabled={disabledReason !== null}
           loading={createOrder.isPending}
           onClick={() => createOrder.mutate()}
