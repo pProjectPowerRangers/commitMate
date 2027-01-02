@@ -371,14 +371,28 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
     setOverColumn(null)
   }
 
+  /** 할 일을 다른 상태로 옮긴다. 이미 그 상태면 아무것도 안 하고, 오프라인이면 안내만 한다 */
+  function moveTask(taskId: number, status: TaskStatus) {
+    const task = tasks.find((t) => t.id === taskId)
+    if (!task || task.status === status) return
+    // 오프라인이면 요청이 대기 상태로 남아서, 저장 안 된 카드가 옮겨진 것처럼 보일 수 있다
+    if (!navigator.onLine) {
+      notifications.show({
+        id: 'task-offline',
+        color: 'yellow',
+        title: '인터넷이 끊겨 있어요',
+        message: '다시 연결된 뒤에 옮겨 주세요.',
+      })
+      return
+    }
+    drop.mutate({ taskId, status })
+  }
+
   /** 열에 놓았을 때: 실어 온 id의 할 일을 이 열의 상태로 바꾼다. 같은 열이면 요청하지 않는다 */
   function dropOn(event: DragEvent<HTMLDivElement>, status: TaskStatus) {
     event.preventDefault()
     setOverColumn(null)
-    const taskId = Number(event.dataTransfer.getData(TASK_DRAG_TYPE))
-    const task = tasks.find((t) => t.id === taskId)
-    if (!task || task.status === status) return
-    drop.mutate({ taskId, status })
+    moveTask(Number(event.dataTransfer.getData(TASK_DRAG_TYPE)), status)
   }
 
   return (
