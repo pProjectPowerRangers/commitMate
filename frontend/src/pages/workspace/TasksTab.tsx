@@ -317,6 +317,12 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
   // 드래그 요청에 붙이는 이름표. 지금 몇 개가 도는지 셀 때 쓴다 (onSettled)
   const dropKey = [...boardKey, 'task-drop']
 
+  /** 화면(캐시)에서 이 할 일의 상태만 바꾼다. 다른 카드는 건드리지 않는다 */
+  function updateCardStatus(taskId: number, status: TaskStatus) {
+    queryClient.setQueryData<Workspace>(boardKey, (old) =>
+      old ? { ...old, tasks: old.tasks.map((t) => (t.id === taskId ? { ...t, status } : t)) } : old,
+    )
+  }
   /**
    * 드래그로 옮기기 (낙관적 업데이트): 서버 응답을 기다리지 않고 화면부터 옮기고, 실패하면 되돌린다.
    * 응답을 기다리면 그동안 카드가 원래 열에 남아 있다가 나중에 옮겨져서 튀어 보인다
@@ -328,15 +334,15 @@ export function TasksTab({ workspace }: { workspace: Workspace }) {
     onMutate: async ({ taskId, status }) => {
       // 30초마다 도는 자동 새로고침이 날아가는 중이면 멈춘다. 옮기기 전 값이 늦게 도착해 방금 옮긴 카드를 되돌리지 않게
       await queryClient.cancelQueries({ queryKey: boardKey })
-      const previous = queryClient.getQueryData<Workspace>(boardKey)
-      queryClient.setQueryData<Workspace>(boardKey, (old) =>
-        old ? { ...old, tasks: old.tasks.map((t) => (t.id === taskId ? { ...t, status } : t)) } : old,
-      )
-      return { previous }
+      const board = queryClient.getQueryData<Workspace>(boardKey)
+      const previousStatus = board?.tasks.find((t) => t.id === taskId)?.status
+      updateCardStatus(taskId, status)
+      return { previousStatus }
     },
-    // 실패하면 옮기기 전 화면으로 되돌린다. 에러 문구는 공통 에러 토스트가 서버 문구로 보여 준다
-    onError: (_error, _variables, result) => {
-      if (result?.previous) queryClient.setQueryData(boardKey, result.previous)
+    // 실패한 카드만 원래 열로 되돌린다. 보드 전체를 되돌리면 그사이 옮긴 다른 카드까지 돌아간다.
+    // 에러 문구는 공통 에러 토스트가 서버 문구로 보여 준다
+    onError: (_error, { taskId }, result) => {
+      if (result?.previousStatus) updateCardStatus(taskId, result.previousStatus)
     },
     // 서버 값으로 다시 맞춘다. 여러 장을 빠르게 옮겼으면 마지막 요청이 끝날 때 한 번만 (중간에 불러오면 아직 저장 안 된 카드가 잠깐 되돌아감)
     onSettled: async () => {
