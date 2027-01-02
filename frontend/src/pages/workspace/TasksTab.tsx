@@ -17,7 +17,7 @@ import {
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useState, type DragEvent, type FormEvent } from 'react'
 import { ApiError } from '../../api/errors'
 import {
   addTask,
@@ -33,6 +33,12 @@ import {
 import { ROLE_LABELS } from '../../constants/labels'
 
 const TITLE_MAX = 50
+
+/**
+ * 드래그할 때 실어 보내는 데이터의 종류 이름. 'text/plain' 대신 우리만 쓰는 이름을 써서,
+ * 놓는 쪽(열)이 "할 일 카드를 끌고 왔을 때"만 반응하게 한다 (파일·글자를 끌 때는 무시)
+ */
+const TASK_DRAG_TYPE = 'application/x-commitmate-task'
 
 /** 보드 열 순서와 이름. 카드의 ← → 버튼은 이 순서대로 옮긴다 */
 const COLUMNS: { status: TaskStatus; label: string; color: string }[] = [
@@ -173,7 +179,10 @@ function TaskFormModal({
   )
 }
 
-/** 할 일 카드 하나: 제목(누르면 수정), 담당자, 마감일, 앞뒤 열로 옮기기, 삭제(한 번 물어봄) */
+/**
+ * 할 일 카드 하나: 제목(누르면 수정), 담당자, 마감일, 앞뒤 열로 옮기기, 삭제(한 번 물어봄).
+ * 카드를 잡아서 끌 수 있다. 어떤 할 일인지(id)를 실어 보내고, 놓는 쪽(열)이 받아서 옮긴다
+ */
 function TaskCard({
                     task,
                     projectId,
@@ -188,6 +197,7 @@ function TaskCard({
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: workspaceKeys.detail(projectId) })
   const index = COLUMNS.findIndex((column) => column.status === task.status)
   const prev = COLUMNS[index - 1]
@@ -208,8 +218,26 @@ function TaskCard({
   })
   const busy = move.isPending || remove.isPending
 
+  /** 카드를 잡기 시작할 때: 어떤 할 일인지(id)를 실어 보내고, 잡은 카드를 흐리게 한다 */
+  function startDrag(event: DragEvent<HTMLDivElement>) {
+    // 모달·팝오버는 화면에선 카드 밖에 그려져도 React 이벤트는 카드까지 올라온다. 카드 자체를 잡았을 때만 처리한다
+    if (event.target !== event.currentTarget) return
+    event.dataTransfer.setData(TASK_DRAG_TYPE, String(task.id))
+    event.dataTransfer.effectAllowed = 'move'
+    setDragging(true)
+  }
+
   return (
-    <Card withBorder radius="sm" padding="sm">
+    <Card
+      withBorder
+      radius="sm"
+      padding="sm"
+      // 요청이 도는 중에는 잡지 못하게 한다 (같은 카드에 요청이 겹치지 않게)
+      draggable={!busy}
+      onDragStart={startDrag}
+      onDragEnd={() => setDragging(false)}
+      style={{ cursor: busy ? undefined : 'grab', opacity: dragging ? 0.4 : 1 }}
+    >
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           {/* 제목을 누르면 수정. 마우스를 올리면 밑줄이 생겨서 누를 수 있다는 걸 알 수 있다 (#131 리뷰) */}
