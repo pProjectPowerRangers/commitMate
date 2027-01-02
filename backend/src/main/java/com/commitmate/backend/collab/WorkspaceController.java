@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -24,6 +25,7 @@ import java.util.List;
 public class WorkspaceController {
 
     private final WorkspaceService workspaceService;
+    private final TeamMeetingService meetingService;
 
     @Operation(summary = "내 협업 공간 목록", description = "내가 속한 팀 중 팀원이 2명 이상인 프로젝트. 최근 합류 먼저.")
     @GetMapping
@@ -77,12 +79,22 @@ public class WorkspaceController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "모임 시간 정하기", description = "팀장만. 추천 모임 시간 중 하나를 고른다. 다시 고르면 바뀐다.")
-    @PutMapping("/{projectId}/meeting")
-    public MeetingResponse chooseMeetingTime(@PathVariable Long projectId,
-                                             @Valid @RequestBody MeetingTimeRequest request,
-                                             @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
-        return workspaceService.chooseMeetingTime(projectId, userId, request);
+    @Operation(summary = "모임 추가", description = "팀장만. 첫 모임 날짜(이번 주나 다음 주)와 매주/한 번만. 정해진 모임과 겹치면 409.")
+    @PostMapping("/{projectId}/meetings")
+    public ResponseEntity<Void> createMeeting(@PathVariable Long projectId,
+                                              @Valid @RequestBody MeetingCreateRequest request,
+                                              @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        meetingService.create(projectId, userId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @Operation(summary = "모임 삭제", description = "팀장만. skipDate가 있으면 그날만 삭제하고, 없으면 앞으로의 모임을 모두 삭제한다. 끝난 모임은 그대로 남는다.")
+    @DeleteMapping("/{projectId}/meetings/{meetingId}")
+    public ResponseEntity<Void> removeMeeting(@PathVariable Long projectId, @PathVariable Long meetingId,
+                                              @RequestParam(required = false) LocalDate skipDate,
+                                              @Parameter(hidden = true) @AuthenticationPrincipal Long userId) {
+        meetingService.remove(projectId, meetingId, userId, skipDate);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "진행 단계 저장", description = "팀장만. 단계 목록(2~10개, 이름 1~20자)과 지금 단계 번호(0부터)를 통째로 저장한다.")

@@ -9,8 +9,8 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
- * 팀장이 추천 모임 시간 중에서 고른 주간 모임 시간 (매주 반복). 프로젝트마다 하나, 다시 고르면 덮어쓴다.
- * dayOfWeek는 월=0 ~ 일=6, 시간은 [startHour, endHour) (예: 20~22 = 20:00~22:00).
+ * 옛 모임 시간 (프로젝트마다 하나). 지금은 {@link TeamMeeting}을 쓰고, 이 표는 {@link MeetingTimeMigration}이 읽기만 한다.
+ * dayOfWeek는 월=0 ~ 일=6, 시간은 [startHour, endHour).
  */
 @Entity
 @Table(name = "team_meeting_time")

@@ -4,6 +4,7 @@ import com.commitmate.backend.auth.jwt.JwtProvider;
 import com.commitmate.backend.collab.dto.AttendanceResponse;
 import com.commitmate.backend.collab.dto.LinkCreateRequest;
 import com.commitmate.backend.collab.dto.LinkResponse;
+import com.commitmate.backend.collab.dto.MeetingCreateRequest;
 import com.commitmate.backend.global.config.SecurityConfig;
 import com.commitmate.backend.global.config.TimeConfig;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +46,7 @@ class WorkspaceControllerTest {
     @Autowired MockMvc mvc;
     @Autowired JwtProvider jwtProvider;
     @MockitoBean WorkspaceService workspaceService;
+    @MockitoBean TeamMeetingService meetingService;
 
     String bearer(long userId) {
         return "Bearer " + jwtProvider.createAccessToken(userId);
@@ -54,6 +56,23 @@ class WorkspaceControllerTest {
     void unauthorized() throws Exception {
         mvc.perform(get("/api/workspaces")).andExpect(status().isUnauthorized());
         then(workspaceService).should(never()).getMyWorkspaces(anyLong());
+    }
+
+    @Test @DisplayName("모임 추가 201·하루 삭제 204, 첫 날짜가 없으면 400")
+    void meetings() throws Exception {
+        mvc.perform(post("/api/workspaces/12/meetings").header("Authorization", bearer(7))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstDate\":\"2027-01-14\",\"startHour\":19,\"endHour\":21,\"weekly\":true}"))
+                .andExpect(status().isCreated());
+        then(meetingService).should().create(12L, 7L, new MeetingCreateRequest(LocalDate.of(2027, 1, 14), 19, 21, true));
+
+        mvc.perform(delete("/api/workspaces/12/meetings/3?skipDate=2027-01-12").header("Authorization", bearer(7)))
+                .andExpect(status().isNoContent());
+        then(meetingService).should().remove(12L, 3L, 7L, LocalDate.of(2027, 1, 12));
+
+        mvc.perform(post("/api/workspaces/12/meetings").header("Authorization", bearer(7))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"startHour\":19,\"endHour\":21,\"weekly\":true}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test @DisplayName("링크 추가 201: 토큰 속 번호로 추가하고 만든 링크를 돌려준다")

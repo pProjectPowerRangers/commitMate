@@ -108,7 +108,7 @@ class WorkspaceDataInitializerTest {
         assertThat(fresh.leader()).isFalse();
         assertThat(fresh.members()).hasSize(3);
         assertThat(fresh.missingAvailabilityCount()).isEqualTo(1);
-        assertThat(fresh.meeting()).isNull();
+        assertThat(fresh.meetings()).isEmpty();
     }
 
     @Test
@@ -124,9 +124,9 @@ class WorkspaceDataInitializerTest {
                 .containsEntry(TaskStatus.IN_PROGRESS, 5L)
                 .containsEntry(TaskStatus.TODO, 7L);
 
-        assertThat(workspace.meeting().dayOfWeek()).isEqualTo(1);
-        assertThat(workspace.meeting().startHour()).isEqualTo(20);
-        assertThat(workspace.meeting().attendeeIds())
+        assertThat(workspace.meetings().getFirst().dayOfWeek()).isEqualTo(1);
+        assertThat(workspace.meetings().getFirst().startHour()).isEqualTo(20);
+        assertThat(workspace.meetings().getFirst().attendeeIds())
                 .containsExactlyInAnyOrder(id("demo-a"), id("user06"), id("user10"), id("user20"));
     }
 

@@ -12,7 +12,8 @@
 | POST | `/api/workspaces/{projectId}/attendance` | 오늘 체크인. 이미 했으면 그 기록을 그대로 | 200 |
 | GET | `/api/workspaces/{projectId}/availability` | 팀원 전원의 가능 시간 (안 적었으면 `slots: null`) | 200 |
 | PUT | `/api/workspaces/{projectId}/availability/me` | 내 가능 시간 저장 `{slots}` | 204 |
-| PUT | `/api/workspaces/{projectId}/meeting` | 모임 시간 정하기 `{dayOfWeek, startHour, endHour}` (팀장만) | 200 |
+| POST | `/api/workspaces/{projectId}/meetings` | 모임 추가 `{firstDate, startHour, endHour, weekly}` (팀장만) | 201 |
+| DELETE | `/api/workspaces/{projectId}/meetings/{meetingId}` | 앞으로 모두 삭제, `?skipDate=2027-01-12`를 붙이면 그날만 삭제 (팀장만) | 204 |
 | PUT | `/api/workspaces/{projectId}/progress` | 진행 단계 저장 `{stages, currentIndex}` (팀장만) | 200 |
 | POST | `/api/workspaces/{projectId}/tasks` | 할 일 만들기 `{title, assigneeId, dueDate}` (팀원 누구나) | 201 |
 | PUT | `/api/workspaces/{projectId}/tasks/{taskId}` | 할 일 수정 `{title, assigneeId, dueDate, version}` (팀원 누구나, 상태는 그대로) | 200 |
@@ -26,9 +27,29 @@
 
 ## 모임 시간
 
-팀장이 "일정 맞추기"의 추천 모임 시간(2시간 연속으로 많이 겹치는 순, 화면에서 계산) 중 하나를 고른다.
-다시 고르면 바뀐다. `dayOfWeek` 월=0 ~ 일=6, 시간은 `[startHour, endHour)`, 9~24시 안에서 1시간 이상.
-응답의 `attendeeIds`는 지금 가능 시간 기준으로 그 시간이 모두 되는 팀원이다 (조회할 때 계산).
+팀마다 여러 개를 둘 수 있고, 계속 매주 하는 모임의 개수가 "주 N회"다. 팀장이 추천 시간(2시간 연속으로 많이 겹치는 순, 화면에서 계산)을
+누르거나 팀 겹침 표에서 직접 끌어서 고른다.
+
+```json
+{ "id": 4, "dayOfWeek": 3, "startHour": 19, "endHour": 21,
+  "startsOn": "2027-01-14", "endsOn": null, "nextDate": "2027-01-14", "attendeeIds": [7, 9] }
+```
+
+- `startsOn` ~ `endsOn` 사이 같은 요일에 매주 모인다. `endsOn`이 `null`이면 계속, `startsOn`과 같으면 한 번만.
+- `nextDate`: 아직 안 끝난 가장 가까운 모임 날짜. `null`이면 남은 모임이 없는 지난 기록이다.
+  한눈에 보기 응답은 달력에 쓰려고 지난 기록까지, 목록 응답은 남은 모임만 준다.
+- `attendeeIds`는 지금 가능 시간 기준으로 그 시간이 모두 되는 팀원이다 (조회할 때 계산).
+
+**이미 끝난 모임은 지우지 않는다.** 시간을 덮어쓰거나 통째로 지우면 지난달 달력까지 바뀌어 실제로 모인 기록과 달라진다.
+그래서 삭제하면 행을 지우지 않고 `endsOn`으로 끝낸다 (한 번도 안 한 모임만 지운다). 시간을 바꾸는 API는 따로 없고, 삭제하고 새로 추가한다.
+
+- 추가: `weekly: true`면 매주, `false`면 `firstDate` 한 번만.
+- 같은 요일에 바로 이어지게 추가하면(18~20시 + 20~22시) 한 모임으로 합친다. 둘 다 매주이거나 같은 날 한 번만일 때만이고, 합쳐지기 전 날짜는 원래 시간으로 남는다.
+- 삭제: `skipDate`가 없으면 앞으로 모두, 있으면 그날만 (다음 주부터는 그대로). 이미 끝났거나 모임이 없는 날이면 `400 COLLAB_014`.
+- `firstDate`는 첫 모임 날짜이고 요일도 여기서 정해진다. 아직 시작하지 않은 시각이어야 하고, 이번 주나 다음 주, 프로젝트 기간 안이어야 한다
+  (시작 전 프로젝트는 시작하는 주가 기준). 아니면 `400 COLLAB_014`.
+- 시간은 `[startHour, endHour)`, 9~24시 안에서 1시간 이상. 이미 정한 모임과 겹치면 `409 COLLAB_016`.
+- 예전 테이블(`team_meeting_time`, 팀마다 하나)의 시간은 서버가 켜질 때 프로젝트 시작일부터 매주 하는 모임으로 옮긴다.
 
 ## 진행 단계 (F14)
 
@@ -92,4 +113,8 @@ PUT /api/workspaces/12/tasks/3
 | COLLAB_011 | 400 | 담당자가 이 팀의 팀원이 아님 |
 | COLLAB_012 | 409 | 할 일은 팀마다 100개까지 |
 | COLLAB_013 | 409 | 할 일을 다른 팀원이 먼저 바꿈 (보낸 `version`이 옛것이거나 같은 순간에 겹침) |
+| COLLAB_014 | 400 | 고를 수 없는 모임 날짜 (이미 지남, 다음 주보다 뒤, 프로젝트 기간 밖) |
+| COLLAB_015 | 404 | 모임 없음 (다른 팀 모임 포함) |
+| COLLAB_016 | 409 | 이미 정한 모임과 시간이 겹침 |
+| COLLAB_017 | 409 | 남은 모임은 팀마다 10개까지 |
 | COMMON_001 | 400 | 제목·주소가 비었거나 너무 김 (링크 제목 50자, 주소 500자, 할 일 제목 50자), `stages`·`currentIndex`·`status`가 없거나 틀림, 날짜 형식이 틀림 |

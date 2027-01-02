@@ -142,7 +142,7 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
     private final TeamLinkRepository linkRepository;
     private final AttendanceRepository attendanceRepository;
     private final MemberAvailabilityRepository availabilityRepository;
-    private final MeetingTimeRepository meetingRepository;
+    private final TeamMeetingRepository meetingRepository;
     private final ProjectProgressRepository progressRepository;
     private final TeamTaskRepository taskRepository;
     private final Clock clock;
@@ -227,7 +227,8 @@ public class WorkspaceDataInitializer implements ApplicationRunner {
         availability(pid, taeyun, now, slots(0, 21, 23), slots(1, 20, 22), slots(3, 19, 21), slots(5, 13, 16));
         availability(pid, nayeon, now, slots(1, 19, 22), slots(2, 20, 22), slots(3, 19, 21), slots(5, 14, 16));
         availability(pid, yuna, now, slots(4, 20, 22), slots(5, 14, 17), slots(6, 14, 18));
-        meetingRepository.save(new MeetingTime(pid, 1, 20, 22, doa, now.minusDays(10)));   // 화 20~22시
+        meetingRepository.save(new TeamMeeting(pid, 20, 22,   // 매주 화 20~22시
+                project.getStartDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.TUESDAY)), null, doa, now.minusDays(10)));
 
         progressRepository.save(new ProjectProgress(pid, ProjectProgress.DEFAULT_STAGES, 3, doa, now.minusDays(2))); // 개발
 

@@ -25,7 +25,11 @@ public enum CollabErrorCode implements ErrorCode {
     INVALID_ASSIGNEE("COLLAB_011", HttpStatus.BAD_REQUEST, "담당자는 이 팀의 팀원 중에서 골라 주세요."),
     TOO_MANY_TASKS("COLLAB_012", HttpStatus.CONFLICT, "할 일은 팀마다 100개까지 만들 수 있습니다."),
     // 낙관적 락: 화면을 연 뒤 다른 팀원이 먼저 고쳤다 → 덮어쓰지 않고 409. 프론트는 새로 불러와 보여 준다
-    TASK_CONFLICT("COLLAB_013", HttpStatus.CONFLICT, "다른 팀원이 먼저 이 할 일을 바꿨어요. 새로 불러온 내용을 확인하고 다시 시도해 주세요.");
+    TASK_CONFLICT("COLLAB_013", HttpStatus.CONFLICT, "다른 팀원이 먼저 이 할 일을 바꿨어요. 새로 불러온 내용을 확인하고 다시 시도해 주세요."),
+    INVALID_MEETING_DATE("COLLAB_014", HttpStatus.BAD_REQUEST, "고를 수 없는 모임 날짜예요. 이미 지났거나 프로젝트 기간을 벗어났어요."),
+    MEETING_NOT_FOUND("COLLAB_015", HttpStatus.NOT_FOUND, "모임을 찾을 수 없습니다."),
+    MEETING_OVERLAP("COLLAB_016", HttpStatus.CONFLICT, "이미 정한 모임과 시간이 겹쳐요."),
+    TOO_MANY_MEETINGS("COLLAB_017", HttpStatus.CONFLICT, "모임은 팀마다 10개까지 정할 수 있습니다.");
 
     private final String code;
     private final HttpStatus status;

@@ -81,7 +81,6 @@ class WorkspaceServiceTest {
         assertNotMember(() -> workspaceService.checkIn(p, outsider));
         assertNotMember(() -> workspaceService.getAvailability(p, outsider));
         assertNotMember(() -> workspaceService.updateMyAvailability(p, outsider, new AvailabilityUpdateRequest("0".repeat(105))));
-        assertNotMember(() -> workspaceService.chooseMeetingTime(p, outsider, new MeetingTimeRequest(3, 20, 22)));
     }
 
     @Test @DisplayName("목록: 팀원이 2명 이상인 팀만, 이름·링크 수·오늘 체크인 수·가능 시간 안 적은 수")
@@ -99,7 +98,7 @@ class WorkspaceServiceTest {
         assertThat(card.linkCount()).isEqualTo(1);
         assertThat(card.todayCheckedIn()).isEqualTo(1);
         assertThat(card.missingAvailabilityCount()).isEqualTo(1);
-        assertThat(card.meeting()).isNull();
+        assertThat(card.meetings()).isEmpty();
     }
 
     @Test @DisplayName("링크: 추가한 순서로 보이고, 다른 팀원도 삭제할 수 있다. http(s)가 아니면 400")
@@ -153,27 +152,6 @@ class WorkspaceServiceTest {
                 .isInstanceOf(CollabException.class).extracting("errorCode").isEqualTo(CollabErrorCode.INVALID_SLOTS);
         assertThatThrownBy(() -> workspaceService.updateMyAvailability(p, member, new AvailabilityUpdateRequest("2".repeat(105))))
                 .isInstanceOf(CollabException.class).extracting("errorCode").isEqualTo(CollabErrorCode.INVALID_SLOTS);
-    }
-
-    @Test @DisplayName("모임 시간: 팀장만 정하고, 다시 고르면 바뀌며, 그 시간이 모두 되는 팀원을 함께 돌려준다")
-    void meetingTime() {
-        workspaceService.updateMyAvailability(p, leader, new AvailabilityUpdateRequest(slotsWith(3, 20, 22)));
-        workspaceService.updateMyAvailability(p, member, new AvailabilityUpdateRequest(slotsWith(3, 21, 22)));
-
-        assertThatThrownBy(() -> workspaceService.chooseMeetingTime(p, member, new MeetingTimeRequest(3, 20, 22)))
-                .isInstanceOf(CollabException.class).extracting("errorCode").isEqualTo(CollabErrorCode.LEADER_ONLY);
-        assertThatThrownBy(() -> workspaceService.chooseMeetingTime(p, leader, new MeetingTimeRequest(7, 20, 22)))
-                .isInstanceOf(CollabException.class).extracting("errorCode").isEqualTo(CollabErrorCode.INVALID_MEETING);
-
-        MeetingResponse chosen = workspaceService.chooseMeetingTime(p, leader, new MeetingTimeRequest(3, 20, 22));
-        assertThat(chosen.attendeeIds()).containsExactly(leader);  // 하은은 21시부터라 20~22가 다 되지 않음
-
-        workspaceService.chooseMeetingTime(p, leader, new MeetingTimeRequest(3, 21, 22));
-        em.flush();
-        em.clear();
-        MeetingResponse changed = workspaceService.getWorkspace(p, member).meeting();
-        assertThat(changed.startHour()).isEqualTo(21);
-        assertThat(changed.attendeeIds()).containsExactlyInAnyOrder(leader, member);
     }
 
     // ---------- 도우미 ----------

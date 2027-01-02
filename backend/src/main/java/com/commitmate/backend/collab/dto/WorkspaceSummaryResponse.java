@@ -13,7 +13,7 @@ public record WorkspaceSummaryResponse(
         List<MemberResponse> members,
         int todayCheckedIn,
         int linkCount,
-        MeetingResponse meeting,
+        List<MeetingResponse> meetings,    // 남은 모임만, 가까운 순
         int missingAvailabilityCount       // 가능 시간을 아직 안 적은 팀원 수
 ) {
 }

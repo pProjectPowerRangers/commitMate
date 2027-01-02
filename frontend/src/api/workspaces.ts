@@ -7,7 +7,8 @@
 // - POST   /api/workspaces/{projectId}/attendance         → 오늘 체크인 (이미 했으면 그 기록)
 // - GET    /api/workspaces/{projectId}/availability       → 팀원 전원의 가능 시간
 // - PUT    /api/workspaces/{projectId}/availability/me    → 내 가능 시간 저장 204
-// - PUT    /api/workspaces/{projectId}/meeting            → 모임 시간 정하기 (팀장만)
+// - POST   /api/workspaces/{projectId}/meetings           → 모임 추가 201 (팀장만)
+// - DELETE /api/workspaces/{projectId}/meetings/{id}      → 하루만(?skipDate=)·앞으로 모두 삭제 204 (팀장만)
 // - PUT    /api/workspaces/{projectId}/progress           → 진행 단계 저장 (팀장만, 목록 전체 + 지금 단계)
 // - POST   /api/workspaces/{projectId}/tasks              → 할 일 만들기 201 (팀원 누구나)
 // - PUT    /api/workspaces/{projectId}/tasks/{taskId}     → 할 일 수정 (제목·담당자·마감일 통째로, 상태는 그대로)
@@ -22,11 +23,17 @@ export type WorkspaceMember = { userId: number; name: string; role: SkillCategor
 
 export type WorkspaceLink = { id: number; title: string; url: string; createdBy: number }
 
-/** 팀장이 고른 주간 모임 시간. dayOfWeek 월=0 ~ 일=6, [startHour, endHour) */
-export type MeetingTime = {
+/** 팀 모임 하나. dayOfWeek 월=0 ~ 일=6, [startHour, endHour) */
+export type Meeting = {
+  id: number
   dayOfWeek: number
   startHour: number
   endHour: number
+  startsOn: string
+  /** null = 계속 매주, startsOn과 같으면 한 번만 */
+  endsOn: string | null
+  /** 아직 안 끝난 가장 가까운 모임 날짜. null = 지난 기록 (달력에만 보인다) */
+  nextDate: string | null
   /** 지금 가능 시간 기준으로 그 시간이 모두 되는 팀원 */
   attendeeIds: number[]
 }
@@ -67,7 +74,8 @@ export type Workspace = {
   leader: boolean
   members: WorkspaceMember[]
   links: WorkspaceLink[]
-  meeting: MeetingTime | null
+  /** 남은 모임이 가까운 순으로 먼저, 지난 기록은 뒤에 */
+  meetings: Meeting[]
   attendance: WeekAttendance
   /** 저장한 적 없는 팀은 기본 6단계, currentIndex 0 */
   progress: Progress
@@ -82,7 +90,8 @@ export type WorkspaceSummary = {
   members: WorkspaceMember[]
   todayCheckedIn: number
   linkCount: number
-  meeting: MeetingTime | null
+  /** 남은 모임만, 가까운 순 */
+  meetings: Meeting[]
   missingAvailabilityCount: number
 }
 
@@ -127,12 +136,17 @@ export async function saveMyAvailability(projectId: number, slots: string) {
   await api.put(`/workspaces/${projectId}/availability/me`, { slots })
 }
 
-export async function chooseMeetingTime(
+/** weekly = false면 firstDate 한 번만. 시간을 바꾸려면 삭제하고 새로 추가한다 */
+export async function createMeeting(
   projectId: number,
-  request: { dayOfWeek: number; startHour: number; endHour: number },
+  request: { firstDate: string; startHour: number; endHour: number; weekly: boolean },
 ) {
-  const { data } = await api.put<MeetingTime>(`/workspaces/${projectId}/meeting`, request)
-  return data
+  await api.post(`/workspaces/${projectId}/meetings`, request)
+}
+
+/** skipDate가 있으면 그날만 삭제하고, 없으면 앞으로의 모임을 모두 삭제한다 */
+export async function removeMeeting(projectId: number, meetingId: number, skipDate: string | null) {
+  await api.delete(`/workspaces/${projectId}/meetings/${meetingId}`, { params: skipDate ? { skipDate } : undefined })
 }
 
 export async function updateProgress(projectId: number, request: Progress) {

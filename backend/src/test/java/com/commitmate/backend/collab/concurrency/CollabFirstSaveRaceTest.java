@@ -2,7 +2,7 @@ package com.commitmate.backend.collab.concurrency;
 
 import com.commitmate.backend.collab.*;
 import com.commitmate.backend.collab.dto.AvailabilityUpdateRequest;
-import com.commitmate.backend.collab.dto.MeetingTimeRequest;
+import com.commitmate.backend.collab.dto.MeetingCreateRequest;
 import com.commitmate.backend.collab.dto.ProgressUpdateRequest;
 import com.commitmate.backend.common.JpaAuditingConfig;
 import com.commitmate.backend.common.ProjectField;
@@ -43,10 +43,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 협업 공간 "처음 저장" 경합. 행이 없을 때 두 요청이 동시에 오면 둘 다 "없음"을 보고 INSERT 한다
  * → 유니크 제약이 한쪽을 막는데, 그 예외(DataIntegrityViolationException)를 아무도 처리하지 않으면 500.
  *
- * <p>대상 4곳 (모두 findBy… → 없으면 save 패턴, 테이블에 유니크 제약 있음):
- * 출석 checkIn() / 가능 시간 updateMyAvailability() / 모임 시간 chooseMeetingTime() / 진행 단계 updateProgress()
+ * <p>대상 (모두 findBy… → 없으면 save 패턴, 테이블에 유니크 제약 있음):
+ * 출석 checkIn() / 가능 시간 updateMyAvailability() / 진행 단계 updateProgress()
  *
  * <p>올바른 결과: 모든 요청이 성공(같은 사람이 두 번 누른 것과 같음)하고, 행은 하나만 남는다.
+ * 모임 추가 TeamMeetingService.create()는 덮어쓰기가 아니라서 하나만 성공하고 나머지는 409다.
  *
  * <p>C-6과 같은 방식: 테스트 트랜잭션을 끄고(NOT_SUPPORTED) 준비 데이터는 직접 커밋, 스레드들이 출발선(latch)에서 동시에 출발.
  * DB: 기본 H2. 환경 변수 COLLAB_DB_URL·COLLAB_DB_USER·COLLAB_DB_PW를 주면 그 DB(MySQL)로 돈다.
@@ -60,7 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({JpaAuditingConfig.class, TimeConfig.class, TeamService.class, UserService.class, SkillService.class,
-        WorkspaceService.class})
+        WorkspaceService.class, TeamMeetingService.class})
 @DisplayName("협업 공간 처음 저장 동시 요청")
 class CollabFirstSaveRaceTest {
 
@@ -72,9 +73,10 @@ class CollabFirstSaveRaceTest {
     @Autowired ProjectRepository projectRepository;
     @Autowired TeamRepository teamRepository;
     @Autowired WorkspaceService workspaceService;
+    @Autowired TeamMeetingService meetingService;
     @Autowired AttendanceRepository attendanceRepository;
     @Autowired MemberAvailabilityRepository availabilityRepository;
-    @Autowired MeetingTimeRepository meetingRepository;
+    @Autowired TeamMeetingRepository meetingRepository;
     @Autowired ProjectProgressRepository progressRepository;
     @Autowired Clock clock;
 
@@ -96,10 +98,18 @@ class CollabFirstSaveRaceTest {
                 t -> availabilityRepository.findAllByProjectId(t.projectId()).size());
     }
 
-    @Test @DisplayName("모임 시간: 팀장이 동시에 저장해도 전부 성공하고 행은 하나")
+    @Test @DisplayName("모임: 같은 모임을 동시에 추가하면 하나만 생기고 나머지는 409 (500 없음)")
     void meeting() throws Exception {
-        runRounds("meeting", t -> workspaceService.chooseMeetingTime(t.projectId(), t.leaderId(), new MeetingTimeRequest(0, 19, 21)),
-                t -> meetingRepository.findByProjectId(t.projectId()).isPresent() ? 1 : 0);
+        for (int round = 0; round < ROUNDS; round++) {
+            Team2 team = prepare("meeting-" + round);
+            LocalDate first = LocalDate.now(clock).plusDays(8);   // prepare()의 프로젝트 시작일
+            List<String> outcomes = race(team, t -> {
+                meetingService.create(t.projectId(), t.leaderId(), new MeetingCreateRequest(first, 19, 21, true));
+                return null;
+            });
+            assertThat(outcomes).containsOnly("OK", "COLLAB_016").containsOnlyOnce("OK");
+            assertThat(meetingRepository.findAllByProjectId(team.projectId())).hasSize(1);
+        }
     }
 
     @Test @DisplayName("진행 단계: 팀장이 처음 저장을 동시에 해도 전부 성공하고 행은 하나")

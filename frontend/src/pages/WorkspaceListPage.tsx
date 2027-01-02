@@ -21,16 +21,22 @@ function Stat({ value, label }: { value: string; label: string }) {
   )
 }
 
+/** 카드 한 줄에 보여 줄 모임 수 */
+const MAX_MEETINGS = 3
+
 /** 카드 셋째 줄: 모임 시간이 정해졌으면 그 시간, 아니면 가능 시간을 안 적은 팀원 수 */
 function ScheduleHint({ workspace }: { workspace: WorkspaceSummary }) {
-  const { meeting, missingAvailabilityCount, members } = workspace
-  if (meeting) {
-    const all = meeting.attendeeIds.length === members.length
+  const { meetings, missingAvailabilityCount } = workspace
+  if (meetings.length > 0) {
     return (
       <Text size="sm" c="dimmed">
-        이번 주 {all ? `${members.length}명 모두 되는` : ''} 모임 시간{' '}
+        모임 시간{' '}
         <Text span fw={700} c="teal.7">
-          {formatRangeShort(meeting.dayOfWeek, meeting.startHour, meeting.endHour)}
+          {meetings
+            .slice(0, MAX_MEETINGS)
+            .map((m) => formatRangeShort(m.dayOfWeek, m.startHour, m.endHour))
+            .join(' · ')}
+          {meetings.length > MAX_MEETINGS && ` 외 ${meetings.length - MAX_MEETINGS}개`}
         </Text>
       </Text>
     )
@@ -47,7 +53,7 @@ function ScheduleHint({ workspace }: { workspace: WorkspaceSummary }) {
   }
   return (
     <Text size="sm" c="dimmed">
-      모두 가능 시간을 적었어요. {workspace.leader ? '추천 모임 시간에서 하나 골라 주세요' : '팀장이 모임 시간을 고르면 보여요'}
+      모두 가능 시간을 적었어요. {workspace.leader ? '일정 맞추기에서 모임 시간을 정해 주세요' : '팀장이 모임 시간을 고르면 보여요'}
     </Text>
   )
 }

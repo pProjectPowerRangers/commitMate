@@ -7,6 +7,7 @@ import { MemberAvatars } from '../components/MemberAvatars'
 import { PageLoader } from '../components/PageLoader'
 import { STATUS_COLORS, STATUS_LABELS } from '../constants/labels'
 import { shortDate } from '../lib/date'
+import { repeatLabel, upcoming, weeklyOf } from '../lib/meeting'
 import { formatRange } from '../lib/schedule'
 import NotFoundPage from './NotFoundPage'
 import { AttendanceCard } from './workspace/AttendanceCard'
@@ -23,38 +24,42 @@ function toTab(value: string | null): TabValue {
   return value === 'tasks' || value === 'calendar' || value === 'schedule' || value === 'links' ? value : 'overview'
 }
 
-/** 팀장이 고른 이번 주 모임 시간 */
+/** 정해진 모임: 가까운 순. 앞으로 바뀔 시간도 "1/14(목)부터 매주"처럼 미리 보인다 */
 function MeetingBox({ workspace, onOpenSchedule }: { workspace: Workspace; onOpenSchedule: () => void }) {
-  const { meeting, members, leader } = workspace
-  const all = meeting && meeting.attendeeIds.length === members.length
+  const { members, leader, attendance } = workspace
+  const meetings = upcoming(workspace.meetings)
+  const weeklyCount = weeklyOf(workspace.meetings).length
 
   return (
-    <Box p="md" style={{ borderRadius: 8, background: meeting ? 'var(--mantine-color-teal-0)' : 'var(--mantine-color-gray-0)' }}>
-      <Group justify="space-between" wrap="nowrap">
-        {meeting ? (
-          <Stack gap={2}>
-            <Text size="sm" fw={700} c="teal.8">
-              이번 주 모임 시간
-            </Text>
-            <Text fw={700} fz="xl">
-              {formatRange(meeting.dayOfWeek, meeting.startHour, meeting.endHour)}
-              <Text span size="sm" c="dimmed" fw={400}>
-                {' '}
-                · {all ? `${members.length}명 모두 돼요` : `${meeting.attendeeIds.length}/${members.length}명 가능`}
-              </Text>
-            </Text>
-          </Stack>
-        ) : (
-          <Stack gap={2}>
-            <Text size="sm" fw={700} c="dimmed">
-              이번 주 모임 시간
-            </Text>
+    <Box
+      p="md"
+      style={{ borderRadius: 8, background: `var(--mantine-color-${meetings.length > 0 ? 'teal' : 'gray'}-0)` }}
+    >
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Stack gap="xs">
+          <Text size="sm" fw={700} c={meetings.length > 0 ? 'teal.8' : 'dimmed'}>
+            모임 시간{weeklyCount > 0 && ` · 주 ${weeklyCount}회`}
+          </Text>
+          {meetings.length === 0 && (
             <Text size="sm">
-              {leader ? '일정 맞추기의 추천 모임 시간에서 하나를 골라 주세요.' : '팀장이 아직 모임 시간을 고르지 않았어요.'}
+              {leader ? '일정 맞추기에서 모임 시간을 정해 주세요.' : '팀장이 아직 모임 시간을 정하지 않았어요.'}
             </Text>
-          </Stack>
-        )}
-        <Button variant="default" size="xs" onClick={onOpenSchedule}>
+          )}
+          {meetings.map((m) => (
+            <div key={m.id}>
+              <Text fw={700} fz="lg">
+                {formatRange(m.dayOfWeek, m.startHour, m.endHour)}
+              </Text>
+              <Text size="sm" c="dimmed">
+                {repeatLabel(m, attendance.today)} ·{' '}
+                {m.attendeeIds.length === members.length
+                  ? `${members.length}명 모두 돼요`
+                  : `${m.attendeeIds.length}/${members.length}명 가능`}
+              </Text>
+            </div>
+          ))}
+        </Stack>
+        <Button variant="default" size="xs" onClick={onOpenSchedule} style={{ flexShrink: 0 }}>
           일정 맞추기 →
         </Button>
       </Group>
