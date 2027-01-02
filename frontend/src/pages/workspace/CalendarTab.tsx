@@ -13,8 +13,9 @@ import {
   UnstyledButton,
 } from '@mantine/core'
 import { useState, type ReactNode } from 'react'
-import type { MeetingTime, Task, TaskStatus, Workspace, WorkspaceMember, WorkspaceProject } from '../../api/workspaces'
+import type { Task, TaskStatus, Workspace, WorkspaceMember, WorkspaceProject } from '../../api/workspaces'
 import { isBetween, monthCells, monthOf, shiftMonth, type CalendarCell } from '../../lib/calendar'
+import { meetingBlocks, upcoming } from '../../lib/meeting'
 import { DAY_LABELS } from '../../lib/schedule'
 
 /** 한 칸에 보여 줄 할 일 수. 넘치면 "외 N개" (칸을 누르면 전부 보인다) */
@@ -95,14 +96,14 @@ function DayTasksPopover({
 function DayCell({
                    cell,
                    project,
-                   meeting,
+                   meetings,
                    tasks,
                    members,
                    today,
                  }: {
   cell: CalendarCell
   project: WorkspaceProject
-  meeting: MeetingTime | null
+  meetings: { startHour: number; endHour: number }[]
   tasks: Task[]
   members: WorkspaceMember[]
   today: string
@@ -151,12 +152,12 @@ function DayCell({
             종료
           </Badge>
         )}
-        {/* 모임은 프로젝트 기간 안에서만 매주 표시한다 */}
-        {meeting && inProject && cell.dayOfWeek === meeting.dayOfWeek && (
-          <Badge size="xs" color="teal" variant="light" tt="none">
-            모임 {meeting.startHour}~{meeting.endHour}시
+        {/* 모임은 프로젝트 기간 안에서만 표시한다. 시간이 바뀌어도 지난 모임은 그때 시간으로 남는다 */}
+        {meetings.map((m) => (
+          <Badge key={m.startHour} size="xs" color="teal" variant="light" tt="none">
+            모임 {m.startHour}~{m.endHour}시
           </Badge>
-        )}
+        ))}
         {shown.map((task) => (
           <TaskBadge key={task.id} task={task} today={today} />
         ))}
@@ -183,7 +184,7 @@ function DayCell({
  * 할 일이 있는 날짜를 누르면 그날 할 일과 담당자가 보인다. 새 API 없이 협업 공간 응답만 쓴다
  */
 export function CalendarTab({ workspace }: { workspace: Workspace }) {
-  const { project, meeting, attendance, tasks, members } = workspace
+  const { project, meetings, attendance, tasks, members } = workspace
   const today = attendance.today // 서버(서울) 기준 오늘. 브라우저 시간대와 상관없이 같은 날
   // 아직 시작 전인 프로젝트면 시작하는 달부터 보여 준다
   const firstMonth = monthOf(today < project.startDate ? project.startDate : today)
@@ -235,7 +236,7 @@ export function CalendarTab({ workspace }: { workspace: Workspace }) {
                 모임
               </Badge>
               <Text size="xs" c="dimmed">
-                매주 모임
+                모임 시간
               </Text>
             </Group>
             <Group gap={6}>
@@ -260,7 +261,11 @@ export function CalendarTab({ workspace }: { workspace: Workspace }) {
               key={cell.date}
               cell={cell}
               project={project}
-              meeting={meeting}
+              meetings={
+                isBetween(cell.date, project.startDate, project.endDate)
+                  ? meetingBlocks(meetings, cell.date)
+                  : []
+              }
               tasks={tasksByDate.get(cell.date) ?? []}
               members={members}
               today={today}
@@ -268,9 +273,9 @@ export function CalendarTab({ workspace }: { workspace: Workspace }) {
           ))}
         </SimpleGrid>
 
-        {!meeting && (
+        {upcoming(meetings).length === 0 && (
           <Text size="sm" c="dimmed">
-            팀장이 일정 맞추기에서 모임 시간을 고르면 달력에 매주 표시돼요.
+            팀장이 일정 맞추기에서 모임 시간을 정하면 달력에 표시돼요.
           </Text>
         )}
       </Stack>

@@ -14,6 +14,12 @@ export type CalendarCell = {
 const pad = (n: number) => String(n).padStart(2, '0')
 const toDateKey = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
 
+/** "2026-12-14" + n일 → "2026-12-15" */
+export function addDays(date: string, days: number) {
+  const [y, m, d] = date.split('-').map(Number)
+  return toDateKey(new Date(Date.UTC(y, m - 1, d + days)))
+}
+
 /** "2026-12-15" → 그 날짜가 속한 달 */
 export function monthOf(date: string): MonthKey {
   const [year, month] = date.split('-').map(Number)

@@ -4,10 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { fetchMyProfile } from '../../api/profile'
 import {
-  chooseMeetingTime,
   fetchAvailability,
   saveMyAvailability,
   workspaceKeys,
+  type Meeting,
   type MemberAvailability,
   type Workspace,
 } from '../../api/workspaces'
@@ -24,6 +24,10 @@ import {
   slotsFromProfile,
   type Recommendation,
 } from '../../lib/schedule'
+import { dragLimit, isInside, splitMembers, upcoming, type TimeRange } from '../../lib/meeting'
+import { DeleteMeetingModal } from './DeleteMeetingModal'
+import { MeetingListCard } from './MeetingListCard'
+import { MeetingModal } from './MeetingModal'
 
 const GRID: CSSProperties = {
   display: 'grid',
@@ -198,18 +202,59 @@ function heatLevel(count: number, total: number) {
   return Math.max(1, Math.ceil((count / total) * 4))
 }
 
-/** 팀 겹침: 진할수록 많이 겹친다. 칸에 올리면 되는 사람이 보인다 */
-function TeamOverlapCard({ members }: { members: MemberAvailability[] }) {
+const PICKED: CSSProperties = { outline: '2px solid var(--mantine-color-blue-6)', outlineOffset: -2 }
+const DELETING: CSSProperties = { boxShadow: 'inset 0 0 0 2px var(--mantine-color-red-6)', opacity: 0.45 }
+const MEETING: CSSProperties = { boxShadow: 'inset 0 0 0 2px var(--mantine-color-orange-5)' }
+
+/** 팀장이 끌고 있는 칸. 시작한 요일 안에서만 늘어난다 (from·to는 시작 칸과 지금 칸) */
+type Pick = { day: number; from: number; to: number }
+
+const toRange = ({ day, from, to }: Pick): TimeRange => ({
+  dayOfWeek: day,
+  startHour: Math.min(from, to),
+  endHour: Math.max(from, to) + 1,
+})
+
+/** 팀 겹침: 진할수록 많이 겹친다. 칸에 올리면 되는 사람이 보이고, 팀장은 칸을 끌어서 모임 시간을 고른다.
+ * 빈 칸에서 끌면 정해진 모임 앞에서 멈추고, 정해진 모임에서 시작하면 (한 칸을 눌러도) 삭제로 본다 */
+function TeamOverlapCard({
+  members,
+  meetings,
+  onPick,
+}: {
+  members: MemberAvailability[]
+  meetings: Meeting[]
+  onPick: ((range: TimeRange) => void) | null
+}) {
   const total = members.length
   const submitted = members.filter((m) => m.slots !== null).length
+  const [pick, setPick] = useState<Pick | null>(null)
+  const range = pick && toRange(pick)
+  const deleting = range ? meetings.filter((m) => isInside(m, range)) : []
+
+  // 칸 밖에서 마우스를 떼도 고르기를 끝낸다
+  useEffect(() => {
+    if (!pick || !onPick) return
+    const finish = () => {
+      setPick(null)
+      onPick(toRange(pick))
+    }
+    window.addEventListener('mouseup', finish)
+    return () => window.removeEventListener('mouseup', finish)
+  }, [pick, onPick])
 
   return (
     <Card withBorder radius="md" padding="lg">
       <Stack gap="md">
         <div>
           <Title order={4}>팀 겹침</Title>
-          <Text size="sm" c="dimmed">
-            진할수록 많이 겹쳐요 · {total}명 중 {submitted}명 입력 완료
+          <Text size="sm" c={deleting.length > 0 ? 'red.7' : range ? 'blue.7' : 'dimmed'} fw={range ? 700 : undefined}>
+            {deleting.length > 0 && `${formatRange(deleting[0].dayOfWeek, deleting[0].startHour, deleting[0].endHour)} 모임 삭제`}
+            {deleting.length === 0 &&
+              range &&
+              `${formatRange(range.dayOfWeek, range.startHour, range.endHour)} · ${splitMembers(members, range).available.length}명 가능`}
+            {!range &&
+              `${total}명 중 ${submitted}명 입력 완료${onPick ? ' · 빈 칸을 끌면 모임 추가, 정해진 모임을 끌면 삭제' : ' · 진할수록 많이 겹쳐요'}`}
           </Text>
         </div>
 
@@ -221,13 +266,15 @@ function TeamOverlapCard({ members }: { members: MemberAvailability[] }) {
               {DAY_LABELS.map((dayLabel, day) => {
                 const available = members.filter((m) => isOn(m.slots, day, hour))
                 const level = heatLevel(available.length, total)
-                const cell = <Box h={CELL_HEIGHT} style={{ borderRadius: 4, background: HEAT[level] }} />
-                if (available.length === 0) return <Box key={dayLabel}>{cell}</Box>
+                const isMeeting = meetings.some((m) => m.dayOfWeek === day && m.startHour <= hour && hour < m.endHour)
+                const isDeleting = deleting.some((m) => m.dayOfWeek === day && m.startHour <= hour && hour < m.endHour)
+                const isPicked = range?.dayOfWeek === day && range.startHour <= hour && hour < range.endHour
                 return (
                   <Tooltip
                     key={dayLabel}
                     withArrow
                     color="dark"
+                    disabled={available.length === 0 || pick !== null}
                     label={
                       <Stack gap={2}>
                         <Text size="sm">
@@ -238,7 +285,26 @@ function TeamOverlapCard({ members }: { members: MemberAvailability[] }) {
                       </Stack>
                     }
                   >
-                    {cell}
+                    <Box
+                      h={CELL_HEIGHT}
+                      style={{
+                        borderRadius: 4,
+                        background: HEAT[level],
+                        cursor: onPick ? 'pointer' : undefined,
+                        ...(isMeeting ? MEETING : undefined),
+                        ...(isDeleting ? DELETING : isPicked ? PICKED : undefined),
+                      }}
+                      onMouseDown={(event) => {
+                        if (!onPick || event.button !== 0) return
+                        event.preventDefault()
+                        setPick({ day, from: hour, to: hour })
+                      }}
+                      onMouseEnter={() => {
+                        if (!pick) return
+                        const to = dragLimit(meetings, pick.day, pick.from, hour)
+                        if (to !== pick.to) setPick({ ...pick, to })
+                      }}
+                    />
                   </Tooltip>
                 )
               })}
@@ -246,16 +312,19 @@ function TeamOverlapCard({ members }: { members: MemberAvailability[] }) {
           ))}
         </Box>
 
-        <Group gap={6}>
-          <Text size="sm" c="dimmed">
-            0명
-          </Text>
-          {HEAT.map((color) => (
-            <Box key={color} w={18} h={16} style={{ borderRadius: 4, background: color }} />
-          ))}
-          <Text size="sm" c="dimmed">
-            {total}명 (모두)
-          </Text>
+        <Group justify="space-between">
+          <Group gap={6}>
+            <Text size="sm" c="dimmed">
+              0명
+            </Text>
+            {HEAT.map((color) => (
+              <Box key={color} w={18} h={16} style={{ borderRadius: 4, background: color }} />
+            ))}
+            <Text size="sm" c="dimmed">
+              {total}명 (모두)
+            </Text>
+          </Group>
+          {meetings.length > 0 && <Legend items={[{ label: '정해진 모임', style: MEETING }]} />}
         </Group>
       </Stack>
     </Card>
@@ -279,22 +348,22 @@ function attendeeBadge(rec: Recommendation, total: number) {
   )
 }
 
-/** 추천 모임 시간. 팀장이 하나를 고르면 "한눈에 보기"의 이번 주 모임 시간에 보인다 */
-function RecommendationCard({ workspace, members }: { workspace: Workspace; members: MemberAvailability[] }) {
-  const queryClient = useQueryClient()
+/** 추천 모임 시간. 팀장이 누르면 참여 명단과 적용 시점을 확인하는 창이 뜬다 */
+function RecommendationCard({
+  workspace,
+  members,
+  onPick,
+}: {
+  workspace: Workspace
+  members: MemberAvailability[]
+  onPick: (range: TimeRange) => void
+}) {
   const recommendations = recommendMeetingTimes(members)
-  const { meeting, leader } = workspace
-
-  const choose = useMutation({
-    mutationFn: (rec: Recommendation) =>
-      chooseMeetingTime(workspace.project.id, { dayOfWeek: rec.dayOfWeek, startHour: rec.startHour, endHour: rec.endHour }),
-    onSuccess: (_, rec) =>
-      notifications.show({ color: 'teal', message: `모임 시간을 ${formatRange(rec.dayOfWeek, rec.startHour, rec.endHour)}로 정했어요` }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['workspaces'] }),
-  })
+  const { leader } = workspace
+  const meetings = upcoming(workspace.meetings)
 
   const isChosen = (rec: Recommendation) =>
-    meeting?.dayOfWeek === rec.dayOfWeek && meeting.startHour === rec.startHour && meeting.endHour === rec.endHour
+    meetings.some((m) => isInside(m, rec)) // 이어서 길어진 모임(18~22시) 안의 추천도 정해진 시간이다
 
   return (
     <Card withBorder radius="md" padding="lg">
@@ -307,7 +376,7 @@ function RecommendationCard({ workspace, members }: { workspace: Workspace; memb
             </Text>
           </Group>
           <Text size="sm" c="dimmed">
-            {leader ? '하나를 누르면 이번 주 모임 시간으로 정해져요' : '팀장이 고른 시간이 한눈에 보기에 보여요'}
+            {leader ? '누르면 모임으로 정하고, 정해진 모임을 다시 누르면 삭제해요' : '팀장이 정한 시간이 한눈에 보기에 보여요'}
           </Text>
         </Group>
 
@@ -322,8 +391,8 @@ function RecommendationCard({ workspace, members }: { workspace: Workspace; memb
               return (
                 <UnstyledButton
                   key={`${rec.dayOfWeek}-${rec.startHour}`}
-                  disabled={!leader || choose.isPending}
-                  onClick={() => choose.mutate(rec)}
+                  disabled={!leader}
+                  onClick={() => onPick(rec)}
                   aria-pressed={chosen}
                   style={{
                     border: `${chosen ? 2 : 1}px solid var(--mantine-color-${chosen ? 'blue-6' : 'gray-3'})`,
@@ -340,7 +409,7 @@ function RecommendationCard({ workspace, members }: { workspace: Workspace; memb
                       </Text>
                       {chosen && (
                         <Text size="xs" c="blue.7" fw={600}>
-                          ✓ 이번 주 모임 시간
+                          ✓ 정해진 모임{leader && ' · 누르면 삭제'}
                         </Text>
                       )}
                     </Stack>
@@ -351,13 +420,6 @@ function RecommendationCard({ workspace, members }: { workspace: Workspace; memb
             })}
           </SimpleGrid>
         )}
-
-        {meeting && !recommendations.some(isChosen) && (
-          <Text size="sm" c="dimmed">
-            지금 모임 시간은 <b>{formatRange(meeting.dayOfWeek, meeting.startHour, meeting.endHour)}</b>이에요. 가능 시간이
-            바뀌어 추천에서 빠졌어요.
-          </Text>
-        )}
       </Stack>
     </Card>
   )
@@ -365,6 +427,8 @@ function RecommendationCard({ workspace, members }: { workspace: Workspace; memb
 
 export function ScheduleTab({ workspace }: { workspace: Workspace }) {
   const projectId = workspace.project.id
+  const [range, setRange] = useState<TimeRange | null>(null) // 모임으로 정하려고 고른 시간
+  const [deleting, setDeleting] = useState<Meeting[]>([]) // 삭제하려고 고른 모임
   const availability = useQuery({
     queryKey: workspaceKeys.availability(projectId),
     queryFn: ({ signal }) => fetchAvailability(projectId, signal),
@@ -391,15 +455,27 @@ export function ScheduleTab({ workspace }: { workspace: Workspace }) {
   }
 
   const members = availability.data
+  const meetings = upcoming(workspace.meetings)
+  // 정해진 모임을 다시 고르면 삭제, 아니면 추가
+  const pickRange = (picked: TimeRange) => {
+    const inside = meetings.filter((m) => isInside(m, picked))
+    if (inside.length > 0) setDeleting(inside)
+    else setRange(picked)
+  }
   const mine = members.find((m) => m.userId === workspace.myUserId)?.slots ?? null
 
   return (
     <Stack gap="lg">
       <SimpleGrid cols={2} spacing="lg">
         <MyAvailabilityCard projectId={projectId} saved={mine} />
-        <TeamOverlapCard members={members} />
+        <TeamOverlapCard members={members} meetings={meetings} onPick={workspace.leader ? pickRange : null} />
       </SimpleGrid>
-      <RecommendationCard workspace={workspace} members={members} />
+      <RecommendationCard workspace={workspace} members={members} onPick={pickRange} />
+      <MeetingListCard workspace={workspace} onDelete={setDeleting} />
+      {deleting.length > 0 && (
+        <DeleteMeetingModal projectId={projectId} meetings={deleting} onClose={() => setDeleting([])} />
+      )}
+      {range && <MeetingModal workspace={workspace} members={members} range={range} onClose={() => setRange(null)} />}
     </Stack>
   )
 }

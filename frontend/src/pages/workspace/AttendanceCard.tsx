@@ -3,14 +3,9 @@ import { useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { checkIn, workspaceKeys, type Workspace } from '../../api/workspaces'
+import { addDays, isBetween } from '../../lib/calendar'
+import { occursOn } from '../../lib/meeting'
 import { DAY_LABELS } from '../../lib/schedule'
-
-/** "2026-12-14" + n일 → "2026-12-15" (시간대 영향 없이 날짜만 더한다) */
-function addDays(date: string, days: number) {
-  const [y, m, d] = date.split('-').map(Number)
-  const next = new Date(Date.UTC(y, m - 1, d + days))
-  return next.toISOString().slice(0, 10)
-}
 
 const dayOfMonth = (date: string) => Number(date.slice(8, 10))
 const timeOf = (isoDateTime: string) => isoDateTime.slice(11, 16)
@@ -22,7 +17,7 @@ const timeOf = (isoDateTime: string) => isoDateTime.slice(11, 16)
 export function AttendanceCard({ workspace }: { workspace: Workspace }) {
   const queryClient = useQueryClient()
   const [weekOpened, { toggle: toggleWeek }] = useDisclosure(false)
-  const { attendance, members, myUserId, project, meeting } = workspace
+  const { attendance, members, myUserId, project, meetings } = workspace
   const days = Array.from({ length: 7 }, (_, i) => addDays(attendance.weekStart, i))
   const elapsed = days.filter((day) => day <= attendance.today).length
 
@@ -111,8 +106,8 @@ export function AttendanceCard({ workspace }: { workspace: Workspace }) {
                     bg={day === attendance.today ? 'gray.1' : undefined}
                   >
                     {DAY_LABELS[i]} {dayOfMonth(day)}
-                    {/* 팀장이 고른 모임 요일 (dayOfWeek 월=0, days도 월요일부터라 i와 같다) */}
-                    {meeting?.dayOfWeek === i && (
+                    {/* 모임이 있는 날 (달력과 같은 기준) */}
+                    {isBetween(day, project.startDate, project.endDate) && meetings.some((m) => occursOn(m, day)) && (
                       <Badge display="block" mx="auto" mt={2} size="xs" variant="light" color="teal" tt="none">
                         모임
                       </Badge>

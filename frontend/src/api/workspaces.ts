@@ -3,11 +3,16 @@
 // - GET    /api/workspaces                                → 내 협업 공간 목록 (팀원 2명 이상인 팀)
 // - GET    /api/workspaces/{projectId}                    → 한눈에 보기 (팀원·링크·모임 시간·이번 주 출석·진행 단계·할 일)
 // - POST   /api/workspaces/{projectId}/links              → 링크 추가 201
+// - PUT    /api/workspaces/{projectId}/links/{linkId}     → 링크 수정 (제목·주소·카테고리 통째로)
 // - DELETE /api/workspaces/{projectId}/links/{linkId}     → 링크 삭제 204 (팀원 누구나)
+// - POST   /api/workspaces/{projectId}/link-categories      → 링크 카테고리 만들기 201
+// - PUT    /api/workspaces/{projectId}/link-categories/{id} → 카테고리 이름 바꾸기
+// - DELETE /api/workspaces/{projectId}/link-categories/{id} → 카테고리 삭제 204 (안의 링크는 미분류로)
 // - POST   /api/workspaces/{projectId}/attendance         → 오늘 체크인 (이미 했으면 그 기록)
 // - GET    /api/workspaces/{projectId}/availability       → 팀원 전원의 가능 시간
 // - PUT    /api/workspaces/{projectId}/availability/me    → 내 가능 시간 저장 204
-// - PUT    /api/workspaces/{projectId}/meeting            → 모임 시간 정하기 (팀장만)
+// - POST   /api/workspaces/{projectId}/meetings           → 모임 추가 201 (팀장만)
+// - DELETE /api/workspaces/{projectId}/meetings/{id}      → 하루만(?skipDate=)·앞으로 모두 삭제 204 (팀장만)
 // - PUT    /api/workspaces/{projectId}/progress           → 진행 단계 저장 (팀장만, 목록 전체 + 지금 단계)
 // - POST   /api/workspaces/{projectId}/tasks              → 할 일 만들기 201 (팀원 누구나)
 // - PUT    /api/workspaces/{projectId}/tasks/{taskId}     → 할 일 수정 (제목·담당자·마감일 통째로, 상태는 그대로)
@@ -20,13 +25,24 @@ export type WorkspaceProject = { id: number; title: string; status: ProjectStatu
 
 export type WorkspaceMember = { userId: number; name: string; role: SkillCategory; leader: boolean }
 
-export type WorkspaceLink = { id: number; title: string; url: string; createdBy: number }
+/** categoryId = null이면 미분류 */
+export type WorkspaceLink = { id: number; title: string; url: string; categoryId: number | null; createdBy: number }
 
-/** 팀장이 고른 주간 모임 시간. dayOfWeek 월=0 ~ 일=6, [startHour, endHour) */
-export type MeetingTime = {
+export type LinkInput = { title: string; url: string; categoryId: number | null }
+
+export type LinkCategory = { id: number; name: string }
+
+/** 팀 모임 하나. dayOfWeek 월=0 ~ 일=6, [startHour, endHour) */
+export type Meeting = {
+  id: number
   dayOfWeek: number
   startHour: number
   endHour: number
+  startsOn: string
+  /** null = 계속 매주, startsOn과 같으면 한 번만 */
+  endsOn: string | null
+  /** 아직 안 끝난 가장 가까운 모임 날짜. null = 지난 기록 (달력에만 보인다) */
+  nextDate: string | null
   /** 지금 가능 시간 기준으로 그 시간이 모두 되는 팀원 */
   attendeeIds: number[]
 }
@@ -67,7 +83,10 @@ export type Workspace = {
   leader: boolean
   members: WorkspaceMember[]
   links: WorkspaceLink[]
-  meeting: MeetingTime | null
+  /** 팀이 만든 링크 카테고리 (만든 순) */
+  linkCategories: LinkCategory[]
+  /** 남은 모임이 가까운 순으로 먼저, 지난 기록은 뒤에 */
+  meetings: Meeting[]
   attendance: WeekAttendance
   /** 저장한 적 없는 팀은 기본 6단계, currentIndex 0 */
   progress: Progress
@@ -82,7 +101,8 @@ export type WorkspaceSummary = {
   members: WorkspaceMember[]
   todayCheckedIn: number
   linkCount: number
-  meeting: MeetingTime | null
+  /** 남은 모임만, 가까운 순 */
+  meetings: Meeting[]
   missingAvailabilityCount: number
 }
 
@@ -104,9 +124,28 @@ export async function fetchWorkspace(projectId: number, signal?: AbortSignal) {
   return data
 }
 
-export async function addLink(projectId: number, request: { title: string; url: string }) {
+export async function addLink(projectId: number, request: LinkInput) {
   const { data } = await api.post<WorkspaceLink>(`/workspaces/${projectId}/links`, request)
   return data
+}
+
+export async function editLink(projectId: number, linkId: number, request: LinkInput) {
+  const { data } = await api.put<WorkspaceLink>(`/workspaces/${projectId}/links/${linkId}`, request)
+  return data
+}
+
+export async function addLinkCategory(projectId: number, name: string) {
+  const { data } = await api.post<LinkCategory>(`/workspaces/${projectId}/link-categories`, { name })
+  return data
+}
+
+export async function renameLinkCategory(projectId: number, categoryId: number, name: string) {
+  const { data } = await api.put<LinkCategory>(`/workspaces/${projectId}/link-categories/${categoryId}`, { name })
+  return data
+}
+
+export async function deleteLinkCategory(projectId: number, categoryId: number) {
+  await api.delete(`/workspaces/${projectId}/link-categories/${categoryId}`)
 }
 
 export async function deleteLink(projectId: number, linkId: number) {
@@ -127,12 +166,17 @@ export async function saveMyAvailability(projectId: number, slots: string) {
   await api.put(`/workspaces/${projectId}/availability/me`, { slots })
 }
 
-export async function chooseMeetingTime(
+/** weekly = false면 firstDate 한 번만. 시간을 바꾸려면 삭제하고 새로 추가한다 */
+export async function createMeeting(
   projectId: number,
-  request: { dayOfWeek: number; startHour: number; endHour: number },
+  request: { firstDate: string; startHour: number; endHour: number; weekly: boolean },
 ) {
-  const { data } = await api.put<MeetingTime>(`/workspaces/${projectId}/meeting`, request)
-  return data
+  await api.post(`/workspaces/${projectId}/meetings`, request)
+}
+
+/** skipDate가 있으면 그날만 삭제하고, 없으면 앞으로의 모임을 모두 삭제한다 */
+export async function removeMeeting(projectId: number, meetingId: number, skipDate: string | null) {
+  await api.delete(`/workspaces/${projectId}/meetings/${meetingId}`, { params: skipDate ? { skipDate } : undefined })
 }
 
 export async function updateProgress(projectId: number, request: Progress) {
